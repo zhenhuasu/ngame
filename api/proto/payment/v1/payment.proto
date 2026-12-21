@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package payment.v1;
+
+option go_package = "ngame/api/gen/go/payment/v1;paymentv1";
+
+// Payment 管理充值订单、支付渠道回调验签与支付成功事件发布。
+service Payment {
+  rpc CreateOrder(CreateOrderRequest) returns (OrderReply);
+  rpc Notify(NotifyRequest) returns (NotifyReply);
+  // MockPay 仅用于 Mock 渠道：由服务端用渠道密钥签名后走与真实回调相同的校验流程。
+  rpc MockPay(MockPayRequest) returns (NotifyReply);
+  rpc GetOrder(GetOrderRequest) returns (OrderReply);
+}
+
+message CreateOrderRequest {
+  int64 player_id = 1;
+  string product_id = 2;
+}
+
+message OrderReply {
+  string order_id = 1;
+  int64 player_id = 2;
+  string product_id = 3;
+  int64 amount = 4; // 金额（分）
+  int64 gold = 5;   // 到账金币数
+  string status = 6; // created | paid | delivered | closed
+  string channel = 7;
+  int64 created_at = 8;
+  int64 paid_at = 9;
+}
+
+message NotifyRequest {
+  string order_id = 1;
+  int64 amount = 2;
+  string signature = 3;
+}
+
+message MockPayRequest {
+  string order_id = 1;
+  int64 player_id = 2;
+}
+
+message NotifyReply {
+  bool ok = 1;
+  string status = 2;
+  string reason = 3;
+}
+
+message GetOrderRequest {
+  string order_id = 1;
+  int64 player_id = 2;
+}

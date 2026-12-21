@@ -1,0 +1,485 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: ngame
+  labels:
+    app: gateway
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9200"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: gateway
+          image: ngame/gateway:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/gateway.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: port
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9200
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: account
+  namespace: ngame
+  labels:
+    app: account
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: account
+  template:
+    metadata:
+      labels:
+        app: account
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9201"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: account
+          image: ngame/account:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/account.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: port
+              containerPort: 9101
+            - name: metrics
+              containerPort: 9201
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: player
+  namespace: ngame
+  labels:
+    app: player
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: player
+  template:
+    metadata:
+      labels:
+        app: player
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9202"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: player
+          image: ngame/player:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/player.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: port
+              containerPort: 9102
+            - name: metrics
+              containerPort: 9202
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: config
+  namespace: ngame
+  labels:
+    app: config
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: config
+  template:
+    metadata:
+      labels:
+        app: config
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9203"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: config
+          image: ngame/config:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/config.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: port
+              containerPort: 9103
+            - name: metrics
+              containerPort: 9203
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: battle
+  namespace: ngame
+  labels:
+    app: battle
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: battle
+  template:
+    metadata:
+      labels:
+        app: battle
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9204"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: battle
+          image: ngame/battle:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/battle.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: port
+              containerPort: 9104
+            - name: metrics
+              containerPort: 9204
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rank
+  namespace: ngame
+  labels:
+    app: rank
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: rank
+  template:
+    metadata:
+      labels:
+        app: rank
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9205"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: rank
+          image: ngame/rank:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/rank.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: port
+              containerPort: 9105
+            - name: metrics
+              containerPort: 9205
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory
+  namespace: ngame
+  labels:
+    app: inventory
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: inventory
+  template:
+    metadata:
+      labels:
+        app: inventory
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9206"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: inventory
+          image: ngame/inventory:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/inventory.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: port
+              containerPort: 9106
+            - name: metrics
+              containerPort: 9206
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mail
+  namespace: ngame
+  labels:
+    app: mail
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: mail
+  template:
+    metadata:
+      labels:
+        app: mail
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9207"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: mail
+          image: ngame/mail:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/mail.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: port
+              containerPort: 9107
+            - name: metrics
+              containerPort: 9207
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment
+  namespace: ngame
+  labels:
+    app: payment
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: payment
+  template:
+    metadata:
+      labels:
+        app: payment
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9208"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: payment
+          image: ngame/payment:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/payment.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: port
+              containerPort: 9108
+            - name: metrics
+              containerPort: 9208
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi

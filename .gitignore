@@ -1,0 +1,16 @@
+# 构建产物
+/bin/
+*.exe
+*.out
+*.test
+
+# 本地环境
+.env
+.DS_Store
+.idea/
+
+# 日志
+*.log
+
+# 文档
+/doc/

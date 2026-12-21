@@ -1,0 +1,112 @@
+package handler
+
+import (
+	"github.com/gin-gonic/gin"
+
+	battlev1 "ngame/api/gen/go/battle/v1"
+	"ngame/pkg/errcode"
+	"ngame/pkg/httpx"
+)
+
+type startBattleReq struct {
+	StageID int32 `json:"stage_id" binding:"required"`
+}
+
+// StartBattle 开局，返回 seed 与关卡配置。
+func (h *Handlers) StartBattle(c *gin.Context) {
+	var req startBattleReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Fail(c, errcode.InvalidArgument, err.Error())
+		return
+	}
+	resp, err := h.Battle.Start(c.Request.Context(), &battlev1.StartRequest{
+		PlayerId: httpx.PlayerID(c),
+		StageId:  req.StageID,
+	})
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	httpx.OK(c, gin.H{
+		"battle_id":      resp.GetBattleId(),
+		"seed":           resp.GetSeed(),
+		"config_version": resp.GetConfigVersion(),
+		"config_json":    resp.GetConfigJson(),
+	})
+}
+
+type settleAction struct {
+	Tick   int32 `json:"tick"`
+	Type   int32 `json:"type" binding:"required"`
+	SlotID int32 `json:"slot_id"`
+	Param  int32 `json:"param"`
+}
+
+type settleResult struct {
+	Won    bool  `json:"won"`
+	Stars  int32 `json:"stars"`
+	Killed int32 `json:"killed"`
+	Leaked int32 `json:"leaked"`
+	BaseHP int64 `json:"base_hp"`
+	Ticks  int32 `json:"ticks"`
+	Gold   int64 `json:"gold"`
+}
+
+type settleBattleReq struct {
+	BattleID      string         `json:"battle_id" binding:"required"`
+	Actions       []settleAction `json:"actions"`
+	ClaimedResult settleResult   `json:"claimed_result"`
+}
+
+// SettleBattle 上报操作序列与声称结果，服务端重放校验。
+func (h *Handlers) SettleBattle(c *gin.Context) {
+	var req settleBattleReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Fail(c, errcode.InvalidArgument, err.Error())
+		return
+	}
+	actions := make([]*battlev1.Action, 0, len(req.Actions))
+	for _, a := range req.Actions {
+		actions = append(actions, &battlev1.Action{
+			Tick:   a.Tick,
+			Type:   a.Type,
+			SlotId: a.SlotID,
+			Param:  a.Param,
+		})
+	}
+	resp, err := h.Battle.Settle(c.Request.Context(), &battlev1.SettleRequest{
+		BattleId: req.BattleID,
+		PlayerId: httpx.PlayerID(c),
+		Actions:  actions,
+		ClaimedResult: &battlev1.Result{
+			Won:    req.ClaimedResult.Won,
+			Stars:  req.ClaimedResult.Stars,
+			Killed: req.ClaimedResult.Killed,
+			Leaked: req.ClaimedResult.Leaked,
+			BaseHp: req.ClaimedResult.BaseHP,
+			Ticks:  req.ClaimedResult.Ticks,
+			Gold:   req.ClaimedResult.Gold,
+		},
+	})
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	if !resp.GetVerified() {
+		httpx.Fail(c, errcode.InvalidArgument, "battle verification failed: "+resp.GetReason())
+		return
+	}
+	httpx.OK(c, gin.H{"verified": true, "stars": resp.GetStars()})
+}
+
+// GetBattle 查询战斗状态。
+func (h *Handlers) GetBattle(c *gin.Context) {
+	resp, err := h.Battle.GetBattle(c.Request.Context(), &battlev1.GetBattleRequest{
+		BattleId: c.Param("id"),
+	})
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	httpx.OK(c, gin.H{"status": resp.GetStatus()})
+}

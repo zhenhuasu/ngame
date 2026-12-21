@@ -1,0 +1,23 @@
+# 可选的 Prometheus Operator ServiceMonitor。
+# 仅当集群已安装 monitoring.coreos.com/v1 CRD，且 Prometheus 的 serviceMonitorSelector
+# 能匹配下述标签（常见为 release: kube-prometheus-stack 或 release: prometheus）时应用。
+# 不随 `kubectl apply -f deploy/k8s/` 自动生效，避免缺少 CRD 的集群报错。
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ngame
+  namespace: ngame
+  labels:
+    app.kubernetes.io/part-of: ngame
+    release: prometheus
+spec:
+  namespaceSelector:
+    matchNames:
+      - ngame
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: ngame
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s

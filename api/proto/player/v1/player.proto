@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package player.v1;
+
+option go_package = "ngame/api/gen/go/player/v1;playerv1";
+
+// Player 管理玩家资料、资源与关卡进度。
+service Player {
+  rpc GetProfile(GetProfileRequest) returns (PlayerProfile);
+  rpc AddReward(AddRewardRequest) returns (PlayerProfile);
+  rpc UpdateProgress(UpdateProgressRequest) returns (UpdateProgressReply);
+}
+
+message GetProfileRequest {
+  int64 player_id = 1;
+}
+
+message PlayerProfile {
+  int64 player_id = 1;
+  string nickname = 2;
+  int32 level = 3;
+  int64 exp = 4;
+  int64 gold = 5;
+  int64 diamond = 6;
+}
+
+message AddRewardRequest {
+  int64 player_id = 1;
+  int64 gold = 2;
+  int64 diamond = 3;
+  int64 exp = 4;
+}
+
+message UpdateProgressRequest {
+  int64 player_id = 1;
+  int32 stage_id = 2;
+  int32 stars = 3;
+  int32 ticks = 4;
+}
+
+message UpdateProgressReply {
+  bool ok = 1;
+}

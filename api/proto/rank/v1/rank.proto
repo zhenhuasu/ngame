@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package rank.v1;
+
+option go_package = "ngame/api/gen/go/rank/v1;rankv1";
+
+// Rank 管理关卡排行榜。
+service Rank {
+  rpc UpdateScore(UpdateScoreRequest) returns (UpdateScoreReply);
+  rpc GetTop(GetTopRequest) returns (GetTopReply);
+}
+
+message UpdateScoreRequest {
+  int32 stage_id = 1;
+  int64 player_id = 2;
+  int32 score = 3;
+}
+
+message UpdateScoreReply {
+  bool ok = 1;
+}
+
+message GetTopRequest {
+  int32 stage_id = 1;
+  int32 limit = 2;
+}
+
+message RankEntry {
+  int64 player_id = 1;
+  int32 score = 2;
+}
+
+message GetTopReply {
+  repeated RankEntry entries = 1;
+}

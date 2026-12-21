@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package mail.v1;
+
+option go_package = "ngame/api/gen/go/mail/v1;mailv1";
+
+// Mail 管理玩家邮件（系统奖励邮件、充值到账邮件）的发送、读取与领取。
+service Mail {
+  rpc ListMails(ListMailsRequest) returns (ListMailsReply);
+  rpc ReadMail(ReadMailRequest) returns (MailReply);
+  rpc ClaimMail(ClaimMailRequest) returns (ClaimMailReply);
+  // SendMail 是内部/系统发件接口，由支付成功事件等场景调用。
+  rpc SendMail(SendMailRequest) returns (SendMailReply);
+}
+
+message MailInfo {
+  int64 id = 1;
+  string title = 2;
+  string content = 3;
+  int64 gold = 4;
+  int64 diamond = 5;
+  int32 item_id = 6;
+  int64 item_count = 7;
+  int64 expire_at = 8;
+  bool read = 9;
+  bool claimed = 10;
+  int64 created_at = 11;
+}
+
+message ListMailsRequest {
+  int64 player_id = 1;
+}
+
+message ListMailsReply {
+  repeated MailInfo mails = 1;
+}
+
+message ReadMailRequest {
+  int64 player_id = 1;
+  int64 mail_id = 2;
+}
+
+message MailReply {
+  bool ok = 1;
+}
+
+message ClaimMailRequest {
+  int64 player_id = 1;
+  int64 mail_id = 2;
+}
+
+message ClaimMailReply {
+  bool ok = 1;
+  int64 gold = 2;
+  int64 diamond = 3;
+  int32 item_id = 4;
+  int64 item_count = 5;
+  string reason = 6;
+}
+
+message SendMailRequest {
+  int64 player_id = 1;
+  string title = 2;
+  string content = 3;
+  int64 gold = 4;
+  int64 diamond = 5;
+  int32 item_id = 6;
+  int64 item_count = 7;
+  int64 expire_at = 8;
+}
+
+message SendMailReply {
+  int64 mail_id = 1;
+}

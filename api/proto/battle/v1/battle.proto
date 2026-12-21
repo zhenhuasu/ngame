@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package battle.v1;
+
+option go_package = "ngame/api/gen/go/battle/v1;battlev1";
+
+// Battle 负责开局下发 seed/配置、战斗态管理与结算重放校验。
+service Battle {
+  rpc Start(StartRequest) returns (StartReply);
+  rpc Settle(SettleRequest) returns (SettleReply);
+  rpc GetBattle(GetBattleRequest) returns (GetBattleReply);
+  // ListRiskEvents 供管理端查询风控事件（按玩家过滤，倒序）。
+  rpc ListRiskEvents(ListRiskEventsRequest) returns (ListRiskEventsReply);
+}
+
+message StartRequest {
+  int64 player_id = 1;
+  int32 stage_id = 2;
+}
+
+message StartReply {
+  string battle_id = 1;
+  uint64 seed = 2;
+  int32 config_version = 3;
+  string config_json = 4;
+}
+
+// Action 是客户端上报的一次操作，与 engine.Action 字段一一对应。
+message Action {
+  int32 tick = 1;
+  int32 type = 2;
+  int32 slot_id = 3;
+  int32 param = 4;
+}
+
+// Result 是客户端声称的结算结果，与 engine.Result 字段一一对应。
+message Result {
+  bool won = 1;
+  int32 stars = 2;
+  int32 killed = 3;
+  int32 leaked = 4;
+  int64 base_hp = 5;
+  int32 ticks = 6;
+  int64 gold = 7;
+}
+
+message SettleRequest {
+  string battle_id = 1;
+  int64 player_id = 2;
+  repeated Action actions = 3;
+  Result claimed_result = 4;
+}
+
+message SettleReply {
+  bool verified = 1;
+  int32 stars = 2;
+  string reason = 3;
+}
+
+message GetBattleRequest {
+  string battle_id = 1;
+}
+
+message GetBattleReply {
+  string status = 1;
+}
+
+message ListRiskEventsRequest {
+  int64 player_id = 1;
+  int32 limit = 2;
+}
+
+message RiskEventInfo {
+  int64 id = 1;
+  string event_type = 2;
+  int64 player_id = 3;
+  string battle_id = 4;
+  string severity = 5;
+  string detail = 6;
+  int64 created_at = 7;
+}
+
+message ListRiskEventsReply {
+  repeated RiskEventInfo events = 1;
+}

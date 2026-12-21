@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package config.v1;
+
+option go_package = "ngame/api/gen/go/config/v1;configv1";
+
+// Config 下发关卡配置与版本。
+service Config {
+  rpc GetStage(GetStageRequest) returns (StageReply);
+  rpc GetVersion(GetVersionRequest) returns (VersionReply);
+}
+
+message GetStageRequest {
+  int32 stage_id = 1;
+}
+
+message StageReply {
+  int32 version = 1;
+  string config_json = 2;
+}
+
+message GetVersionRequest {}
+
+message VersionReply {
+  int32 version = 1;
+}

@@ -1,0 +1,80 @@
+// Package repo 提供 player 服务的数据访问。
+package repo
+
+import (
+	"context"
+	"errors"
+
+	"gorm.io/gorm"
+
+	"ngame/internal/player/model"
+)
+
+// Repository 封装玩家与进度的数据操作。
+type Repository struct {
+	db *gorm.DB
+}
+
+// New 创建 Repository。
+func New(db *gorm.DB) *Repository {
+	return &Repository{db: db}
+}
+
+// AutoMigrate 自动迁移表结构。
+func (r *Repository) AutoMigrate() error {
+	return r.db.AutoMigrate(&model.Player{}, &model.StageProgress{})
+}
+
+// GetPlayer 查询玩家资料。未找到返回 (nil, nil)。
+func (r *Repository) GetPlayer(ctx context.Context, id int64) (*model.Player, error) {
+	var p model.Player
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&p).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// CreatePlayer 创建玩家资料。
+func (r *Repository) CreatePlayer(ctx context.Context, p *model.Player) error {
+	return r.db.WithContext(ctx).Create(p).Error
+}
+
+// AddReward 原子增加金币、钻石与经验。使用 SQL 表达式避免读改写竞态。
+func (r *Repository) AddReward(ctx context.Context, id, gold, diamond, exp int64) error {
+	return r.db.WithContext(ctx).Model(&model.Player{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"gold":    gorm.Expr("gold + ?", gold),
+			"diamond": gorm.Expr("diamond + ?", diamond),
+			"exp":     gorm.Expr("exp + ?", exp),
+		}).Error
+}
+
+// GetProgress 查询某个玩家在某个关卡的进度。未找到返回 (nil, nil)。
+func (r *Repository) GetProgress(ctx context.Context, playerID int64, stageID int32) (*model.StageProgress, error) {
+	var p model.StageProgress
+	err := r.db.WithContext(ctx).
+		Where("player_id = ? AND stage_id = ?", playerID, stageID).
+		First(&p).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// CreateProgress 创建关卡进度。
+func (r *Repository) CreateProgress(ctx context.Context, p *model.StageProgress) error {
+	return r.db.WithContext(ctx).Create(p).Error
+}
+
+// UpdateProgress 更新关卡进度。
+func (r *Repository) UpdateProgress(ctx context.Context, p *model.StageProgress) error {
+	return r.db.WithContext(ctx).Save(p).Error
+}

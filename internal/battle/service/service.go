@@ -1,0 +1,462 @@
+// Package service 实现 battle 服务的业务逻辑与 gRPC 接口。
+//
+// 核心流程：
+//   - Start：向 config 服务取关卡配置，生成 seed 与 battleID，写入 Redis 战斗态；
+//   - Settle：校验归属/时间/操作序列，按校验模式（full/sample/rule）决定重放比对或规则校验，
+//     通过后发布 battle.settled 事件（异步发奖、更新进度与排行），失败则记录风控事件；
+//   - GetBattle：查询战斗状态；
+//   - ListRiskEvents：管理端查询风控事件。
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/json"
+	"strconv"
+	"time"
+
+	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	battlev1 "ngame/api/gen/go/battle/v1"
+	configv1 "ngame/api/gen/go/config/v1"
+	"ngame/engine"
+	"ngame/internal/battle/model"
+	"ngame/internal/battle/repo"
+	"ngame/internal/battle/state"
+	"ngame/internal/battle/verify"
+	"ngame/pkg/config"
+	"ngame/pkg/event"
+	"ngame/pkg/idgen"
+	"ngame/pkg/lock"
+	"ngame/pkg/metrics"
+	"ngame/pkg/natsx"
+	"ngame/pkg/risk"
+)
+
+// Service 实现 battle.v1.Battle 服务。
+type Service struct {
+	battlev1.UnimplementedBattleServer
+
+	store     *state.Store
+	repo      *repo.Repository
+	configCli configv1.ConfigClient
+	natsCli   *natsx.Client
+	ids       *idgen.Snowflake
+	cfg       config.BattleConfig
+	dynamic   *verify.Dynamic
+	logger    *zap.Logger
+}
+
+// New 构造 battle 服务。
+func New(
+	store *state.Store,
+	r *repo.Repository,
+	configCli configv1.ConfigClient,
+	natsCli *natsx.Client,
+	ids *idgen.Snowflake,
+	cfg config.BattleConfig,
+	logger *zap.Logger,
+) *Service {
+	svc := &Service{
+		store:     store,
+		repo:      r,
+		configCli: configCli,
+		natsCli:   natsCli,
+		ids:       ids,
+		cfg:       cfg,
+		logger:    logger,
+	}
+	if store != nil {
+		// 动态校验策略支持线上热切换，Redis 不可用时自动回退静态配置
+		svc.dynamic = verify.NewDynamic(store.RDB(), cfg.DynamicKey)
+	}
+	return svc
+}
+
+// Start 开局：锁定配置版本、生成 seed 与战斗态。
+func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battlev1.StartReply, error) {
+	if req.GetPlayerId() <= 0 || req.GetStageId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "player_id and stage_id required")
+	}
+
+	cfgCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	stage, err := s.configCli.GetStage(cfgCtx, &configv1.GetStageRequest{StageId: req.GetStageId()})
+	if err != nil {
+		if st, ok := status.FromError(err); ok && st.Code() == codes.NotFound {
+			return nil, status.Error(codes.NotFound, "stage not found")
+		}
+		return nil, status.Error(codes.Unavailable, "config service unavailable")
+	}
+
+	// 开局即校验配置合法性，避免非法配置流入战斗态
+	var ec engine.Config
+	if err := json.Unmarshal([]byte(stage.GetConfigJson()), &ec); err != nil {
+		return nil, status.Error(codes.Internal, "invalid stage config")
+	}
+	if err := ec.Validate(); err != nil {
+		return nil, status.Error(codes.Internal, "invalid stage config")
+	}
+
+	seed, err := randomSeed()
+	if err != nil {
+		return nil, status.Error(codes.Internal, "generate seed failed")
+	}
+	battleID := strconv.FormatInt(s.ids.Next(), 10)
+	ttl := s.battleTTL()
+
+	st := &state.BattleState{
+		BattleID:      battleID,
+		PlayerID:      req.GetPlayerId(),
+		StageID:       req.GetStageId(),
+		Seed:          seed,
+		ConfigVersion: stage.GetVersion(),
+		ConfigJSON:    stage.GetConfigJson(),
+		Status:        state.StatusPending,
+		StartAt:       time.Now().Unix(),
+	}
+	if err := s.store.Save(ctx, st, ttl); err != nil {
+		s.logger.Error("save battle state", zap.Error(err))
+		return nil, status.Error(codes.Internal, "save battle state failed")
+	}
+
+	return &battlev1.StartReply{
+		BattleId:      battleID,
+		Seed:          seed,
+		ConfigVersion: stage.GetVersion(),
+		ConfigJson:    stage.GetConfigJson(),
+	}, nil
+}
+
+// Settle 结算：按当前校验模式执行重放比对或规则校验。
+func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*battlev1.SettleReply, error) {
+	if req.GetBattleId() == "" || req.GetPlayerId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "battle_id and player_id required")
+	}
+
+	st, err := s.store.Get(ctx, req.GetBattleId())
+	if err != nil {
+		return nil, status.Error(codes.Internal, "load battle state failed")
+	}
+	if st == nil {
+		return nil, status.Error(codes.NotFound, "battle not found")
+	}
+	if st.PlayerID != req.GetPlayerId() {
+		return nil, status.Error(codes.PermissionDenied, "battle not owned by player")
+	}
+
+	// 同一场战斗的结算必须串行：防止重复领奖与状态竞争
+	release, ok, err := lock.Acquire(ctx, s.store.RDB(), "lock:battle:"+st.BattleID, 10*time.Second)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "acquire lock failed")
+	}
+	if !ok {
+		return nil, status.Error(codes.Aborted, "battle is being settled")
+	}
+	defer release()
+
+	// 锁内重读，避免使用过期快照
+	st, err = s.store.Get(ctx, req.GetBattleId())
+	if err != nil {
+		return nil, status.Error(codes.Internal, "reload battle state failed")
+	}
+	if st == nil {
+		return nil, status.Error(codes.NotFound, "battle not found")
+	}
+	if st.Status != state.StatusPending {
+		// 重复结算属于典型异常行为，记录风控事件但不覆盖既有战斗记录
+		metrics.BattleSettleTotal.WithLabelValues("duplicate", "rejected").Inc()
+		s.recordRisk(ctx, st, risk.EventDuplicateSettle, risk.SeverityWarn, map[string]any{
+			"status": st.Status,
+		})
+		return nil, status.Error(codes.FailedPrecondition, "battle already settled")
+	}
+
+	// 时间窗口：耗时过短（疑似伪造）或过长（已过期）都拒绝
+	elapsed := time.Now().Unix() - st.StartAt
+	minDur := int64(s.cfg.MinDurationSeconds)
+	if minDur <= 0 {
+		minDur = 1
+	}
+	maxDur := int64(s.cfg.MaxDurationSeconds)
+	if maxDur <= 0 {
+		maxDur = 24 * 3600
+	}
+	if elapsed < minDur || elapsed > maxDur {
+		claimed := resultFromPB(req.GetClaimedResult())
+		metrics.BattleSettleTotal.WithLabelValues("time_window", "rejected").Inc()
+		return s.reject(ctx, st, nil, claimed, "time_window",
+			risk.EventTimeWindow, risk.SeverityHigh, "time window violated",
+			map[string]any{"elapsed_seconds": elapsed, "min": minDur, "max": maxDur})
+	}
+
+	var ec engine.Config
+	if err := json.Unmarshal([]byte(st.ConfigJSON), &ec); err != nil {
+		return nil, status.Error(codes.Internal, "invalid battle config")
+	}
+
+	actions := make([]engine.Action, 0, len(req.GetActions()))
+	for _, a := range req.GetActions() {
+		actions = append(actions, engine.Action{
+			Tick:   a.GetTick(),
+			Type:   a.GetType(),
+			SlotID: a.GetSlotId(),
+			Param:  a.GetParam(),
+		})
+	}
+
+	claimed := resultFromPB(req.GetClaimedResult())
+	if err := engine.ValidateActions(actions, ec.MaxTick); err != nil {
+		metrics.BattleSettleTotal.WithLabelValues("validate", "rejected").Inc()
+		return s.reject(ctx, st, actions, claimed, "validate",
+			risk.EventRuleReject, risk.SeverityHigh, err.Error(),
+			map[string]any{"elapsed_seconds": elapsed})
+	}
+
+	mode, rate := s.resolveMode(ctx)
+	decision := verify.Decide(mode, st.BattleID, rate)
+
+	var actual engine.Result
+	if decision.Replay {
+		// 服务端权威结果：同 seed + 同配置 + 操作序列重放
+		start := time.Now()
+		actual = engine.Run(st.Seed, ec, actions)
+		metrics.BattleVerifyDuration.Observe(time.Since(start).Seconds())
+		if actual != claimed {
+			s.logger.Warn("battle result mismatch",
+				zap.String("battle_id", st.BattleID),
+				zap.Int64("player_id", st.PlayerID),
+				zap.String("mode", string(mode)),
+				zap.Any("actual", actual),
+				zap.Any("claimed", claimed),
+			)
+			metrics.BattleSettleTotal.WithLabelValues(string(mode), "rejected").Inc()
+			return s.reject(ctx, st, actions, claimed, string(mode),
+				risk.EventResultMismatch, risk.SeverityHigh, "result mismatch",
+				map[string]any{"elapsed_seconds": elapsed, "actual": actual, "claimed": claimed})
+		}
+	} else {
+		// 未重放：轻量规则校验，只拦截明显不可能的结果以降低 CPU 成本
+		if err := verify.RuleCheck(ec, claimed, actions); err != nil {
+			metrics.BattleSettleTotal.WithLabelValues(string(mode), "rejected").Inc()
+			return s.reject(ctx, st, actions, claimed, string(mode),
+				risk.EventRuleReject, risk.SeverityHigh, err.Error(),
+				map[string]any{"elapsed_seconds": elapsed, "claimed": claimed})
+		}
+		actual = claimed
+	}
+
+	if err := s.store.SetStatus(ctx, st.BattleID, state.StatusSettled, 10*time.Minute); err != nil {
+		return nil, status.Error(codes.Internal, "update battle state failed")
+	}
+	metrics.BattleSettleTotal.WithLabelValues(string(mode), "verified").Inc()
+	s.saveRecord(ctx, st, actions, actual, true, string(mode))
+
+	// 奖励由结算结果派生；异步消费者负责实际入账
+	evt := event.BattleSettled{
+		BattleID: st.BattleID,
+		PlayerID: st.PlayerID,
+		StageID:  st.StageID,
+		Stars:    actual.Stars,
+		Ticks:    actual.Ticks,
+		Gold:     int64(actual.Stars) * 50,
+		Exp:      int64(actual.Stars) * 20,
+	}
+	if !actual.Won {
+		evt.Gold = 0
+		evt.Exp = 0
+	}
+	payload, _ := json.Marshal(evt)
+	if err := s.natsCli.Publish(ctx, event.SubjectBattleSettled, payload); err != nil {
+		// 事件未发出不影响校验结果，但需要告警；生产可加重试/本地消息表
+		s.logger.Error("publish battle.settled", zap.String("battle_id", st.BattleID), zap.Error(err))
+	}
+
+	return &battlev1.SettleReply{Verified: true, Stars: actual.Stars}, nil
+}
+
+// resolveMode 解析本次结算采用的校验模式。
+// 优先级：Redis 动态配置 > 静态配置；verify_enabled=false 时强制降级为规则校验。
+func (s *Service) resolveMode(ctx context.Context) (verify.Mode, float64) {
+	mode := verify.ParseMode(s.cfg.VerifyMode)
+	if mode == "" {
+		// 兼容旧配置：verify_enabled=true 时默认全量重放
+		if s.cfg.VerifyEnabled {
+			mode = verify.ModeFull
+		} else {
+			mode = verify.ModeRule
+		}
+	}
+	if !s.cfg.VerifyEnabled {
+		mode = verify.ModeRule
+	}
+	rate := s.cfg.SampleRate
+
+	if dyn, ok := s.dynamic.Get(ctx); ok {
+		if m := verify.ParseMode(dyn.Mode); m != "" {
+			mode = m
+		}
+		if dyn.SampleRate != nil {
+			rate = *dyn.SampleRate
+		}
+	}
+	if !s.cfg.VerifyEnabled {
+		mode = verify.ModeRule
+	}
+	return mode, rate
+}
+
+// GetBattle 查询战斗状态。
+func (s *Service) GetBattle(ctx context.Context, req *battlev1.GetBattleRequest) (*battlev1.GetBattleReply, error) {
+	if req.GetBattleId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "battle_id required")
+	}
+	st, err := s.store.Get(ctx, req.GetBattleId())
+	if err != nil {
+		return nil, status.Error(codes.Internal, "load battle state failed")
+	}
+	if st == nil {
+		return nil, status.Error(codes.NotFound, "battle not found")
+	}
+	return &battlev1.GetBattleReply{Status: st.Status}, nil
+}
+
+// ListRiskEvents 查询风控事件，按时间倒序。
+func (s *Service) ListRiskEvents(ctx context.Context, req *battlev1.ListRiskEventsRequest) (*battlev1.ListRiskEventsReply, error) {
+	list, err := s.repo.ListRiskEvents(ctx, req.GetPlayerId(), int(req.GetLimit()))
+	if err != nil {
+		s.logger.Error("list risk events", zap.Error(err))
+		return nil, status.Error(codes.Internal, "list risk events failed")
+	}
+	out := make([]*battlev1.RiskEventInfo, 0, len(list))
+	for _, e := range list {
+		out = append(out, &battlev1.RiskEventInfo{
+			Id:        e.ID,
+			EventType: e.EventType,
+			PlayerId:  e.PlayerID,
+			BattleId:  e.BattleID,
+			Severity:  e.Severity,
+			Detail:    e.Detail,
+			CreatedAt: e.CreatedAt.Unix(),
+		})
+	}
+	return &battlev1.ListRiskEventsReply{Events: out}, nil
+}
+
+// reject 将战斗标记为拒绝、留痕并记录风控事件，返回 verified=false 的结算响应。
+func (s *Service) reject(
+	ctx context.Context,
+	st *state.BattleState,
+	actions []engine.Action,
+	claimed engine.Result,
+	mode, eventType, severity, reason string,
+	extra map[string]any,
+) (*battlev1.SettleReply, error) {
+	_ = s.store.SetStatus(ctx, st.BattleID, state.StatusRejected, 10*time.Minute)
+	s.saveRecord(ctx, st, actions, claimed, false, mode)
+
+	detail := map[string]any{"reason": reason, "mode": mode}
+	for k, v := range extra {
+		detail[k] = v
+	}
+	s.recordRisk(ctx, st, eventType, severity, detail)
+	return &battlev1.SettleReply{Verified: false, Reason: reason}, nil
+}
+
+// recordRisk 落库风控事件并发布 NATS 告警。
+// 写库/发布失败只记录日志，不能阻断结算响应或覆盖原始校验结论。
+func (s *Service) recordRisk(ctx context.Context, st *state.BattleState, eventType, severity string, detail map[string]any) {
+	metrics.RiskEventsTotal.WithLabelValues(eventType).Inc()
+
+	dj, _ := json.Marshal(detail)
+	evt := &model.RiskEvent{
+		ID:        s.ids.Next(),
+		EventType: eventType,
+		PlayerID:  st.PlayerID,
+		BattleID:  st.BattleID,
+		Severity:  severity,
+		Detail:    string(dj),
+		CreatedAt: time.Now(),
+	}
+	if err := s.repo.CreateRiskEvent(ctx, evt); err != nil {
+		s.logger.Error("save risk event",
+			zap.String("battle_id", st.BattleID),
+			zap.String("event_type", eventType),
+			zap.Error(err),
+		)
+		// 即使落库失败也继续尝试发告警，避免风控信号完全丢失
+	}
+	s.logger.Warn("risk event",
+		zap.String("event_type", eventType),
+		zap.String("severity", severity),
+		zap.Int64("player_id", st.PlayerID),
+		zap.String("battle_id", st.BattleID),
+	)
+	if s.natsCli == nil {
+		return
+	}
+	payload, _ := json.Marshal(event.RiskEvent{
+		EventType: eventType,
+		PlayerID:  st.PlayerID,
+		BattleID:  st.BattleID,
+		Severity:  severity,
+		Detail:    string(dj),
+		CreatedAt: evt.CreatedAt.Unix(),
+	})
+	if err := s.natsCli.Publish(ctx, event.SubjectRiskEvent, payload); err != nil {
+		s.logger.Error("publish risk.event", zap.Error(err))
+	}
+}
+
+// saveRecord 同步落库战斗记录。写库失败只记录日志，不阻断结算主流程。
+func (s *Service) saveRecord(ctx context.Context, st *state.BattleState, actions []engine.Action, result engine.Result, verified bool, mode string) {
+	aj, _ := json.Marshal(actions)
+	rj, _ := json.Marshal(result)
+	rec := &model.BattleRecord{
+		ID:          s.ids.Next(),
+		BattleID:    st.BattleID,
+		PlayerID:    st.PlayerID,
+		StageID:     st.StageID,
+		Seed:        st.Seed,
+		ActionsJSON: string(aj),
+		ResultJSON:  string(rj),
+		Verified:    verified,
+		VerifyMode:  mode,
+	}
+	if err := s.repo.Create(ctx, rec); err != nil {
+		s.logger.Error("save battle record", zap.String("battle_id", st.BattleID), zap.Error(err))
+	}
+}
+
+func (s *Service) battleTTL() time.Duration {
+	if s.cfg.BattleTTLSeconds <= 0 {
+		return 2 * time.Hour
+	}
+	return time.Duration(s.cfg.BattleTTLSeconds) * time.Second
+}
+
+func randomSeed() (uint64, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return 0, err
+	}
+	return binary.LittleEndian.Uint64(b[:]), nil
+}
+
+func resultFromPB(r *battlev1.Result) engine.Result {
+	if r == nil {
+		return engine.Result{}
+	}
+	return engine.Result{
+		Won:    r.GetWon(),
+		Stars:  r.GetStars(),
+		Killed: r.GetKilled(),
+		Leaked: r.GetLeaked(),
+		BaseHP: r.GetBaseHp(),
+		Ticks:  r.GetTicks(),
+		Gold:   r.GetGold(),
+	}
+}

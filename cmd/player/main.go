@@ -1,0 +1,125 @@
+// player 服务入口：玩家资料、发奖、关卡进度，并消费战斗结算事件。
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"log"
+	"net"
+	"time"
+
+	"go.uber.org/zap"
+
+	playerv1 "ngame/api/gen/go/player/v1"
+	"ngame/internal/player/repo"
+	"ngame/internal/player/service"
+	"ngame/pkg/app"
+	"ngame/pkg/config"
+	"ngame/pkg/event"
+	"ngame/pkg/grpcx"
+	zlog "ngame/pkg/log"
+	"ngame/pkg/mysql"
+	"ngame/pkg/natsx"
+	"ngame/pkg/redis"
+	"ngame/pkg/registry"
+)
+
+func main() {
+	cfgPath := flag.String("config", "configs/local/player.yaml", "config file path")
+	flag.Parse()
+
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		log.Fatalf("load config: %v", err)
+	}
+	logger, err := zlog.New(cfg.Log)
+	if err != nil {
+		log.Fatalf("init log: %v", err)
+	}
+	defer logger.Sync()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	shutdownTracing, err := app.InitObservability(ctx, cfg, logger)
+	if err != nil {
+		logger.Fatal("init observability", zap.Error(err))
+	}
+	defer func() { _ = shutdownTracing(context.Background()) }()
+
+	db, err := mysql.Open(cfg.MySQL)
+	if err != nil {
+		logger.Fatal("open mysql", zap.Error(err))
+	}
+	r := repo.New(db)
+	if err := r.AutoMigrate(); err != nil {
+		logger.Fatal("migrate", zap.Error(err))
+	}
+	rdb, err := redis.Open(cfg.Redis)
+	if err != nil {
+		logger.Fatal("open redis", zap.Error(err))
+	}
+	svc := service.New(r, logger)
+
+	// NATS：消费战斗结算事件，按 battle_id 去重保证幂等
+	natsCli, err := natsx.Connect(ctx, cfg.NATS.URL, cfg.NATS.Stream)
+	if err != nil {
+		logger.Fatal("connect nats", zap.Error(err))
+	}
+	defer natsCli.Close()
+	if err := natsCli.Subscribe(ctx, event.SubjectBattleSettled, "player-settled", func(c context.Context, data []byte) error {
+		var evt event.BattleSettled
+		if err := json.Unmarshal(data, &evt); err != nil {
+			logger.Error("decode battle.settled", zap.Error(err))
+			return nil // 非法消息直接确认，避免无限重投
+		}
+		// 先检查是否已处理；处理成功后才写标记，
+		// 避免处理失败时消息重投却被误判为已处理导致奖励丢失。
+		key := "evt:battle_settled:" + evt.BattleID
+		exists, err := rdb.Exists(c, key).Result()
+		if err != nil {
+			return err
+		}
+		if exists > 0 {
+			return nil
+		}
+		if err := svc.HandleSettled(c, evt); err != nil {
+			return err
+		}
+		if err := rdb.Set(c, key, 1, 24*time.Hour).Err(); err != nil {
+			logger.Error("mark battle settled handled", zap.String("battle_id", evt.BattleID), zap.Error(err))
+		}
+		return nil
+	}); err != nil {
+		logger.Fatal("subscribe nats", zap.Error(err))
+	}
+
+	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
+	if err != nil {
+		logger.Fatal("connect etcd", zap.Error(err))
+	}
+	defer etcdCli.Close()
+	reg, err := registry.Register(etcdCli, cfg.Env, "player", cfg.GRPCAddr, cfg.Etcd.TTL)
+	if err != nil {
+		logger.Fatal("register service", zap.Error(err))
+	}
+	defer reg.Close()
+
+	lis, err := net.Listen("tcp", cfg.GRPCAddr)
+	if err != nil {
+		logger.Fatal("listen", zap.Error(err))
+	}
+	srv := grpcx.NewServer(logger)
+	playerv1.RegisterPlayerServer(srv, svc)
+	go func() {
+		if err := srv.Serve(lis); err != nil {
+			logger.Error("grpc serve", zap.Error(err))
+		}
+	}()
+	logger.Info("player started", zap.String("addr", cfg.GRPCAddr))
+
+	app.WaitForSignal()
+	cancel()
+	srv.GracefulStop()
+	logger.Info("player stopped")
+}

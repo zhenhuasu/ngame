@@ -1,0 +1,78 @@
+package engine
+
+// 操作类型。客户端把这些操作按 tick 记录，结算时上报；服务端据此重放。
+const (
+	ActionBuild   int32 = 1 // 在建造点造塔，Param 为塔配置 ID
+	ActionUpgrade int32 = 2 // 升级建造点上的塔
+	ActionSell    int32 = 3 // 出售建造点上的塔
+)
+
+// Action 是玩家的一次操作。Tick 表示在第几个逻辑 tick 执行。
+type Action struct {
+	Tick   int32 `json:"tick"`
+	Type   int32 `json:"type"`
+	SlotID int32 `json:"slot_id"`
+	Param  int32 `json:"param"`
+}
+
+// Valid 判断操作类型是否合法。
+func (a Action) Valid() bool {
+	switch a.Type {
+	case ActionBuild, ActionUpgrade, ActionSell:
+		return true
+	default:
+		return false
+	}
+}
+
+// ValidateActions 做结算前的轻量校验：tick 非递减、类型合法、tick 在范围内。
+// 真正的资源/位置约束由引擎重放时自然校验。
+func ValidateActions(actions []Action, maxTick int32) error {
+	var last int32
+	for i, a := range actions {
+		if !a.Valid() {
+			return &ActionError{Index: i, Reason: "invalid action type"}
+		}
+		if a.Tick < 0 || a.Tick > maxTick {
+			return &ActionError{Index: i, Reason: "tick out of range"}
+		}
+		if i > 0 && a.Tick < last {
+			return &ActionError{Index: i, Reason: "actions must be ordered by tick"}
+		}
+		last = a.Tick
+	}
+	return nil
+}
+
+// ActionError 描述操作序列校验失败的位置与原因。
+type ActionError struct {
+	Index  int
+	Reason string
+}
+
+func (e *ActionError) Error() string {
+	return "engine: invalid action at index " + itoa(e.Index) + ": " + e.Reason
+}
+
+// itoa 避免引入 strconv 之外的多余依赖（strconv 本身也在标准库，这里仅为零分配小工具）。
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}

@@ -1,0 +1,39 @@
+# payment 服务本地配置。连接地址与密钥可由环境变量覆盖。
+env: local
+service: payment
+grpc_addr: ":9108"
+etcd:
+  endpoints:
+    - "${ETCD_ENDPOINT:-127.0.0.1:2379}"
+  ttl: 10
+mysql:
+  dsn: "${MYSQL_DSN:-root:root@tcp(127.0.0.1:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local}"
+  max_open: 50
+  max_idle: 10
+  max_lifetime: 3600
+nats:
+  url: "${NATS_URL:-nats://127.0.0.1:4222}"
+  stream: "GAME"
+jwt:
+  secret: "${JWT_SECRET:-ngame-local-dev-secret-change-me}"
+  expire_hours: 24
+log:
+  level: "info"
+  development: true
+payment:
+  channel: "mock"
+  mock_secret: "${PAYMENT_MOCK_SECRET:-ngame-mock-secret}"
+metrics:
+  addr: ":9208"
+tracing:
+  enabled: ${TRACING_ENABLED:-false}
+  endpoint: "${OTLP_ENDPOINT:-127.0.0.1:4317}"
+  sample_ratio: 1.0
+  insecure: true
+circuitbreaker:
+  enabled: true
+  max_requests: 5
+  interval_seconds: 30
+  timeout_seconds: 10
+  failure_ratio: 0.5
+  min_requests: 10

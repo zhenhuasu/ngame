@@ -1,0 +1,262 @@
+# ngame 一站式本地环境：中间件 + 九个业务服务 + 可选可观测性栈。
+# 启动：docker compose -f deploy/docker-compose.yml up -d --build
+# 只起中间件：docker compose -f deploy/docker-compose.yml up -d mysql redis etcd nats
+# 带监控栈：docker compose -f deploy/docker-compose.yml --profile observability up -d
+name: ngame
+
+x-common-env: &common-env
+  ETCD_ENDPOINT: etcd:2379
+  MYSQL_DSN: root:root@tcp(mysql:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local
+  REDIS_ADDR: redis:6379
+  REDIS_PASSWORD: ""
+  NATS_URL: nats://nats:4222
+  JWT_SECRET: ngame-local-dev-secret-change-me
+  ADMIN_TOKEN: ngame-admin-token
+  PAYMENT_MOCK_SECRET: ngame-mock-secret
+  TRACING_ENABLED: "${TRACING_ENABLED:-false}"
+  OTLP_ENDPOINT: tempo:4317
+  BATTLE_VERIFY_MODE: full
+
+services:
+  mysql:
+    image: mysql:8.4
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ngame
+      MYSQL_ROOT_HOST: "%"
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.15
+    command:
+      - etcd
+      - --name=etcd0
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --initial-cluster=etcd0=http://etcd:2380
+    ports:
+      - "2379:2379"
+    volumes:
+      - etcd-data:/etcd-data
+
+  nats:
+    image: nats:2.10
+    command: ["-js", "-m", "8222", "--name", "ngame-nats"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    volumes:
+      - nats-data:/data
+    working_dir: /data
+
+  account:
+    build: &default-build
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        SERVICE: account
+    command: ["-config", "/configs/local/account.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
+  player:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: player
+    command: ["-config", "/configs/local/player.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      nats:
+        condition: service_started
+
+  config:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: config
+    command: ["-config", "/configs/local/config.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+
+  battle:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: battle
+    command: ["-config", "/configs/local/battle.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      nats:
+        condition: service_started
+      config:
+        condition: service_started
+
+  rank:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: rank
+    command: ["-config", "/configs/local/rank.yaml"]
+    environment: *common-env
+    depends_on:
+      redis:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      nats:
+        condition: service_started
+
+  inventory:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: inventory
+    command: ["-config", "/configs/local/inventory.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+
+  mail:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: mail
+    command: ["-config", "/configs/local/mail.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      nats:
+        condition: service_started
+
+  payment:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: payment
+    command: ["-config", "/configs/local/payment.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      nats:
+        condition: service_started
+
+  gateway:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: gateway
+    command: ["-config", "/configs/local/gateway.yaml"]
+    environment: *common-env
+    ports:
+      - "8080:8080"
+    depends_on:
+      - account
+      - player
+      - config
+      - battle
+      - rank
+      - inventory
+      - mail
+      - payment
+
+  # ---------- 可选可观测性栈（--profile observability） ----------
+  tempo:
+    image: grafana/tempo:2.6.1
+    profiles: ["observability"]
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "3200:3200"
+      - "4317:4317"
+      - "4318:4318"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["observability"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    profiles: ["observability"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+    volumes:
+      - ./observability/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - tempo
+
+volumes:
+  mysql-data:
+  etcd-data:
+  nats-data:

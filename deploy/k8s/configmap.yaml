@@ -1,0 +1,17 @@
+# 非敏感环境变量。中间件（MySQL/Redis/etcd/NATS）由集群外部或 Operator 提供，
+# 其 Service 名称假设为 mysql / redis / etcd / nats，Tempo 为 tempo。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ngame-config
+  namespace: ngame
+data:
+  ETCD_ENDPOINT: "etcd:2379"
+  REDIS_ADDR: "redis:6379"
+  REDIS_PASSWORD: ""
+  NATS_URL: "nats://nats:4222"
+  # 链路追踪：OTLP gRPC 指向 Tempo
+  TRACING_ENABLED: "true"
+  OTLP_ENDPOINT: "tempo:4317"
+  # 战斗校验模式：full | sample | rule，可再通过 Redis cfg:battle:verify 热覆盖
+  BATTLE_VERIFY_MODE: "full"

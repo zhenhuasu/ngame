@@ -1,0 +1,19 @@
+# Prometheus 抓取配置：抓取 compose 网络内各服务的 /metrics 端点。
+# 本地非容器运行时，把 targets 改为 host.docker.internal:92xx（Linux 需 extra_hosts）。
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: ngame-services
+    static_configs:
+      - targets:
+          - gateway:9200
+          - account:9201
+          - player:9202
+          - config:9203
+          - battle:9204
+          - rank:9205
+          - inventory:9206
+          - mail:9207
+          - payment:9208

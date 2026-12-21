@@ -1,0 +1,142 @@
+# ngame
+
+塔防游戏后端基础架构：Go 微服务 + 短链接客户端 + 客户端模拟/服务端重放校验，内置可观测性、分布式限流/熔断、战斗风控与背包/邮件/支付服务。
+
+## 技术栈
+
+- 接入：gin（短链接 HTTP）
+- 服务间：gRPC + protobuf + etcd 服务发现
+- 存储：MySQL（gorm 持久化）+ Redis（缓存/战斗态/分布式限流/排行榜/幂等去重）
+- 异步：NATS JetStream
+- 战斗引擎：独立纯 Go module `engine/`，客户端与服务端共用，确定性可重放
+- 可观测性：Prometheus 指标 + OpenTelemetry 链路追踪（OTLP → Tempo）+ Grafana，日志携带 `trace_id` / `request_id`
+- 稳定性：Redis 滑动窗口分布式限流（Lua + Redis 服务端时间）+ 进程内令牌桶 + `sony/gobreaker` gRPC 熔断
+- 风控：`full / sample / rule` 三档校验 + Redis 动态热切换 + `risk_event` 留痕与 `risk.event` 事件
+- 支付：可插拔 `Channel` 接口 + Mock 渠道（HMAC-SHA256 验签）
+- 可复用基础库：`pkg/`（app/config/log/mysql/redis/natsx/grpcx/httpx/registry/lock/idgen/auth/errcode/metrics/tracing/ratelimit/circuitbreaker/risk/event）
+
+## 服务与端口
+
+| 服务 | 职责 | 业务端口 | metrics |
+|---|---|---|---|
+| gateway | HTTP 入口、JWT 鉴权、限流、熔断、协议转换 | HTTP 8080 | 9200 |
+| account | 游客/账号登录注册、JWT 签发 | gRPC 9101 | 9201 |
+| player | 玩家资料、奖励、关卡进度（消费结算事件） | gRPC 9102 | 9202 |
+| config | 关卡/塔/怪/波次配置下发 | gRPC 9103 | 9203 |
+| battle | 开局 seed、结算校验（重放/抽样/规则）、风控事件 | gRPC 9104 | 9204 |
+| rank | 排行榜（ZSet，消费结算事件） | gRPC 9105 | 9205 |
+| inventory | 背包道具与防御塔解锁（Redis 缓存） | gRPC 9106 | 9206 |
+| mail | 邮件列表/已读/领取、消费支付成功事件发到账邮件 | gRPC 9107 | 9207 |
+| payment | 充值订单、渠道回调验签与幂等、支付事件 | gRPC 9108 | 9208 |
+
+## 目录
+
+```
+api/             protobuf 定义与生成代码
+cmd/             各服务入口 + smoke 冒烟客户端
+engine/          确定性塔防引擎（独立 go module，双端共用）
+internal/        各服务业务实现（gateway/account/player/config/battle/rank/inventory/mail/payment）
+pkg/             基础库
+configs/         local / prod 配置
+deploy/          docker-compose、Dockerfile、k8s manifests、observability 配置、SQL
+doc/             架构、战斗、数据模型、路线图及 M4 专项文档
+```
+
+## 快速开始
+
+### 1. 启动中间件
+
+```bash
+# 方式 A：已有本地 redis / etcd 时，只起 mysql + nats
+docker compose -f deploy/docker-compose.yml up -d mysql nats
+
+# 方式 B：全量中间件（mysql/redis/etcd/nats）
+make up-middleware
+```
+
+### 2. 启动九个服务
+
+每条命令一个终端（本地依赖默认指向 127.0.0.1）：
+
+```bash
+make run-config
+make run-account
+make run-player
+make run-inventory
+make run-battle
+make run-rank
+make run-payment
+make run-mail
+make run-gateway
+```
+
+或一次性容器化启动（含业务服务）：
+
+```bash
+make up             # compose 全量业务栈
+```
+
+> 顺序建议：config / account / player / inventory 先起，battle / rank / payment / mail 后起，最后 gateway。gRPC 为懒连接，但服务首次处理请求前应完成 etcd 注册。
+
+### 3. 启动可观测性栈（可选）
+
+```bash
+# 启动完整业务 + Prometheus / Tempo / Grafana
+make obs-up
+
+# 若需要业务服务向 Tempo 上报链路
+TRACING_ENABLED=true make obs-up
+```
+
+本地二进制运行服务时也可单独启动监控栈：
+
+```bash
+docker compose -f deploy/docker-compose.yml --profile observability up -d tempo prometheus grafana
+```
+
+访问入口：Grafana <http://127.0.0.1:3000>、Prometheus <http://127.0.0.1:9090>、Tempo <http://127.0.0.1:3200>。本地二进制运行时 Prometheus 抓取目标需调整为宿主机地址，详见 `doc/observability.md`。
+
+停止全部：`make obs-down`（等价 `make down`，会一并停止 observability profile 服务）。
+
+### 4. 冒烟验证
+
+```bash
+make smoke    # 或 go run ./cmd/smoke -gateway http://127.0.0.1:8080
+```
+
+冒烟依次验证：
+
+1. 游客登录 → 玩家资料 → 开局 → 本地引擎模拟 → 结算重放通过；
+2. NATS 异步发奖与排行榜更新；
+3. 篡改结果被拒绝，并生成 `result_mismatch` 风控事件；
+4. 管理端 `GET /api/v1/admin/risk-events`（带 `X-Admin-Token`）能查到该事件；
+5. 创建充值订单 → Mock 支付 → 重复支付幂等（保持 `delivered`）；
+6. 等待 `payment.succeeded` 消费生成「充值到账」邮件 → 领取邮件 → 金币到账、背包道具到账、重复领取被拒、防御塔接口可用。
+
+## 战斗与业务闭环简述
+
+1. `POST /api/v1/battle/start`：服务端校验配置、生成 `battle_id + seed`，下发关卡配置。
+2. 客户端用 `engine.Run(seed, config, actions)` 本地模拟，实时渲染。
+3. `POST /api/v1/battle/settle`：上报操作序列与声称结果；服务端按当前校验模式（`full` / `sample` / `rule`）重放比对或做规则不变量校验，失败则记录风控事件。
+4. 校验通过后发布 NATS `battle.settled`，player/rank 异步消费；校验失败则拒绝并留痕。
+5. 充值：创建订单 → Mock 支付/渠道回调 → 发布 `payment.succeeded` → mail 消费发到账邮件 → 玩家领取后 player 加金币、inventory 加道具。
+
+## 测试
+
+```bash
+make build
+make test     # 含 engine 确定性单测、verify 规则单测、熔断/风控/支付渠道等单测
+make vet
+make proto    # 重新生成 protobuf 代码
+```
+
+## 文档
+
+- `doc/architecture.md`：总体架构、服务拆分、通信与部署
+- `doc/battle.md`：客户端模拟 + 服务端校验协议与确定性约束
+- `doc/data-model.md`：MySQL 表、Redis key、NATS 事件、gRPC 接口
+- `doc/observability.md`：指标清单、链路追踪埋点、Prometheus/Tempo/Grafana 与 K8s 监控
+- `doc/stability.md`：两级限流、熔断状态机、异步容错与故障演练
+- `doc/risk.md`：抽样降级模式、动态配置、规则校验与风控事件
+- `doc/services.md`：inventory / mail / payment 接口、状态机、幂等与已知边界
+- `doc/roadmap.md`：里程碑与验收标准

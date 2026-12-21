@@ -1,0 +1,8 @@
+syntax = "proto3";
+
+package common.v1;
+
+option go_package = "ngame/api/gen/go/common/v1;commonv1";
+
+// Empty 是跨服务通用空消息，避免依赖 well-known types 的 include 路径。
+message Empty {}

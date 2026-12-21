@@ -1,0 +1,84 @@
+// Package state 负责战斗态在 Redis 中的读写。
+package state
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+// 战斗状态。
+const (
+	StatusPending  = "pending"
+	StatusSettled  = "settled"
+	StatusRejected = "rejected"
+)
+
+// BattleState 是存放在 Redis 中的单场战斗状态。
+type BattleState struct {
+	BattleID      string `json:"battle_id"`
+	PlayerID      int64  `json:"player_id"`
+	StageID       int32  `json:"stage_id"`
+	Seed          uint64 `json:"seed"`
+	ConfigVersion int32  `json:"config_version"`
+	ConfigJSON    string `json:"config_json"`
+	Status        string `json:"status"`
+	StartAt       int64  `json:"start_at"` // 开局 Unix 秒，用于结算时间窗口校验
+}
+
+// Store 封装战斗态的 Redis 操作。
+type Store struct {
+	rdb *redis.Client
+}
+
+// NewStore 创建 Store。
+func NewStore(rdb *redis.Client) *Store {
+	return &Store{rdb: rdb}
+}
+
+// RDB 返回底层 Redis 客户端，供分布式锁使用。
+func (s *Store) RDB() *redis.Client {
+	return s.rdb
+}
+
+func key(battleID string) string {
+	return "battle:" + battleID
+}
+
+// Save 保存战斗态。
+func (s *Store) Save(ctx context.Context, st *BattleState, ttl time.Duration) error {
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return s.rdb.Set(ctx, key(st.BattleID), b, ttl).Err()
+}
+
+// Get 读取战斗态。不存在返回 (nil, nil)。
+func (s *Store) Get(ctx context.Context, battleID string) (*BattleState, error) {
+	b, err := s.rdb.Get(ctx, key(battleID)).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var st BattleState
+	if err := json.Unmarshal(b, &st); err != nil {
+		return nil, err
+	}
+	return &st, nil
+}
+
+// SetStatus 更新战斗状态并重置 TTL。调用方需保证在分布式锁内执行。
+func (s *Store) SetStatus(ctx context.Context, battleID, status string, ttl time.Duration) error {
+	st, err := s.Get(ctx, battleID)
+	if err != nil || st == nil {
+		return err
+	}
+	st.Status = status
+	return s.Save(ctx, st, ttl)
+}

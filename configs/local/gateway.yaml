@@ -1,0 +1,51 @@
+# gateway 服务本地配置：依赖 etcd、Redis（分布式限流）与 JWT。
+env: local
+service: gateway
+http_addr: ":8080"
+etcd:
+  endpoints:
+    - "${ETCD_ENDPOINT:-127.0.0.1:2379}"
+  ttl: 10
+jwt:
+  secret: "${JWT_SECRET:-ngame-local-dev-secret-change-me}"
+  expire_hours: 24
+log:
+  level: "info"
+  development: true
+redis:
+  addr: "${REDIS_ADDR:-127.0.0.1:6379}"
+  password: "${REDIS_PASSWORD:-}"
+  db: 0
+ratelimit:
+  enabled: true
+  fail_open: true
+  rules:
+    - path_prefix: "/api/v1/auth/"
+      dimension: "ip"
+      limit: 30
+      window_seconds: 60
+    - path_prefix: "/api/v1/battle/"
+      dimension: "player"
+      limit: 120
+      window_seconds: 60
+    - path_prefix: "/api/v1/"
+      dimension: "ip"
+      limit: 600
+      window_seconds: 60
+risk:
+  enabled: true
+  admin_token: "${ADMIN_TOKEN:-ngame-admin-token}"
+metrics:
+  addr: ":9200"
+tracing:
+  enabled: ${TRACING_ENABLED:-false}
+  endpoint: "${OTLP_ENDPOINT:-127.0.0.1:4317}"
+  sample_ratio: 1.0
+  insecure: true
+circuitbreaker:
+  enabled: true
+  max_requests: 5
+  interval_seconds: 30
+  timeout_seconds: 10
+  failure_ratio: 0.5
+  min_requests: 10

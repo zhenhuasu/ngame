@@ -1,0 +1,153 @@
+// mail 服务入口：邮件列表/已读/领附件、内部发件，并消费支付成功事件自动发到账邮件。
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"time"
+
+	"go.uber.org/zap"
+
+	inventoryv1 "ngame/api/gen/go/inventory/v1"
+	mailv1 "ngame/api/gen/go/mail/v1"
+	playerv1 "ngame/api/gen/go/player/v1"
+	"ngame/internal/mail/repo"
+	"ngame/internal/mail/service"
+	"ngame/pkg/app"
+	"ngame/pkg/circuitbreaker"
+	"ngame/pkg/config"
+	"ngame/pkg/event"
+	"ngame/pkg/grpcx"
+	zlog "ngame/pkg/log"
+	"ngame/pkg/mysql"
+	"ngame/pkg/natsx"
+	"ngame/pkg/redis"
+	"ngame/pkg/registry"
+)
+
+func main() {
+	cfgPath := flag.String("config", "configs/local/mail.yaml", "config file path")
+	flag.Parse()
+
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		log.Fatalf("load config: %v", err)
+	}
+	logger, err := zlog.New(cfg.Log)
+	if err != nil {
+		log.Fatalf("init log: %v", err)
+	}
+	defer logger.Sync()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	shutdownTracing, err := app.InitObservability(ctx, cfg, logger)
+	if err != nil {
+		logger.Fatal("init observability", zap.Error(err))
+	}
+	defer func() { _ = shutdownTracing(context.Background()) }()
+
+	db, err := mysql.Open(cfg.MySQL)
+	if err != nil {
+		logger.Fatal("open mysql", zap.Error(err))
+	}
+	r := repo.New(db)
+	if err := r.AutoMigrate(); err != nil {
+		logger.Fatal("migrate", zap.Error(err))
+	}
+	rdb, err := redis.Open(cfg.Redis)
+	if err != nil {
+		logger.Fatal("open redis", zap.Error(err))
+	}
+
+	// 通过 etcd 发现并连接 player / inventory，用于领取邮件附件时发奖
+	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
+	if err != nil {
+		logger.Fatal("connect etcd", zap.Error(err))
+	}
+	defer etcdCli.Close()
+	registry.InitResolver(etcdCli)
+	breaker := circuitbreaker.New(cfg.CircuitBreaker)
+
+	playerConn, err := grpcx.Dial(registry.Target(cfg.Env, "player"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial player", zap.Error(err))
+	}
+	defer playerConn.Close()
+	inventoryConn, err := grpcx.Dial(registry.Target(cfg.Env, "inventory"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial inventory", zap.Error(err))
+	}
+	defer inventoryConn.Close()
+
+	svc := service.New(r, playerv1.NewPlayerClient(playerConn), inventoryv1.NewInventoryClient(inventoryConn), logger)
+
+	// NATS：消费支付成功事件并发送到账邮件，按 order_id 去重保证幂等
+	natsCli, err := natsx.Connect(ctx, cfg.NATS.URL, cfg.NATS.Stream)
+	if err != nil {
+		logger.Fatal("connect nats", zap.Error(err))
+	}
+	defer natsCli.Close()
+	if err := natsCli.Subscribe(ctx, event.SubjectPaymentSuccess, "mail-payment", func(c context.Context, data []byte) error {
+		var evt event.PaymentSucceeded
+		if err := json.Unmarshal(data, &evt); err != nil {
+			logger.Error("decode payment.succeeded", zap.Error(err))
+			return nil // 非法消息直接确认，避免无限重投
+		}
+		if evt.OrderID == "" || evt.PlayerID <= 0 {
+			return nil
+		}
+		key := "evt:payment_succeeded:" + evt.OrderID
+		exists, err := rdb.Exists(c, key).Result()
+		if err != nil {
+			return err
+		}
+		if exists > 0 {
+			return nil
+		}
+		if _, err := svc.SendMail(c, &mailv1.SendMailRequest{
+			PlayerId:  evt.PlayerID,
+			Title:     "充值到账",
+			Content:   fmt.Sprintf("订单 %s 支付成功，到账金币与附赠道具已随本邮件发放，感谢支持。", evt.OrderID),
+			Gold:      evt.Gold,
+			ItemId:    evt.ItemID,
+			ItemCount: evt.ItemCount,
+		}); err != nil {
+			return err
+		}
+		if err := rdb.Set(c, key, 1, 7*24*time.Hour).Err(); err != nil {
+			logger.Error("mark payment mail sent", zap.String("order_id", evt.OrderID), zap.Error(err))
+		}
+		return nil
+	}); err != nil {
+		logger.Fatal("subscribe nats", zap.Error(err))
+	}
+
+	reg, err := registry.Register(etcdCli, cfg.Env, "mail", cfg.GRPCAddr, cfg.Etcd.TTL)
+	if err != nil {
+		logger.Fatal("register service", zap.Error(err))
+	}
+	defer reg.Close()
+
+	lis, err := net.Listen("tcp", cfg.GRPCAddr)
+	if err != nil {
+		logger.Fatal("listen", zap.Error(err))
+	}
+	srv := grpcx.NewServer(logger)
+	mailv1.RegisterMailServer(srv, svc)
+	go func() {
+		if err := srv.Serve(lis); err != nil {
+			logger.Error("grpc serve", zap.Error(err))
+		}
+	}()
+	logger.Info("mail started", zap.String("addr", cfg.GRPCAddr))
+
+	app.WaitForSignal()
+	cancel()
+	srv.GracefulStop()
+	logger.Info("mail stopped")
+}

@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package inventory.v1;
+
+option go_package = "ngame/api/gen/go/inventory/v1;inventoryv1";
+
+// Inventory 管理玩家道具背包与已解锁防御塔。
+service Inventory {
+  rpc GetInventory(GetInventoryRequest) returns (InventoryReply);
+  rpc AddItem(AddItemRequest) returns (AddItemReply);
+  rpc ConsumeItem(ConsumeItemRequest) returns (ConsumeItemReply);
+  rpc UnlockTower(UnlockTowerRequest) returns (UnlockTowerReply);
+  rpc GetTowers(GetTowersRequest) returns (GetTowersReply);
+}
+
+message GetInventoryRequest {
+  int64 player_id = 1;
+}
+
+message ItemStack {
+  int32 item_id = 1;
+  int64 count = 2;
+}
+
+message InventoryReply {
+  repeated ItemStack items = 1;
+}
+
+message AddItemRequest {
+  int64 player_id = 1;
+  int32 item_id = 2;
+  int64 count = 3;
+}
+
+message AddItemReply {
+  bool ok = 1;
+  int64 count = 2;
+}
+
+message ConsumeItemRequest {
+  int64 player_id = 1;
+  int32 item_id = 2;
+  int64 count = 3;
+}
+
+message ConsumeItemReply {
+  bool ok = 1;
+  int64 remaining = 2;
+  string reason = 3;
+}
+
+message UnlockTowerRequest {
+  int64 player_id = 1;
+  int32 tower_id = 2;
+}
+
+message UnlockTowerReply {
+  bool ok = 1;
+  int32 level = 2;
+}
+
+message TowerInfo {
+  int32 tower_id = 1;
+  int32 level = 2;
+}
+
+message GetTowersRequest {
+  int64 player_id = 1;
+}
+
+message GetTowersReply {
+  repeated TowerInfo towers = 1;
+}

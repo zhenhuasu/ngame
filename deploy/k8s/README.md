@@ -1,0 +1,85 @@
+# Kubernetes 部署说明
+
+## 前置条件
+
+集群内需已提供以下中间件 Service（可通过 Operator、托管服务或独立的 helm chart 部署）：
+
+| Service | 端口 | 要求 |
+|---|---|---|
+| `mysql` | 3306 | 库 `ngame`，账号 `ngame/ngame`（或通过 Secret 覆盖 DSN） |
+| `redis` | 6379 | 可无密码，或通过 `REDIS_PASSWORD` 注入；用于缓存、战斗态、排行榜、分布式限流 |
+| `etcd` | 2379 | v3 API |
+| `nats` | 4222 | 开启 JetStream（`-js`），Stream `GAME` 由服务连接时自动创建 |
+| `tempo`（可选） | 4317 | 仅开启 `TRACING_ENABLED=true` 时需要，接收 OTLP gRPC |
+
+监控栈需提供 Prometheus（抓取 Pod 注解或 ServiceMonitor）与 Grafana；Tempo 可复用集群已有实例，或将 `TRACING_ENABLED` 置为 `false`。
+
+## 构建镜像
+
+```bash
+for s in gateway account player config battle rank inventory mail payment; do
+  docker build -f deploy/docker/Dockerfile --build-arg SERVICE=$s -t ngame/$s:latest .
+done
+```
+
+## 应用清单
+
+```bash
+make k8s-apply
+# 或
+kubectl apply -f deploy/k8s/
+```
+
+`kubectl apply -f deploy/k8s/` 为非递归，不会应用 `optional/` 下的 CRD 清单。
+
+清单包含：
+
+- `namespace.yaml`：命名空间 `ngame`
+- `configmap.yaml`：非敏感环境变量（etcd/redis/nats 地址、`TRACING_ENABLED`、`OTLP_ENDPOINT`、`BATTLE_VERIFY_MODE` 等）
+- `secret.yaml`：DSN、JWT 密钥、`ADMIN_TOKEN`、`PAYMENT_MOCK_SECRET`（生产请替换为 SealedSecrets/ExternalSecrets）
+- `deployments.yaml`：九个服务的 Deployment（含就绪/存活探针、资源限制、metrics 端口与 Prometheus 抓取注解）
+- `services.yaml`：各服务 ClusterIP Service（同时暴露业务端口与名为 `metrics` 的指标端口），gateway 以 NodePort 30080 暴露
+- `hpa.yaml`：gateway、battle、inventory、mail、payment 的 HPA（依赖 metrics-server）
+- `optional/servicemonitor.yaml`：可选的 Prometheus Operator `ServiceMonitor`，按 `port: metrics` 抓取全部 ngame Service
+
+### 可选 ServiceMonitor
+
+若集群使用 Prometheus Operator 且已安装 `monitoring.coreos.com/v1` CRD：
+
+```bash
+# 按集群实际的 Prometheus serviceMonitorSelector 调整 metadata.labels（如 release 标签）
+kubectl apply -f deploy/k8s/optional/servicemonitor.yaml
+```
+
+若未安装 CRD，直接依赖 Pod 上的注解抓取：
+
+```yaml
+prometheus.io/scrape: "true"
+prometheus.io/port: "<920x>"
+prometheus.io/path: "/metrics"
+```
+
+## 配置要点
+
+| 环境变量 | 默认（configmap/secret） | 说明 |
+|---|---|---|
+| `TRACING_ENABLED` | `true` | 为 `false` 时关闭 OTLP 导出，业务照常运行 |
+| `OTLP_ENDPOINT` | `tempo:4317` | OTLP gRPC 地址 |
+| `BATTLE_VERIFY_MODE` | `full` | `full / sample / rule`；运行时可通过 Redis `cfg:battle:verify` 热覆盖 |
+| `ADMIN_TOKEN` | `change-me-admin-token` | 管理端 `X-Admin-Token`，留空则不注册 admin 路由 |
+| `PAYMENT_MOCK_SECRET` | `change-me-in-production` | Mock 支付渠道 HMAC 验签密钥 |
+| `REDIS_ADDR` | `redis:6379` | gateway 分布式限流与各服务缓存使用 |
+
+多副本雪花 ID：`pkg/idgen.NodeFromHost` 在 K8s 环境下根据 Pod 主机名哈希得到 `[0,1023]` 节点号；也可通过 `SNOWFLAKE_NODE` 显式指定。所有 Deployment 默认 2 副本，避免同毫秒 ID 冲突。
+
+## 访问
+
+```bash
+# 通过 NodePort 访问网关
+curl http://<node-ip>:30080/healthz
+
+# 管理端风控事件查询（需正确 ADMIN_TOKEN）
+curl -H "X-Admin-Token: <token>" "http://<node-ip>:30080/api/v1/admin/risk-events?limit=20"
+```
+
+生产环境建议在 gateway 前增加 Ingress + TLS，并将 gateway Service 改为 ClusterIP。

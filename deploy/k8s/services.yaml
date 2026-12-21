@@ -1,0 +1,172 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: ngame
+  labels:
+    app: gateway
+    app.kubernetes.io/part-of: ngame
+spec:
+  type: NodePort
+  selector:
+    app: gateway
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      nodePort: 30080
+    - name: metrics
+      port: 9200
+      targetPort: 9200
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: account
+  namespace: ngame
+  labels:
+    app: account
+    app.kubernetes.io/part-of: ngame
+spec:
+  selector:
+    app: account
+  ports:
+    - name: grpc
+      port: 9101
+      targetPort: 9101
+    - name: metrics
+      port: 9201
+      targetPort: 9201
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: player
+  namespace: ngame
+  labels:
+    app: player
+    app.kubernetes.io/part-of: ngame
+spec:
+  selector:
+    app: player
+  ports:
+    - name: grpc
+      port: 9102
+      targetPort: 9102
+    - name: metrics
+      port: 9202
+      targetPort: 9202
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: config
+  namespace: ngame
+  labels:
+    app: config
+    app.kubernetes.io/part-of: ngame
+spec:
+  selector:
+    app: config
+  ports:
+    - name: grpc
+      port: 9103
+      targetPort: 9103
+    - name: metrics
+      port: 9203
+      targetPort: 9203
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: battle
+  namespace: ngame
+  labels:
+    app: battle
+    app.kubernetes.io/part-of: ngame
+spec:
+  selector:
+    app: battle
+  ports:
+    - name: grpc
+      port: 9104
+      targetPort: 9104
+    - name: metrics
+      port: 9204
+      targetPort: 9204
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rank
+  namespace: ngame
+  labels:
+    app: rank
+    app.kubernetes.io/part-of: ngame
+spec:
+  selector:
+    app: rank
+  ports:
+    - name: grpc
+      port: 9105
+      targetPort: 9105
+    - name: metrics
+      port: 9205
+      targetPort: 9205
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory
+  namespace: ngame
+  labels:
+    app: inventory
+    app.kubernetes.io/part-of: ngame
+spec:
+  selector:
+    app: inventory
+  ports:
+    - name: grpc
+      port: 9106
+      targetPort: 9106
+    - name: metrics
+      port: 9206
+      targetPort: 9206
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mail
+  namespace: ngame
+  labels:
+    app: mail
+    app.kubernetes.io/part-of: ngame
+spec:
+  selector:
+    app: mail
+  ports:
+    - name: grpc
+      port: 9107
+      targetPort: 9107
+    - name: metrics
+      port: 9207
+      targetPort: 9207
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment
+  namespace: ngame
+  labels:
+    app: payment
+    app.kubernetes.io/part-of: ngame
+spec:
+  selector:
+    app: payment
+  ports:
+    - name: grpc
+      port: 9108
+      targetPort: 9108
+    - name: metrics
+      port: 9208
+      targetPort: 9208

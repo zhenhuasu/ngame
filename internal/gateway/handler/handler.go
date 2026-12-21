@@ -1,0 +1,78 @@
+// Package handler 实现网关的 HTTP 处理器，负责协议转换与错误映射。
+package handler
+
+import (
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	accountv1 "ngame/api/gen/go/account/v1"
+	battlev1 "ngame/api/gen/go/battle/v1"
+	configv1 "ngame/api/gen/go/config/v1"
+	inventoryv1 "ngame/api/gen/go/inventory/v1"
+	mailv1 "ngame/api/gen/go/mail/v1"
+	paymentv1 "ngame/api/gen/go/payment/v1"
+	playerv1 "ngame/api/gen/go/player/v1"
+	rankv1 "ngame/api/gen/go/rank/v1"
+	"ngame/internal/gateway/client"
+	"ngame/pkg/config"
+	"ngame/pkg/errcode"
+	"ngame/pkg/httpx"
+)
+
+// Handlers 持有所有下游客户端、风控配置与日志器。
+type Handlers struct {
+	Account   accountv1.AccountClient
+	Player    playerv1.PlayerClient
+	Config    configv1.ConfigClient
+	Battle    battlev1.BattleClient
+	Rank      rankv1.RankClient
+	Inventory inventoryv1.InventoryClient
+	Mail      mailv1.MailClient
+	Payment   paymentv1.PaymentClient
+	Risk      config.RiskConfig
+	Logger    *zap.Logger
+}
+
+// New 从客户端集合构造处理器。
+func New(c *client.Clients, riskCfg config.RiskConfig, logger *zap.Logger) *Handlers {
+	return &Handlers{
+		Account:   c.Account,
+		Player:    c.Player,
+		Config:    c.Config,
+		Battle:    c.Battle,
+		Rank:      c.Rank,
+		Inventory: c.Inventory,
+		Mail:      c.Mail,
+		Payment:   c.Payment,
+		Risk:      riskCfg,
+		Logger:    logger,
+	}
+}
+
+// fail 将 gRPC 状态码映射为统一业务错误响应。
+func fail(c *gin.Context, err error) {
+	st, ok := status.FromError(err)
+	if !ok {
+		httpx.Fail(c, errcode.Internal, "internal error")
+		return
+	}
+	switch st.Code() {
+	case codes.InvalidArgument:
+		httpx.Fail(c, errcode.InvalidArgument, st.Message())
+	case codes.Unauthenticated:
+		httpx.Fail(c, errcode.Unauthorized, st.Message())
+	case codes.PermissionDenied:
+		httpx.Fail(c, errcode.Forbidden, st.Message())
+	case codes.NotFound:
+		httpx.Fail(c, errcode.NotFound, st.Message())
+	case codes.AlreadyExists, codes.FailedPrecondition, codes.Aborted:
+		httpx.Fail(c, errcode.Conflict, st.Message())
+	case codes.Unavailable:
+		// 熔断打开或下游不可用统一映射为服务暂不可用
+		httpx.Fail(c, errcode.Internal, "service unavailable")
+	default:
+		httpx.Fail(c, errcode.Internal, "internal error")
+	}
+}
