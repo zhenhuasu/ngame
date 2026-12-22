@@ -6,14 +6,15 @@
 
 - 接入：gin（短链接 HTTP）
 - 服务间：gRPC + protobuf + etcd 服务发现
-- 存储：MySQL（gorm 持久化）+ Redis（缓存/战斗态/分布式限流/排行榜/幂等去重）
+- 存储：MySQL（gorm + dbresolver 读写分离）+ Redis（UniversalClient，支持单实例/Sentinel/Cluster）
 - 异步：NATS JetStream
 - 战斗引擎：独立纯 Go module `engine/`，客户端与服务端共用，确定性可重放
 - 可观测性：Prometheus 指标 + OpenTelemetry 链路追踪（OTLP → Tempo）+ Grafana，日志携带 `trace_id` / `request_id`
-- 稳定性：Redis 滑动窗口分布式限流（Lua + Redis 服务端时间）+ 进程内令牌桶 + `sony/gobreaker` gRPC 熔断
+- 稳定性：混合限流（普通接口本地令牌桶、登录/支付 Redis 滑动窗口）+ `sony/gobreaker` gRPC 熔断 + 本地消息表 outbox + 两级缓存
 - 风控：`full / sample / rule` 三档校验 + Redis 动态热切换 + `risk_event` 留痕与 `risk.event` 事件
 - 支付：可插拔 `Channel` 接口 + Mock 渠道（HMAC-SHA256 验签）
-- 可复用基础库：`pkg/`（app/config/log/mysql/redis/natsx/grpcx/httpx/registry/lock/idgen/auth/errcode/metrics/tracing/ratelimit/circuitbreaker/risk/event）
+- 高并发架构：金币强一致账本 wallet、邮件领取状态机、幂等流水、配置版本快照、多 Region 预留（JWT Region），详见 `doc/high-scale-architecture.md`
+- 可复用基础库：`pkg/`（app/config/log/mysql/redis/natsx/grpcx/httpx/registry/lock/idgen/auth/errcode/metrics/tracing/ratelimit/circuitbreaker/risk/event/cache/outbox）
 
 ## 服务与端口
 
@@ -21,13 +22,14 @@
 |---|---|---|---|
 | gateway | HTTP 入口、JWT 鉴权、限流、熔断、协议转换 | HTTP 8080 | 9200 |
 | account | 游客/账号登录注册、JWT 签发 | gRPC 9101 | 9201 |
-| player | 玩家资料、奖励、关卡进度（消费结算事件） | gRPC 9102 | 9202 |
+| player | 玩家资料、经验/钻石奖励、关卡进度（金币入 wallet） | gRPC 9102 | 9202 |
 | config | 关卡/塔/怪/波次配置下发 | gRPC 9103 | 9203 |
 | battle | 开局 seed、结算校验（重放/抽样/规则）、风控事件 | gRPC 9104 | 9204 |
 | rank | 排行榜（ZSet，消费结算事件） | gRPC 9105 | 9205 |
 | inventory | 背包道具与防御塔解锁（Redis 缓存） | gRPC 9106 | 9206 |
-| mail | 邮件列表/已读/领取、消费支付成功事件发到账邮件 | gRPC 9107 | 9207 |
-| payment | 充值订单、渠道回调验签与幂等、支付事件 | gRPC 9108 | 9208 |
+| mail | 邮件列表/已读/领取状态机、消费支付事件发附赠道具邮件 | gRPC 9107 | 9207 |
+| payment | 充值订单、渠道回调验签与幂等、金币直充 wallet | gRPC 9108 | 9208 |
+| wallet | 金币强一致账本（幂等入账/扣减/余额查询） | gRPC 9109 | 9209 |
 
 ## 目录
 
@@ -35,7 +37,7 @@
 api/             protobuf 定义与生成代码
 cmd/             各服务入口 + smoke 冒烟客户端
 engine/          确定性塔防引擎（独立 go module，双端共用）
-internal/        各服务业务实现（gateway/account/player/config/battle/rank/inventory/mail/payment）
+internal/        各服务业务实现（gateway/account/player/config/battle/rank/inventory/mail/payment/wallet）
 pkg/             基础库
 configs/         local / prod 配置
 deploy/          docker-compose、Dockerfile、k8s manifests、observability 配置、SQL
@@ -54,7 +56,7 @@ docker compose -f deploy/docker-compose.yml up -d mysql nats
 make up-middleware
 ```
 
-### 2. 启动九个服务
+### 2. 启动十个服务
 
 每条命令一个终端（本地依赖默认指向 127.0.0.1）：
 
@@ -65,6 +67,7 @@ make run-player
 make run-inventory
 make run-battle
 make run-rank
+make run-wallet
 make run-payment
 make run-mail
 make run-gateway
@@ -76,7 +79,7 @@ make run-gateway
 make up             # compose 全量业务栈
 ```
 
-> 顺序建议：config / account / player / inventory 先起，battle / rank / payment / mail 后起，最后 gateway。gRPC 为懒连接，但服务首次处理请求前应完成 etcd 注册。
+> 顺序建议：config / account / inventory / wallet 先起，player / battle / rank / payment / mail 后起，最后 gateway。gRPC 为懒连接，但服务首次处理请求前应完成 etcd 注册。
 
 ### 3. 启动可观测性栈（可选）
 
@@ -110,8 +113,8 @@ make smoke    # 或 go run ./cmd/smoke -gateway http://127.0.0.1:8080
 2. NATS 异步发奖与排行榜更新；
 3. 篡改结果被拒绝，并生成 `result_mismatch` 风控事件；
 4. 管理端 `GET /api/v1/admin/risk-events`（带 `X-Admin-Token`）能查到该事件；
-5. 创建充值订单 → Mock 支付 → 重复支付幂等（保持 `delivered`）；
-6. 等待 `payment.succeeded` 消费生成「充值到账」邮件 → 领取邮件 → 金币到账、背包道具到账、重复领取被拒、防御塔接口可用。
+5. 创建充值订单 → Mock 支付 → `/wallet/balance` 金币直充到账 → 重复支付幂等（保持 `delivered` 且金币不重复入账）；
+6. 等待 `payment.succeeded` 消费生成「充值到账」邮件（仅附赠道具）→ 领取邮件 → 背包道具到账、钱包余额不变、重复领取被拒、防御塔接口可用。
 
 ## 战斗与业务闭环简述
 

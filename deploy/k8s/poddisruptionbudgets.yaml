@@ -1,0 +1,45 @@
+# 核心服务至少保留 1 个可用副本，避免节点维护/滚动升级时整体不可用。
+# Stateful/分片中间件（Vitess、Kafka、Redis Cluster）需在各自 Operator 中另配 PDB。
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway
+  namespace: ngame
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: gateway
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: wallet
+  namespace: ngame
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: wallet
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: battle
+  namespace: ngame
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: battle
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: payment
+  namespace: ngame
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: payment

@@ -12,6 +12,9 @@ service Config {
 
 message GetStageRequest {
   int32 stage_id = 1;
+  // version 为 0 时返回当前最新版本；大于 0 时返回指定历史版本，
+  // 用于战斗结算按开局时的配置版本重放，避免配置热更新导致重放不一致。
+  int32 version = 2;
 }
 
 message StageReply {

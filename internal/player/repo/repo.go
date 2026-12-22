@@ -4,8 +4,10 @@ package repo
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"ngame/internal/player/model"
 )
@@ -22,7 +24,7 @@ func New(db *gorm.DB) *Repository {
 
 // AutoMigrate 自动迁移表结构。
 func (r *Repository) AutoMigrate() error {
-	return r.db.AutoMigrate(&model.Player{}, &model.StageProgress{})
+	return r.db.AutoMigrate(&model.Player{}, &model.StageProgress{}, &model.RewardLedger{})
 }
 
 // GetPlayer 查询玩家资料。未找到返回 (nil, nil)。
@@ -52,6 +54,43 @@ func (r *Repository) AddReward(ctx context.Context, id, gold, diamond, exp int64
 			"diamond": gorm.Expr("diamond + ?", diamond),
 			"exp":     gorm.Expr("exp + ?", exp),
 		}).Error
+}
+
+// AddRewardIdempotent 发放奖励，并在 bizID 非空时通过 reward_ledger 唯一键保证幂等。
+//
+// 返回 duplicate=true 表示该 bizID 已发放过，本次未重复加奖。
+// 流水与玩家余额在同一事务提交，避免出现「记了流水但没发奖」或反之。
+func (r *Repository) AddRewardIdempotent(ctx context.Context, id, gold, diamond, exp int64, bizID string) (bool, error) {
+	if bizID == "" {
+		return false, r.AddReward(ctx, id, gold, diamond, exp)
+	}
+	duplicate := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		ledger := &model.RewardLedger{
+			PlayerID:  id,
+			BizID:     bizID,
+			Gold:      gold,
+			Diamond:   diamond,
+			Exp:       exp,
+			CreatedAt: time.Now(),
+		}
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(ledger)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			duplicate = true
+			return nil
+		}
+		return tx.Model(&model.Player{}).
+			Where("id = ?", id).
+			Updates(map[string]any{
+				"gold":    gorm.Expr("gold + ?", gold),
+				"diamond": gorm.Expr("diamond + ?", diamond),
+				"exp":     gorm.Expr("exp + ?", exp),
+			}).Error
+	})
+	return duplicate, err
 }
 
 // GetProgress 查询某个玩家在某个关卡的进度。未找到返回 (nil, nil)。

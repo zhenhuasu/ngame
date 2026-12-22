@@ -12,9 +12,11 @@ import (
 	"go.uber.org/zap"
 
 	playerv1 "ngame/api/gen/go/player/v1"
+	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/player/repo"
 	"ngame/internal/player/service"
 	"ngame/pkg/app"
+	"ngame/pkg/circuitbreaker"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
 	"ngame/pkg/grpcx"
@@ -59,7 +61,22 @@ func main() {
 	if err != nil {
 		logger.Fatal("open redis", zap.Error(err))
 	}
-	svc := service.New(r, logger)
+
+	// 通过 etcd 发现 wallet，用于金币奖励入账与资料余额展示
+	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
+	if err != nil {
+		logger.Fatal("connect etcd", zap.Error(err))
+	}
+	defer etcdCli.Close()
+	registry.InitResolver(etcdCli)
+	breaker := circuitbreaker.New(cfg.CircuitBreaker)
+	walletConn, err := grpcx.Dial(registry.Target(cfg.Env, "wallet"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial wallet", zap.Error(err))
+	}
+	defer walletConn.Close()
+
+	svc := service.New(r, rdb, walletv1.NewWalletClient(walletConn), cfg.Cache, logger)
 
 	// NATS：消费战斗结算事件，按 battle_id 去重保证幂等
 	natsCli, err := natsx.Connect(ctx, cfg.NATS.URL, cfg.NATS.Stream)
@@ -94,11 +111,6 @@ func main() {
 		logger.Fatal("subscribe nats", zap.Error(err))
 	}
 
-	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
-	if err != nil {
-		logger.Fatal("connect etcd", zap.Error(err))
-	}
-	defer etcdCli.Close()
 	reg, err := registry.Register(etcdCli, cfg.Env, "player", cfg.GRPCAddr, cfg.Etcd.TTL)
 	if err != nil {
 		logger.Fatal("register service", zap.Error(err))

@@ -29,6 +29,8 @@ message AddRewardRequest {
   int64 gold = 2;
   int64 diamond = 3;
   int64 exp = 4;
+  // biz_id 非空时作为幂等键，重复投递不会重复发放奖励。
+  string biz_id = 5;
 }
 
 message UpdateProgressRequest {

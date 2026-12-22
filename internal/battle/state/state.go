@@ -18,29 +18,32 @@ const (
 )
 
 // BattleState 是存放在 Redis 中的单场战斗状态。
+//
+// 只保存配置版本号而不是完整 ConfigJSON：
+// 关卡配置可达数 KB，50 万在线战斗态全部存完整配置会占用大量 Redis 内存，
+// 并增加每次结算的序列化/反序列化开销。结算时按版本从 config 服务读取历史快照。
 type BattleState struct {
 	BattleID      string `json:"battle_id"`
 	PlayerID      int64  `json:"player_id"`
 	StageID       int32  `json:"stage_id"`
 	Seed          uint64 `json:"seed"`
 	ConfigVersion int32  `json:"config_version"`
-	ConfigJSON    string `json:"config_json"`
 	Status        string `json:"status"`
 	StartAt       int64  `json:"start_at"` // 开局 Unix 秒，用于结算时间窗口校验
 }
 
 // Store 封装战斗态的 Redis 操作。
 type Store struct {
-	rdb *redis.Client
+	rdb redis.UniversalClient
 }
 
 // NewStore 创建 Store。
-func NewStore(rdb *redis.Client) *Store {
+func NewStore(rdb redis.UniversalClient) *Store {
 	return &Store{rdb: rdb}
 }
 
 // RDB 返回底层 Redis 客户端，供分布式锁使用。
-func (s *Store) RDB() *redis.Client {
+func (s *Store) RDB() redis.UniversalClient {
 	return s.rdb
 }
 

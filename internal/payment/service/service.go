@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	paymentv1 "ngame/api/gen/go/payment/v1"
+	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/payment/channel"
 	"ngame/internal/payment/model"
 	"ngame/internal/payment/repo"
@@ -42,13 +43,14 @@ type Service struct {
 	repo    *repo.Repository
 	channel channel.Channel
 	natsCli *natsx.Client
+	wallet  walletv1.WalletClient
 	ids     *idgen.Snowflake
 	logger  *zap.Logger
 }
 
-// New 构造 payment 服务。
-func New(r *repo.Repository, ch channel.Channel, natsCli *natsx.Client, ids *idgen.Snowflake, logger *zap.Logger) *Service {
-	return &Service{repo: r, channel: ch, natsCli: natsCli, ids: ids, logger: logger}
+// New 构造 payment 服务。wallet 用于支付成功后直接入账金币（以订单号为幂等键）。
+func New(r *repo.Repository, ch channel.Channel, natsCli *natsx.Client, ids *idgen.Snowflake, wallet walletv1.WalletClient, logger *zap.Logger) *Service {
+	return &Service{repo: r, channel: ch, natsCli: natsCli, wallet: wallet, ids: ids, logger: logger}
 }
 
 // CreateOrder 创建充值订单，初始状态 created。
@@ -108,9 +110,14 @@ func (s *Service) Notify(ctx context.Context, req *paymentv1.NotifyRequest) (*pa
 		return nil, status.Error(codes.InvalidArgument, "amount mismatch")
 	}
 
-	// 已支付：可能是上次事件发布失败后的重试，也可能只是重复通知
+	// 已支付：可能是上次入账/事件发布失败后的重试，也可能只是重复通知。
+	// 金币入账与事件发布都是幂等的，因此 paid 状态可以安全重放。
 	if o.Status == model.StatusPaid || o.Status == model.StatusDelivered {
 		if o.Status == model.StatusPaid {
+			if err := s.creditGold(ctx, o); err != nil {
+				s.logger.Error("credit gold for paid order", zap.String("order_id", o.ID), zap.Error(err))
+				return nil, status.Error(codes.Unavailable, "credit gold failed")
+			}
 			if err := s.publishSucceeded(ctx, o); err != nil {
 				return nil, status.Error(codes.Unavailable, "publish payment event failed")
 			}
@@ -161,7 +168,13 @@ func (s *Service) Notify(ctx context.Context, req *paymentv1.NotifyRequest) (*pa
 	o.Status = model.StatusPaid
 	o.PaidAt = now.Unix()
 
-	// 事件发布失败时订单保持 paid，回调重试会走上面的 paid 分支补发
+	// 金币直接进入 wallet 账本（biz_type=payment, biz_id=orderID），幂等可重试；
+	// 之后的事件只驱动附赠道具邮件。入账或发布失败时订单保持 paid，
+	// 回调重试会走上面的 paid 分支补做。
+	if err := s.creditGold(ctx, o); err != nil {
+		s.logger.Error("credit gold for order", zap.String("order_id", o.ID), zap.Error(err))
+		return nil, status.Error(codes.Unavailable, "credit gold failed")
+	}
 	if err := s.publishSucceeded(ctx, o); err != nil {
 		s.logger.Error("publish payment.succeeded", zap.String("order_id", o.ID), zap.Error(err))
 		return nil, status.Error(codes.Unavailable, "publish payment event failed")
@@ -218,7 +231,24 @@ func (s *Service) GetOrder(ctx context.Context, req *paymentv1.GetOrderRequest) 
 	return toPB(o), nil
 }
 
-// publishSucceeded 发布支付成功事件，由 mail 服务消费发放到账邮件。
+// creditGold 把订单金币幂等入账 wallet 账本。
+// 币值已在验签通过后确认，重复回调/重试由 (player_id, payment, orderID) 唯一流水去重。
+func (s *Service) creditGold(ctx context.Context, o *model.Order) error {
+	if s.wallet == nil || o.Gold <= 0 {
+		return nil
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
+		PlayerId: o.PlayerID,
+		Amount:   o.Gold,
+		BizType:  "payment",
+		BizId:    o.ID,
+	})
+	return err
+}
+
+// publishSucceeded 发布支付成功事件，由 mail 服务消费发放附赠道具邮件（金币已直接入账钱包）。
 func (s *Service) publishSucceeded(ctx context.Context, o *model.Order) error {
 	if s.natsCli == nil {
 		return nil

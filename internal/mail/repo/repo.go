@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"ngame/internal/mail/model"
 )
@@ -34,14 +35,26 @@ func (r *Repository) AutoMigrate() error {
 }
 
 // CreateMail 在事务中创建邮件并发给指定玩家，返回邮件 ID。
+//
+// m.BizID 非空时利用唯一索引保证幂等：同一 biz_id 重复调用返回首次创建的邮件 ID，
+// 不会重复生成邮件，也不会重复插入 player_mail。
 func (r *Repository) CreateMail(ctx context.Context, playerID int64, m *model.Mail) (int64, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(m).Error; err != nil {
-			return err
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(m)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			// 幂等命中：回查已存在邮件，直接复用
+			return tx.Model(&model.Mail{}).
+				Where("biz_id = ?", *m.BizID).
+				Pluck("id", &m.ID).Error
 		}
 		pm := &model.PlayerMail{
 			MailID:    m.ID,
 			PlayerID:  playerID,
+			Status:    model.MailUnclaimed,
+			UpdatedAt: time.Now(),
 			CreatedAt: time.Now(),
 		}
 		return tx.Create(pm).Error
@@ -96,21 +109,49 @@ func (r *Repository) MarkRead(ctx context.Context, playerID, mailID int64) error
 		Update("is_read", true).Error
 }
 
-// MarkClaimed 原子抢占领取权：仅当尚未领取时更新成功。
-// 返回 true 表示本次调用获得领取权，防止并发重复发放附件。
-func (r *Repository) MarkClaimed(ctx context.Context, playerID, mailID int64) (bool, error) {
+// StartClaim 尝试把邮件从 unclaimed 推进到 claiming，返回推进后的状态。
+//
+// 只对 unclaimed 做 CAS，避免正常并发请求同时修改状态；
+// 但如果状态已经是 claiming/gold_granted（上次领取中途失败），
+// 这里返回该状态并允许调用方继续重试——下游 wallet/inventory 的幂等键
+// 保证重复执行不会重复发放。
+func (r *Repository) StartClaim(ctx context.Context, playerID, mailID int64) (string, error) {
 	res := r.db.WithContext(ctx).Model(&model.PlayerMail{}).
-		Where("player_id = ? AND mail_id = ? AND claimed = ?", playerID, mailID, false).
-		Update("claimed", true)
+		Where("player_id = ? AND mail_id = ? AND (status = ? OR status = '')", playerID, mailID, model.MailUnclaimed).
+		Updates(map[string]any{
+			"status":     model.MailClaiming,
+			"updated_at": time.Now(),
+		})
 	if res.Error != nil {
-		return false, res.Error
+		return "", res.Error
 	}
-	return res.RowsAffected > 0, nil
+	if res.RowsAffected > 0 {
+		return model.MailClaiming, nil
+	}
+
+	var pm model.PlayerMail
+	err := r.db.WithContext(ctx).
+		Where("player_id = ? AND mail_id = ?", playerID, mailID).
+		First(&pm).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return pm.Status, nil
 }
 
-// Unclaim 在附件发放失败时回滚领取标记，允许玩家重试。
-func (r *Repository) Unclaim(ctx context.Context, playerID, mailID int64) error {
+// SetStatus 更新邮件领取状态。completed 时同时置 claimed=true 供列表展示。
+func (r *Repository) SetStatus(ctx context.Context, playerID, mailID int64, status string) error {
+	updates := map[string]any{
+		"status":     status,
+		"updated_at": time.Now(),
+	}
+	if status == model.MailCompleted {
+		updates["claimed"] = true
+	}
 	return r.db.WithContext(ctx).Model(&model.PlayerMail{}).
 		Where("player_id = ? AND mail_id = ?", playerID, mailID).
-		Update("claimed", false).Error
+		Updates(updates).Error
 }

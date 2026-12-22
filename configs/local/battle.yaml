@@ -32,6 +32,8 @@ battle:
   verify_mode: "${BATTLE_VERIFY_MODE:-full}"
   sample_rate: 0.1
   dynamic_key: "cfg:battle:verify"
+  # 关卡配置本地缓存秒数，避免每场战斗都远程调用 config 服务
+  config_cache_seconds: 60
 metrics:
   addr: ":9204"
 tracing:
@@ -49,3 +51,8 @@ circuitbreaker:
 risk:
   enabled: true
   admin_token: "${ADMIN_TOKEN:-ngame-admin-token}"
+
+# 本地消息表 relay：轮询间隔与每批条数
+outbox:
+  poll_interval_ms: 200
+  batch_size: 50

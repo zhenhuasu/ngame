@@ -24,7 +24,7 @@ func New(db *gorm.DB) *Repository {
 
 // AutoMigrate 自动迁移表结构。
 func (r *Repository) AutoMigrate() error {
-	return r.db.AutoMigrate(&model.PlayerItem{}, &model.PlayerTower{})
+	return r.db.AutoMigrate(&model.PlayerItem{}, &model.PlayerTower{}, &model.InventoryLedger{})
 }
 
 // ListItems 查询玩家全部道具。
@@ -35,11 +35,53 @@ func (r *Repository) ListItems(ctx context.Context, playerID int64) ([]model.Pla
 }
 
 // AddItem 增加道具数量，不存在则创建堆叠，返回最新数量。
+//
+// bizID 非空时先写 inventory_ledger 唯一流水再累加数量，两者同一事务提交：
+// 邮件/支付重试携带相同 bizID 时直接返回当前数量（duplicate=true），不会重复发道具。
 // 使用数据库原子 upsert，避免并发发奖时读改写丢数量。
-func (r *Repository) AddItem(ctx context.Context, playerID int64, itemID int32, count int64) (int64, error) {
+func (r *Repository) AddItem(ctx context.Context, playerID int64, itemID int32, count int64, bizID string) (int64, bool, error) {
+	if bizID == "" {
+		total, err := addItemTx(r.db.WithContext(ctx), playerID, itemID, count)
+		return total, false, err
+	}
+
+	var total int64
+	duplicate := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		ledger := &model.InventoryLedger{
+			PlayerID:  playerID,
+			BizID:     bizID,
+			ItemID:    itemID,
+			Count:     count,
+			CreatedAt: time.Now(),
+		}
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(ledger)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			duplicate = true
+			return nil
+		}
+		var err error
+		total, err = addItemTx(tx, playerID, itemID, count)
+		return err
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	if duplicate {
+		// 事务外读取，确保拿到并发事务已提交的最新数量
+		total, err = r.GetItemCount(ctx, playerID, itemID)
+	}
+	return total, duplicate, err
+}
+
+// addItemTx 在给定 DB/事务上原子累加道具数量并返回最新值。
+func addItemTx(db *gorm.DB, playerID int64, itemID int32, count int64) (int64, error) {
 	now := time.Now()
 	row := model.PlayerItem{PlayerID: playerID, ItemID: itemID, Count: count, UpdatedAt: now}
-	err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+	err := db.Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "player_id"}, {Name: "item_id"}},
 		DoUpdates: clause.Assignments(map[string]any{
 			"count":      gorm.Expr("`count` + ?", count),
@@ -49,10 +91,21 @@ func (r *Repository) AddItem(ctx context.Context, playerID int64, itemID int32, 
 	if err != nil {
 		return 0, err
 	}
+	return getItemCount(db, playerID, itemID)
+}
+
+// GetItemCount 查询单个道具数量，不存在返回 0。
+func (r *Repository) GetItemCount(ctx context.Context, playerID int64, itemID int32) (int64, error) {
+	return getItemCount(r.db.WithContext(ctx), playerID, itemID)
+}
+
+func getItemCount(db *gorm.DB, playerID int64, itemID int32) (int64, error) {
 	var cur model.PlayerItem
-	if err := r.db.WithContext(ctx).
-		Where("player_id = ? AND item_id = ?", playerID, itemID).
-		First(&cur).Error; err != nil {
+	err := db.Where("player_id = ? AND item_id = ?", playerID, itemID).First(&cur).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, nil
+	}
+	if err != nil {
 		return 0, err
 	}
 	return cur.Count, nil

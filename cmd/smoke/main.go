@@ -1,8 +1,9 @@
 // smoke 是端到端冒烟客户端：模拟真实客户端走完
-// 游客登录 → 玩家资料 → 开局 → 本地引擎模拟 → 结算校验 → 异步发奖/排行 →
-// 篡改被拒 + 风控事件 → 下单 → Mock 支付回调 → 到账邮件 → 领取奖励 → 背包/防御塔到账。
+// 游客登录 → 玩家资料 → 开局 → 本地引擎模拟 → 结算校验 → outbox/NATS 异步发奖/排行 →
+// 篡改被拒 + 风控事件 → 下单 → Mock 支付回调 → wallet 金币直充 → 到账邮件（仅道具）→
+// 领取奖励 → 背包/防御塔到账。
 //
-// 用法（需先启动中间件与九个服务）：
+// 用法（需先启动中间件与十个服务）：
 //
 //	go run ./cmd/smoke -gateway http://127.0.0.1:8080
 package main
@@ -276,7 +277,21 @@ func run(c *client, device string) error {
 	}
 	fmt.Printf("10. payment ok: order=%s amount=%d status=%s\n", order.OrderID, order.Amount, pay.Status)
 
-	// 11. 重复支付回调必须幂等（订单已是 delivered）
+	// 10.1 金币在支付回调时直接进入 wallet 账本
+	var wallet struct {
+		Balance int64 `json:"balance"`
+	}
+	resp, err = c.do(http.MethodGet, "/api/v1/wallet/balance", nil, &wallet)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || wallet.Balance != profile2.Gold+order.Gold {
+		return fmt.Errorf("wallet balance mismatch after payment: want=%d got=%d code=%d msg=%s",
+			profile2.Gold+order.Gold, wallet.Balance, resp.Code, resp.Msg)
+	}
+	fmt.Printf("10.1 wallet credited directly: gold %d -> %d\n", profile2.Gold, wallet.Balance)
+
+	// 11. 重复支付回调必须幂等（订单已是 delivered），且不得重复入账金币
 	resp, err = c.do(http.MethodPost, "/api/v1/payment/mock/pay", map[string]any{"order_id": order.OrderID}, &pay)
 	if err != nil {
 		return err
@@ -284,8 +299,19 @@ func run(c *client, device string) error {
 	if resp.Code != 0 || !pay.OK || pay.Status != "delivered" {
 		return fmt.Errorf("duplicate mock pay not idempotent: code=%d msg=%s status=%s", resp.Code, resp.Msg, pay.Status)
 	}
+	var wallet2 struct {
+		Balance int64 `json:"balance"`
+	}
+	resp, err = c.do(http.MethodGet, "/api/v1/wallet/balance", nil, &wallet2)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || wallet2.Balance != wallet.Balance {
+		return fmt.Errorf("duplicate payment credited twice: before=%d after=%d code=%d msg=%s",
+			wallet.Balance, wallet2.Balance, resp.Code, resp.Msg)
+	}
 
-	// 12. 等待 NATS 消费 payment.succeeded 发放到账邮件
+	// 12. 等待 NATS 消费 payment.succeeded 发放到账邮件（只含附赠道具，金币已直接入账）
 	time.Sleep(1500 * time.Millisecond)
 	var mails struct {
 		Mails []struct {
@@ -303,19 +329,23 @@ func run(c *client, device string) error {
 	if resp.Code != 0 {
 		return fmt.Errorf("list mails: code=%d msg=%s", resp.Code, resp.Msg)
 	}
-	var mailID int64
+	var mailID, mailGold int64
 	for _, m := range mails.Mails {
 		if !m.Claimed && m.Title == "充值到账" {
 			mailID = m.ID
+			mailGold = m.Gold
 			break
 		}
 	}
 	if mailID == 0 {
 		return fmt.Errorf("payment mail not delivered: %+v", mails.Mails)
 	}
-	fmt.Printf("12. payment mail delivered: mail_id=%d\n", mailID)
+	if mailGold != 0 {
+		return fmt.Errorf("payment mail should not contain gold: gold=%d", mailGold)
+	}
+	fmt.Printf("12. payment mail delivered: mail_id=%d (item only)\n", mailID)
 
-	// 13. 领取邮件：金币与道具应分别到账 player 与 inventory
+	// 13. 领取邮件：只发放附赠道具，金币余额保持不变
 	var claim struct {
 		OK        bool  `json:"ok"`
 		Gold      int64 `json:"gold"`
@@ -326,21 +356,21 @@ func run(c *client, device string) error {
 	if err != nil {
 		return err
 	}
-	if resp.Code != 0 || !claim.OK || claim.Gold != order.Gold {
+	if resp.Code != 0 || !claim.OK || claim.Gold != 0 {
 		return fmt.Errorf("claim mail: code=%d msg=%s data=%+v", resp.Code, resp.Msg, claim)
 	}
-	var profile3 struct {
-		Gold int64 `json:"gold"`
+	var wallet3 struct {
+		Balance int64 `json:"balance"`
 	}
-	resp, err = c.do(http.MethodGet, "/api/v1/player/profile", nil, &profile3)
+	resp, err = c.do(http.MethodGet, "/api/v1/wallet/balance", nil, &wallet3)
 	if err != nil {
 		return err
 	}
-	if resp.Code != 0 || profile3.Gold != profile2.Gold+claim.Gold {
-		return fmt.Errorf("mail gold not credited: before=%d after=%d claim=%d code=%d msg=%s",
-			profile2.Gold, profile3.Gold, claim.Gold, resp.Code, resp.Msg)
+	if resp.Code != 0 || wallet3.Balance != wallet.Balance {
+		return fmt.Errorf("mail claim changed gold: before=%d after=%d code=%d msg=%s",
+			wallet.Balance, wallet3.Balance, resp.Code, resp.Msg)
 	}
-	fmt.Printf("13. mail claimed: gold %d -> %d\n", profile2.Gold, profile3.Gold)
+	fmt.Printf("13. mail claimed (item only): wallet gold unchanged=%d\n", wallet3.Balance)
 
 	// 14. 重复领取应被拒绝且不重复发奖
 	resp, err = c.do(http.MethodPost, fmt.Sprintf("/api/v1/mails/%d/claim", mailID), map[string]any{}, nil)

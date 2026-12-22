@@ -26,12 +26,13 @@ type Service struct {
 	repo   *repo.Repository
 	ids    *idgen.Snowflake
 	jwtCfg config.JWTConfig
+	region string
 	logger *zap.Logger
 }
 
-// New 构造 account 服务。
-func New(r *repo.Repository, ids *idgen.Snowflake, jwtCfg config.JWTConfig, logger *zap.Logger) *Service {
-	return &Service{repo: r, ids: ids, jwtCfg: jwtCfg, logger: logger}
+// New 构造 account 服务。region 会写入签发的 JWT，供网关/后端做多 Region 路由。
+func New(r *repo.Repository, ids *idgen.Snowflake, jwtCfg config.JWTConfig, region string, logger *zap.Logger) *Service {
+	return &Service{repo: r, ids: ids, jwtCfg: jwtCfg, region: region, logger: logger}
 }
 
 // GuestLogin 游客登录：按设备号查找或创建账号，返回 JWT。
@@ -114,7 +115,7 @@ func (s *Service) loginReply(playerID int64) (*accountv1.LoginReply, error) {
 	if ttl <= 0 {
 		ttl = 24 * time.Hour
 	}
-	token, err := auth.Sign(s.jwtCfg.Secret, playerID, ttl)
+	token, err := auth.SignWithRegion(s.jwtCfg.Secret, playerID, s.region, ttl)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "sign token failed")
 	}

@@ -19,17 +19,26 @@ type EtcdConfig struct {
 
 // MySQLConfig 数据库配置。
 type MySQLConfig struct {
-	DSN         string `yaml:"dsn"`
+	DSN string `yaml:"dsn"`
+	// ReadDSN 是只读副本 DSN。非空时 gorm dbresolver 会把非事务读路由到副本，
+	// 强一致写与事务仍走主库；为空时读写同库，兼容本地开发。
+	ReadDSN     string `yaml:"read_dsn"`
 	MaxOpen     int    `yaml:"max_open"`
 	MaxIdle     int    `yaml:"max_idle"`
 	MaxLifetime int    `yaml:"max_lifetime"` // 连接最长存活秒数
 }
 
 // RedisConfig 缓存配置。
+//
+// Addrs 非空时启用 Redis Cluster；MasterName 非空时启用 Sentinel 主从；
+// 否则退化为单实例 Addr，保证本地开发配置无需修改。
 type RedisConfig struct {
-	Addr     string `yaml:"addr"`
-	Password string `yaml:"password"`
-	DB       int    `yaml:"db"`
+	Addr       string   `yaml:"addr"`
+	Addrs      []string `yaml:"addrs"`
+	MasterName string   `yaml:"master_name"`
+	Username   string   `yaml:"username"`
+	Password   string   `yaml:"password"`
+	DB         int      `yaml:"db"`
 }
 
 // NATSConfig 消息队列配置。
@@ -48,6 +57,11 @@ type JWTConfig struct {
 type LogConfig struct {
 	Level       string `yaml:"level"`
 	Development bool   `yaml:"development"`
+	// AccessSampleRate 控制成功且快速请求的日志采样率；错误/慢请求始终打印。
+	// 未设置时：开发模式为 1.0，生产模式为 0.01，避免 50 万 QPS 下日志打爆磁盘。
+	AccessSampleRate float64 `yaml:"access_sample_rate"`
+	// SlowThresholdMs 为慢请求/慢调用阈值（毫秒），超过阈值始终记录日志。
+	SlowThresholdMs int `yaml:"slow_threshold_ms"`
 }
 
 // BattleConfig 战斗校验相关配置。
@@ -59,6 +73,9 @@ type BattleConfig struct {
 	VerifyMode         string  `yaml:"verify_mode"`          // full | sample | rule
 	SampleRate         float64 `yaml:"sample_rate"`          // sample 模式抽样比例 [0,1]
 	DynamicKey         string  `yaml:"dynamic_key"`          // Redis 动态配置键
+	// ConfigCacheSeconds 是 battle 服务本地缓存关卡配置的秒数，
+	// 避免每场开局/结算都远程调用 config 服务。
+	ConfigCacheSeconds int `yaml:"config_cache_seconds"`
 }
 
 // MetricsConfig Prometheus 指标端点配置。
@@ -80,13 +97,35 @@ type RateLimitRule struct {
 	Dimension     string `yaml:"dimension"` // global | ip | player
 	Limit         int    `yaml:"limit"`
 	WindowSeconds int    `yaml:"window_seconds"`
+	// Strategy 为 local 时使用进程内按 key 令牌桶，为 redis 时使用 Redis 滑动窗口。
+	// 留空默认 redis，兼容既有配置。
+	Strategy string `yaml:"strategy"`
 }
 
 // RateLimitConfig 分布式限流配置。
 type RateLimitConfig struct {
-	Enabled  bool            `yaml:"enabled"`
-	FailOpen bool            `yaml:"fail_open"` // Redis 故障时是否放行
-	Rules    []RateLimitRule `yaml:"rules"`
+	Enabled  bool `yaml:"enabled"`
+	FailOpen bool `yaml:"fail_open"` // Redis 故障时是否放行
+	// Mode 控制进程内令牌桶与 Redis 限流的组合：
+	// hybrid（默认）= 本地 + Redis，local = 仅本地，redis = 仅 Redis。
+	Mode       string          `yaml:"mode"`
+	LocalRPS   float64         `yaml:"local_rps"`   // 进程级令牌桶速率，0 时默认 200
+	LocalBurst int             `yaml:"local_burst"` // 进程级令牌桶突发，0 时默认 400
+	Rules      []RateLimitRule `yaml:"rules"`
+}
+
+// CacheConfig 控制读缓存 TTL。余额等强一致数据仍以 wallet 账本为准，
+// 这里只影响资料/邮件等允许秒级最终一致的读模型。
+type CacheConfig struct {
+	ProfileTTLSeconds int `yaml:"profile_ttl_seconds"`
+	MailTTLSeconds    int `yaml:"mail_ttl_seconds"`
+	LocalTTLSeconds   int `yaml:"local_ttl_seconds"`
+}
+
+// OutboxConfig 控制本地消息表 relay 的轮询节奏。
+type OutboxConfig struct {
+	PollIntervalMs int `yaml:"poll_interval_ms"`
+	BatchSize      int `yaml:"batch_size"`
 }
 
 // CircuitBreakerConfig 熔断配置。
@@ -114,6 +153,7 @@ type PaymentConfig struct {
 // Config 是所有服务共用的配置结构。
 type Config struct {
 	Env            string               `yaml:"env"`       // 环境标识，用于 etcd 前缀隔离
+	Region         string               `yaml:"region"`    // 玩家归属区域，写入 JWT 供多 Region 路由
 	Service        string               `yaml:"service"`   // 服务名
 	GRPCAddr       string               `yaml:"grpc_addr"` // 本服务监听地址
 	HTTPAddr       string               `yaml:"http_addr"` // 网关监听地址（仅 gateway 使用）
@@ -130,6 +170,8 @@ type Config struct {
 	CircuitBreaker CircuitBreakerConfig `yaml:"circuitbreaker"`
 	Risk           RiskConfig           `yaml:"risk"`
 	Payment        PaymentConfig        `yaml:"payment"`
+	Cache          CacheConfig          `yaml:"cache"`
+	Outbox         OutboxConfig         `yaml:"outbox"`
 }
 
 // Load 从 YAML 文件加载配置，并展开其中的环境变量占位符。

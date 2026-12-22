@@ -1,0 +1,158 @@
+// Package outbox 实现本地消息表（Transactional Outbox）基础能力。
+//
+// 解决的问题：业务状态写库成功但事件发布失败时，异步链路会永久丢失事件。
+// 做法是先把事件与业务写入同一数据库（或在业务成功后立即写入 outbox），
+// 再由后台 relay 轮询并至少一次投递到消息队列；消费者依赖业务幂等键去重。
+//
+// 多副本部署时 relay 使用 SELECT ... FOR UPDATE SKIP LOCKED 抢占待发送记录，
+// 避免多个实例重复发送同一事件；极端情况下仍可能重复投递，由消费端幂等兜底。
+package outbox
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"go.uber.org/zap"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// 事件状态。
+const (
+	StatusPending   = "pending"
+	StatusPublished = "published"
+)
+
+// Event 是待投递的本地消息表记录。
+type Event struct {
+	ID          int64     `gorm:"primaryKey;autoIncrement:false"`
+	Subject     string    `gorm:"column:subject;size:128;index"`
+	Payload     []byte    `gorm:"column:payload;type:longblob"`
+	Status      string    `gorm:"column:status;size:16;index"`
+	RetryCount  int       `gorm:"column:retry_count"`
+	NextRetryAt time.Time `gorm:"column:next_retry_at;index"`
+	CreatedAt   time.Time `gorm:"column:created_at"`
+	// PublishedAt 使用指针，未发布时为 NULL；time.Time 零值在 MySQL 严格模式下会被拒绝。
+	PublishedAt *time.Time `gorm:"column:published_at"`
+}
+
+// TableName 指定表名。
+func (Event) TableName() string { return "outbox_event" }
+
+// Store 封装 outbox 表操作。
+type Store struct {
+	db *gorm.DB
+}
+
+// NewStore 创建 Store。
+func NewStore(db *gorm.DB) *Store {
+	return &Store{db: db}
+}
+
+// AutoMigrate 自动迁移 outbox 表。
+func (s *Store) AutoMigrate() error {
+	return s.db.AutoMigrate(&Event{})
+}
+
+// Add 写入一条待投递事件。
+func (s *Store) Add(ctx context.Context, evt *Event) error {
+	if evt.Status == "" {
+		evt.Status = StatusPending
+	}
+	if evt.CreatedAt.IsZero() {
+		evt.CreatedAt = time.Now()
+	}
+	if evt.NextRetryAt.IsZero() {
+		evt.NextRetryAt = evt.CreatedAt
+	}
+	return s.db.WithContext(ctx).Create(evt).Error
+}
+
+// RelayOnce 拉取一批到期事件并投递。
+//
+// publish 返回错误时事件保留 pending 并按指数退避延后重试；
+// 返回 nil 时标记 published。返回值为本轮成功投递条数。
+func (s *Store) RelayOnce(ctx context.Context, publish func(context.Context, string, []byte) error, limit int) (int, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	published := 0
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var events []Event
+		now := time.Now()
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+			Where("status = ? AND next_retry_at <= ?", StatusPending, now).
+			Order("id ASC").
+			Limit(limit).
+			Find(&events).Error
+		if err != nil {
+			return err
+		}
+		for i := range events {
+			evt := &events[i]
+			if err := publish(ctx, evt.Subject, evt.Payload); err != nil {
+				// 指数退避：1s、2s、4s... 上限 60s，避免下游故障时高频空转
+				backoff := time.Duration(1<<min(evt.RetryCount, 6)) * time.Second
+				if backoff > 60*time.Second {
+					backoff = 60 * time.Second
+				}
+				if uerr := tx.Model(&Event{}).
+					Where("id = ?", evt.ID).
+					Updates(map[string]any{
+						"retry_count":   gorm.Expr("retry_count + 1"),
+						"next_retry_at": time.Now().Add(backoff),
+					}).Error; uerr != nil {
+					return uerr
+				}
+				continue
+			}
+			if uerr := tx.Model(&Event{}).
+				Where("id = ?", evt.ID).
+				Updates(map[string]any{
+					"status":       StatusPublished,
+					"published_at": time.Now(),
+				}).Error; uerr != nil {
+				return uerr
+			}
+			published++
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return published, nil
+}
+
+// Run 启动后台 relay 循环，直到 ctx 结束。
+// interval<=0 时默认 200ms，batch<=0 时默认 50。
+func Run(ctx context.Context, store *Store, publish func(context.Context, string, []byte) error, interval time.Duration, batch int, logger *zap.Logger) {
+	if interval <= 0 {
+		interval = 200 * time.Millisecond
+	}
+	if batch <= 0 {
+		batch = 50
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				n, err := store.RelayOnce(ctx, publish, batch)
+				if err != nil && !errors.Is(err, context.Canceled) {
+					logger.Warn("outbox relay failed", zap.Error(err))
+				}
+				// 本轮满批说明仍有积压，立即继续下一批，降低事件端到端延迟
+				if n >= batch {
+					if n2, err2 := store.RelayOnce(ctx, publish, batch); err2 == nil && n2 > 0 {
+						logger.Debug("outbox relay caught up", zap.Int("published", n+n2))
+					}
+				}
+			}
+		}
+	}()
+}

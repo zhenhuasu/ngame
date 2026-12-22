@@ -53,7 +53,7 @@ func main() {
 	}
 
 	// node 编号 1 分配给 account 服务，其他服务使用各自编号避免 ID 冲突
-	svc := service.New(r, idgen.NewSnowflake(idgen.NodeFromHost(1)), cfg.JWT, logger)
+	svc := service.New(r, idgen.NewSnowflake(idgen.NodeFromHost(1)), cfg.JWT, cfg.Region, logger)
 
 	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
 	if err != nil {

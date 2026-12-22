@@ -3,7 +3,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -14,25 +13,35 @@ import (
 
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	"ngame/internal/inventory/repo"
+	"ngame/pkg/cache"
 )
 
+// 背包/防御塔属于允许秒级最终一致的数据，使用本地 + Redis 两级缓存。
 const cacheTTL = 60 * time.Second
 
 // Service 实现 inventory.v1.Inventory 服务。
 //
-// 背包与防御塔读取走 Redis 缓存（60s），写操作后立即失效缓存，
-// 保证同一玩家在短时间内的读请求不会反复打到 MySQL。
+// 读路径走两级缓存与 singleflight 合并回源，避免热门玩家重复打 MySQL；
+// 写路径通过 inventory_ledger 幂等流水保证重试不重复发道具。
 type Service struct {
 	inventoryv1.UnimplementedInventoryServer
 
 	repo   *repo.Repository
-	rdb    *redis.Client
 	logger *zap.Logger
+	items  *cache.Loader
+	towers *cache.Loader
 }
 
-// New 构造 inventory 服务。
-func New(r *repo.Repository, rdb *redis.Client, logger *zap.Logger) *Service {
-	return &Service{repo: r, rdb: rdb, logger: logger}
+// New 构造 inventory 服务。rdb 可为 nil（仅本地缓存）。
+func New(r *repo.Repository, rdb redis.UniversalClient, logger *zap.Logger) *Service {
+	// 本地 TTL 短于 Redis，写后失效只影响本实例时也能在秒级内自愈
+	local := cache.NewLocal(20000, 5*time.Second)
+	return &Service{
+		repo:   r,
+		logger: logger,
+		items:  cache.NewLoader(local, rdb, "inventory:items:", cacheTTL),
+		towers: cache.NewLoader(local, rdb, "inventory:towers:", cacheTTL),
+	}
 }
 
 // GetInventory 查询玩家背包，优先读缓存。
@@ -40,34 +49,41 @@ func (s *Service) GetInventory(ctx context.Context, req *inventoryv1.GetInventor
 	if req.GetPlayerId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "player_id required")
 	}
-	key := inventoryKey(req.GetPlayerId())
-	reply := &inventoryv1.InventoryReply{}
-	if s.getCache(ctx, key, reply) {
-		return reply, nil
-	}
-	items, err := s.repo.ListItems(ctx, req.GetPlayerId())
+	playerID := req.GetPlayerId()
+	var items []*inventoryv1.ItemStack
+	_, err := s.items.GetOrLoadJSON(ctx, key(playerID), &items,
+		func(ctx context.Context) (any, bool, error) {
+			rows, err := s.repo.ListItems(ctx, playerID)
+			if err != nil {
+				return nil, false, err
+			}
+			out := make([]*inventoryv1.ItemStack, 0, len(rows))
+			for _, it := range rows {
+				out = append(out, &inventoryv1.ItemStack{ItemId: it.ItemID, Count: it.Count})
+			}
+			return out, true, nil
+		})
 	if err != nil {
 		return nil, status.Error(codes.Internal, "list inventory failed")
 	}
-	out := make([]*inventoryv1.ItemStack, 0, len(items))
-	for _, it := range items {
-		out = append(out, &inventoryv1.ItemStack{ItemId: it.ItemID, Count: it.Count})
-	}
-	reply.Items = out
-	s.setCache(ctx, key, reply)
-	return reply, nil
+	return &inventoryv1.InventoryReply{Items: items}, nil
 }
 
-// AddItem 发放道具。
+// AddItem 发放道具。biz_id 非空时保证幂等。
 func (s *Service) AddItem(ctx context.Context, req *inventoryv1.AddItemRequest) (*inventoryv1.AddItemReply, error) {
 	if req.GetPlayerId() <= 0 || req.GetItemId() <= 0 || req.GetCount() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "player_id, item_id and positive count required")
 	}
-	total, err := s.repo.AddItem(ctx, req.GetPlayerId(), req.GetItemId(), req.GetCount())
+	total, _, err := s.repo.AddItem(ctx, req.GetPlayerId(), req.GetItemId(), req.GetCount(), req.GetBizId())
 	if err != nil {
+		s.logger.Error("add item",
+			zap.Int64("player_id", req.GetPlayerId()),
+			zap.Int32("item_id", req.GetItemId()),
+			zap.String("biz_id", req.GetBizId()),
+			zap.Error(err))
 		return nil, status.Error(codes.Internal, "add item failed")
 	}
-	s.invalidate(ctx, inventoryKey(req.GetPlayerId()))
+	s.invalidate(ctx, req.GetPlayerId())
 	return &inventoryv1.AddItemReply{Ok: true, Count: total}, nil
 }
 
@@ -83,7 +99,7 @@ func (s *Service) ConsumeItem(ctx context.Context, req *inventoryv1.ConsumeItemR
 	if !ok {
 		return &inventoryv1.ConsumeItemReply{Ok: false, Remaining: remaining, Reason: "insufficient item count"}, nil
 	}
-	s.invalidate(ctx, inventoryKey(req.GetPlayerId()))
+	s.invalidate(ctx, req.GetPlayerId())
 	return &inventoryv1.ConsumeItemReply{Ok: true, Remaining: remaining}, nil
 }
 
@@ -96,7 +112,7 @@ func (s *Service) UnlockTower(ctx context.Context, req *inventoryv1.UnlockTowerR
 	if err != nil {
 		return nil, status.Error(codes.Internal, "unlock tower failed")
 	}
-	s.invalidate(ctx, towersKey(req.GetPlayerId()))
+	_ = s.towers.Invalidate(ctx, key(req.GetPlayerId()))
 	return &inventoryv1.UnlockTowerReply{Ok: true, Level: level}, nil
 }
 
@@ -105,48 +121,31 @@ func (s *Service) GetTowers(ctx context.Context, req *inventoryv1.GetTowersReque
 	if req.GetPlayerId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "player_id required")
 	}
-	key := towersKey(req.GetPlayerId())
-	reply := &inventoryv1.GetTowersReply{}
-	if s.getCache(ctx, key, reply) {
-		return reply, nil
-	}
-	towers, err := s.repo.ListTowers(ctx, req.GetPlayerId())
+	playerID := req.GetPlayerId()
+	var towers []*inventoryv1.TowerInfo
+	_, err := s.towers.GetOrLoadJSON(ctx, key(playerID), &towers,
+		func(ctx context.Context) (any, bool, error) {
+			rows, err := s.repo.ListTowers(ctx, playerID)
+			if err != nil {
+				return nil, false, err
+			}
+			out := make([]*inventoryv1.TowerInfo, 0, len(rows))
+			for _, t := range rows {
+				out = append(out, &inventoryv1.TowerInfo{TowerId: t.TowerID, Level: t.Level})
+			}
+			return out, true, nil
+		})
 	if err != nil {
 		return nil, status.Error(codes.Internal, "list towers failed")
 	}
-	out := make([]*inventoryv1.TowerInfo, 0, len(towers))
-	for _, t := range towers {
-		out = append(out, &inventoryv1.TowerInfo{TowerId: t.TowerID, Level: t.Level})
-	}
-	reply.Towers = out
-	s.setCache(ctx, key, reply)
-	return reply, nil
+	return &inventoryv1.GetTowersReply{Towers: towers}, nil
 }
 
-// getCache 从 Redis 读取并反序列化缓存；未命中或缓存不可用时返回 false 由调用方回源。
-func (s *Service) getCache(ctx context.Context, key string, out any) bool {
-	raw, err := s.rdb.Get(ctx, key).Bytes()
-	if err != nil {
-		return false
-	}
-	return json.Unmarshal(raw, out) == nil
-}
-
-func (s *Service) setCache(ctx context.Context, key string, v any) {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return
-	}
-	if err := s.rdb.Set(ctx, key, raw, cacheTTL).Err(); err != nil {
-		s.logger.Warn("set inventory cache", zap.String("key", key), zap.Error(err))
+// invalidate 在道具数量变化后清理该玩家背包缓存。
+func (s *Service) invalidate(ctx context.Context, playerID int64) {
+	if err := s.items.Invalidate(ctx, key(playerID)); err != nil {
+		s.logger.Warn("invalidate inventory cache", zap.Int64("player_id", playerID), zap.Error(err))
 	}
 }
 
-func (s *Service) invalidate(ctx context.Context, key string) {
-	if err := s.rdb.Del(ctx, key).Err(); err != nil {
-		s.logger.Warn("invalidate inventory cache", zap.String("key", key), zap.Error(err))
-	}
-}
-
-func inventoryKey(playerID int64) string { return fmt.Sprintf("inventory:%d", playerID) }
-func towersKey(playerID int64) string    { return fmt.Sprintf("towers:%d", playerID) }
+func key(playerID int64) string { return fmt.Sprintf("%d", playerID) }

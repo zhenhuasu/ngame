@@ -19,19 +19,33 @@ redis:
 ratelimit:
   enabled: true
   fail_open: true
+  # hybrid = 进程级本地令牌桶 + 规则指定策略；local/redis 可整体切换降级
+  mode: "hybrid"
+  local_rps: 200
+  local_burst: 400
   rules:
     - path_prefix: "/api/v1/auth/"
       dimension: "ip"
       limit: 30
       window_seconds: 60
+      # 登录等敏感接口走 Redis 滑动窗口做全集群配额
+      strategy: "redis"
+    - path_prefix: "/api/v1/payment/notify"
+      dimension: "ip"
+      limit: 60
+      window_seconds: 60
+      strategy: "redis"
     - path_prefix: "/api/v1/battle/"
       dimension: "player"
       limit: 120
       window_seconds: 60
+      # 普通业务接口走进程内令牌桶，避免每请求一次 Redis Lua
+      strategy: "local"
     - path_prefix: "/api/v1/"
       dimension: "ip"
       limit: 600
       window_seconds: 60
+      strategy: "local"
 risk:
   enabled: true
   admin_token: "${ADMIN_TOKEN:-ngame-admin-token}"

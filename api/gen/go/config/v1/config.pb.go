@@ -22,8 +22,11 @@ const (
 )
 
 type GetStageRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	StageId       int32                  `protobuf:"varint,1,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	StageId int32                  `protobuf:"varint,1,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
+	// version 为 0 时返回当前最新版本；大于 0 时返回指定历史版本，
+	// 用于战斗结算按开局时的配置版本重放，避免配置热更新导致重放不一致。
+	Version       int32 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -61,6 +64,13 @@ func (*GetStageRequest) Descriptor() ([]byte, []int) {
 func (x *GetStageRequest) GetStageId() int32 {
 	if x != nil {
 		return x.StageId
+	}
+	return 0
+}
+
+func (x *GetStageRequest) GetVersion() int32 {
+	if x != nil {
+		return x.Version
 	}
 	return 0
 }
@@ -201,9 +211,10 @@ var File_config_v1_config_proto protoreflect.FileDescriptor
 
 const file_config_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"\x16config/v1/config.proto\x12\tconfig.v1\",\n" +
+	"\x16config/v1/config.proto\x12\tconfig.v1\"F\n" +
 	"\x0fGetStageRequest\x12\x19\n" +
-	"\bstage_id\x18\x01 \x01(\x05R\astageId\"G\n" +
+	"\bstage_id\x18\x01 \x01(\x05R\astageId\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\x05R\aversion\"G\n" +
 	"\n" +
 	"StageReply\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x05R\aversion\x12\x1f\n" +

@@ -1,5 +1,5 @@
 # 本地开发辅助入口。生产使用 deploy/k8s 或自有 CI。
-SERVICES := gateway account player config battle rank inventory mail payment
+SERVICES := gateway account player config battle rank inventory mail payment wallet
 
 .PHONY: build test vet proto tidy up up-middleware down up-observability obs-up obs-down run-% smoke k8s-apply
 
@@ -32,7 +32,8 @@ proto:
 		api/proto/rank/v1/rank.proto \
 		api/proto/inventory/v1/inventory.proto \
 		api/proto/mail/v1/mail.proto \
-		api/proto/payment/v1/payment.proto
+		api/proto/payment/v1/payment.proto \
+		api/proto/wallet/v1/wallet.proto
 
 up:
 	docker compose -f deploy/docker-compose.yml up -d --build
@@ -55,7 +56,7 @@ obs-down: down
 run-%:
 	go run ./cmd/$* -config configs/local/$*.yaml
 
-# 端到端冒烟（需先启动中间件与九个服务，详见 README）
+# 端到端冒烟（需先启动中间件与十个服务，详见 README）
 smoke:
 	go run ./cmd/smoke -gateway http://127.0.0.1:8080
 
@@ -66,3 +67,4 @@ k8s-apply:
 	kubectl apply -f deploy/k8s/deployments.yaml
 	kubectl apply -f deploy/k8s/services.yaml
 	kubectl apply -f deploy/k8s/hpa.yaml
+	kubectl apply -f deploy/k8s/poddisruptionbudgets.yaml

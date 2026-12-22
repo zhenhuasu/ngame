@@ -10,10 +10,12 @@ import (
 	"go.uber.org/zap"
 
 	paymentv1 "ngame/api/gen/go/payment/v1"
+	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/payment/channel"
 	"ngame/internal/payment/repo"
 	"ngame/internal/payment/service"
 	"ngame/pkg/app"
+	"ngame/pkg/circuitbreaker"
 	"ngame/pkg/config"
 	"ngame/pkg/grpcx"
 	"ngame/pkg/idgen"
@@ -69,13 +71,23 @@ func main() {
 	}
 	defer natsCli.Close()
 
-	svc := service.New(r, ch, natsCli, idgen.NewSnowflake(idgen.NodeFromHost(6)), logger)
-
+	// 通过 etcd 发现 wallet，支付成功后直接幂等入账金币
 	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
 	if err != nil {
 		logger.Fatal("connect etcd", zap.Error(err))
 	}
 	defer etcdCli.Close()
+	registry.InitResolver(etcdCli)
+	breaker := circuitbreaker.New(cfg.CircuitBreaker)
+	walletConn, err := grpcx.Dial(registry.Target(cfg.Env, "wallet"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial wallet", zap.Error(err))
+	}
+	defer walletConn.Close()
+
+	svc := service.New(r, ch, natsCli, idgen.NewSnowflake(idgen.NodeFromHost(6)),
+		walletv1.NewWalletClient(walletConn), logger)
+
 	reg, err := registry.Register(etcdCli, cfg.Env, "payment", cfg.GRPCAddr, cfg.Etcd.TTL)
 	if err != nil {
 		logger.Fatal("register service", zap.Error(err))

@@ -24,3 +24,18 @@ type PlayerTower struct {
 
 // TableName 指定表名。
 func (PlayerTower) TableName() string { return "player_tower" }
+
+// InventoryLedger 是道具发放流水，用于下游重试/消息重投时的幂等去重。
+//
+// (player_id, biz_id) 唯一：同一封邮件、同一笔订单重复发放道具只会成功一次。
+type InventoryLedger struct {
+	ID        int64     `gorm:"primaryKey;autoIncrement:true"`
+	PlayerID  int64     `gorm:"column:player_id;uniqueIndex:idx_inventory_biz"`
+	BizID     string    `gorm:"column:biz_id;size:128;uniqueIndex:idx_inventory_biz"`
+	ItemID    int32     `gorm:"column:item_id"`
+	Count     int64     `gorm:"column:count"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+}
+
+// TableName 指定表名。
+func (InventoryLedger) TableName() string { return "inventory_ledger" }

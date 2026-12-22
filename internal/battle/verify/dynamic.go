@@ -21,7 +21,7 @@ type DynamicSettings struct {
 // 缓存 5 秒：既能让线上热切换在秒级生效，又避免每次结算都访问 Redis。
 // Redis 不可用时回退到静态配置（返回 false），不阻断结算主流程。
 type Dynamic struct {
-	rdb    *redis.Client
+	rdb    redis.UniversalClient
 	key    string
 	ttl    time.Duration
 	mu     sync.Mutex
@@ -31,7 +31,7 @@ type Dynamic struct {
 }
 
 // NewDynamic 创建动态策略读取器。key 为空时使用默认键 cfg:battle:verify。
-func NewDynamic(rdb *redis.Client, key string) *Dynamic {
+func NewDynamic(rdb redis.UniversalClient, key string) *Dynamic {
 	if key == "" {
 		key = "cfg:battle:verify"
 	}

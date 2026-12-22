@@ -17,7 +17,7 @@
 ## 构建镜像
 
 ```bash
-for s in gateway account player config battle rank inventory mail payment; do
+for s in gateway account player config battle rank inventory mail payment wallet; do
   docker build -f deploy/docker/Dockerfile --build-arg SERVICE=$s -t ngame/$s:latest .
 done
 ```
@@ -37,9 +37,10 @@ kubectl apply -f deploy/k8s/
 - `namespace.yaml`：命名空间 `ngame`
 - `configmap.yaml`：非敏感环境变量（etcd/redis/nats 地址、`TRACING_ENABLED`、`OTLP_ENDPOINT`、`BATTLE_VERIFY_MODE` 等）
 - `secret.yaml`：DSN、JWT 密钥、`ADMIN_TOKEN`、`PAYMENT_MOCK_SECRET`（生产请替换为 SealedSecrets/ExternalSecrets）
-- `deployments.yaml`：九个服务的 Deployment（含就绪/存活探针、资源限制、metrics 端口与 Prometheus 抓取注解）
+- `deployments.yaml`：十个服务的 Deployment（含 wallet 强一致账本）（含就绪/存活探针、资源限制、metrics 端口与 Prometheus 抓取注解）
 - `services.yaml`：各服务 ClusterIP Service（同时暴露业务端口与名为 `metrics` 的指标端口），gateway 以 NodePort 30080 暴露
 - `hpa.yaml`：gateway、battle、inventory、mail、payment 的 HPA（依赖 metrics-server）
+- `poddisruptionbudgets.yaml`：gateway/wallet/battle/payment 的 PDB，保证节点维护时至少 1 个副本可用
 - `optional/servicemonitor.yaml`：可选的 Prometheus Operator `ServiceMonitor`，按 `port: metrics` 抓取全部 ngame Service
 
 ### 可选 ServiceMonitor

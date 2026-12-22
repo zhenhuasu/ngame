@@ -23,12 +23,12 @@ import (
 type Service struct {
 	rankv1.UnimplementedRankServer
 
-	rdb    *redis.Client
+	rdb    redis.UniversalClient
 	logger *zap.Logger
 }
 
 // New 构造 rank 服务。
-func New(rdb *redis.Client, logger *zap.Logger) *Service {
+func New(rdb redis.UniversalClient, logger *zap.Logger) *Service {
 	return &Service{rdb: rdb, logger: logger}
 }
 

@@ -150,11 +150,13 @@ func (x *PlayerProfile) GetDiamond() int64 {
 }
 
 type AddRewardRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	Gold          int64                  `protobuf:"varint,2,opt,name=gold,proto3" json:"gold,omitempty"`
-	Diamond       int64                  `protobuf:"varint,3,opt,name=diamond,proto3" json:"diamond,omitempty"`
-	Exp           int64                  `protobuf:"varint,4,opt,name=exp,proto3" json:"exp,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Gold     int64                  `protobuf:"varint,2,opt,name=gold,proto3" json:"gold,omitempty"`
+	Diamond  int64                  `protobuf:"varint,3,opt,name=diamond,proto3" json:"diamond,omitempty"`
+	Exp      int64                  `protobuf:"varint,4,opt,name=exp,proto3" json:"exp,omitempty"`
+	// biz_id 非空时作为幂等键，重复投递不会重复发放奖励。
+	BizId         string `protobuf:"bytes,5,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -215,6 +217,13 @@ func (x *AddRewardRequest) GetExp() int64 {
 		return x.Exp
 	}
 	return 0
+}
+
+func (x *AddRewardRequest) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
 }
 
 type UpdateProgressRequest struct {
@@ -342,12 +351,13 @@ const file_player_v1_player_proto_rawDesc = "" +
 	"\x05level\x18\x03 \x01(\x05R\x05level\x12\x10\n" +
 	"\x03exp\x18\x04 \x01(\x03R\x03exp\x12\x12\n" +
 	"\x04gold\x18\x05 \x01(\x03R\x04gold\x12\x18\n" +
-	"\adiamond\x18\x06 \x01(\x03R\adiamond\"o\n" +
+	"\adiamond\x18\x06 \x01(\x03R\adiamond\"\x86\x01\n" +
 	"\x10AddRewardRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x12\n" +
 	"\x04gold\x18\x02 \x01(\x03R\x04gold\x12\x18\n" +
 	"\adiamond\x18\x03 \x01(\x03R\adiamond\x12\x10\n" +
-	"\x03exp\x18\x04 \x01(\x03R\x03exp\"{\n" +
+	"\x03exp\x18\x04 \x01(\x03R\x03exp\x12\x15\n" +
+	"\x06biz_id\x18\x05 \x01(\tR\x05bizId\"{\n" +
 	"\x15UpdateProgressRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
 	"\bstage_id\x18\x02 \x01(\x05R\astageId\x12\x14\n" +

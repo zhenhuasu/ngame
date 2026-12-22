@@ -4,7 +4,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
@@ -18,16 +21,32 @@ const (
 	ContextPlayerID = "player_id"
 	// ContextRequestID 是请求 ID 在 gin.Context 中的键。
 	ContextRequestID = "request_id"
+	// ContextRegion 是玩家归属 Region 在 gin.Context 中的键。
+	ContextRegion = "region"
 )
 
+// idPrefix 是进程启动时生成的随机前缀，配合进程内递增序号生成请求 ID。
+// 高 QPS 下避免每请求调用 crypto/rand 的系统开销。
+var idPrefix = func() string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}()
+
+var requestSeq atomic.Uint64
+
+// nextRequestID 生成轻量请求 ID：进程随机前缀 + 时间戳 + 递增序号。
+func nextRequestID() string {
+	return idPrefix + "-" + strconv.FormatInt(time.Now().UnixMilli(), 36) + "-" + strconv.FormatUint(requestSeq.Add(1), 36)
+}
+
 // RequestID 为每个请求生成唯一 ID，写入响应头并放入上下文，便于日志串联。
+// 若上游已传入 X-Request-ID 则直接透传，便于跨网关链路追踪。
 func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.GetHeader("X-Request-ID")
 		if id == "" {
-			b := make([]byte, 8)
-			_, _ = rand.Read(b)
-			id = hex.EncodeToString(b)
+			id = nextRequestID()
 		}
 		c.Set(ContextRequestID, id)
 		c.Header("X-Request-ID", id)
@@ -47,7 +66,7 @@ func Recovery() gin.HandlerFunc {
 	}
 }
 
-// JWTAuth 校验 Authorization 头中的 JWT，并把玩家 ID 写入上下文。
+// JWTAuth 校验 Authorization 头中的 JWT，并把玩家 ID 与归属 Region 写入上下文。
 func JWTAuth(secret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
@@ -61,14 +80,22 @@ func JWTAuth(secret string) gin.HandlerFunc {
 			return
 		}
 		c.Set(ContextPlayerID, claims.PlayerID)
+		if claims.Region != "" {
+			c.Set(ContextRegion, claims.Region)
+		}
 		c.Next()
 	}
 }
 
-// RateLimit 提供进程内令牌桶限流。
-//
-// 说明：这是单机限流，生产多实例场景应替换为基于 Redis 的分布式限流。
+// RateLimit 提供进程内全局令牌桶限流，用于挡住单实例瞬时尖峰。
+// rps<=0 时不做限制，方便按 Pod 规格通过配置关闭/调整。
 func RateLimit(rps float64, burst int) gin.HandlerFunc {
+	if rps <= 0 {
+		return func(c *gin.Context) { c.Next() }
+	}
+	if burst < 1 {
+		burst = 1
+	}
 	limiter := rate.NewLimiter(rate.Limit(rps), burst)
 	return func(c *gin.Context) {
 		if !limiter.Allow() {
@@ -87,4 +114,14 @@ func PlayerID(c *gin.Context) int64 {
 	}
 	id, _ := v.(int64)
 	return id
+}
+
+// Region 从上下文取出 JWT 中携带的玩家归属 Region。
+func Region(c *gin.Context) string {
+	v, ok := c.Get(ContextRegion)
+	if !ok {
+		return ""
+	}
+	s, _ := v.(string)
+	return s
 }

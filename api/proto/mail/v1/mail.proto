@@ -67,6 +67,8 @@ message SendMailRequest {
   int32 item_id = 6;
   int64 item_count = 7;
   int64 expire_at = 8;
+  // biz_id 非空时用于发件幂等，例如 payment:<order_id> 保证支付事件重投不重复发件。
+  string biz_id = 9;
 }
 
 message SendMailReply {

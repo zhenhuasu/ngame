@@ -6,6 +6,7 @@ import (
 	"flag"
 	"log"
 	"net"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -24,6 +25,7 @@ import (
 	zlog "ngame/pkg/log"
 	"ngame/pkg/mysql"
 	"ngame/pkg/natsx"
+	"ngame/pkg/outbox"
 	"ngame/pkg/redis"
 )
 
@@ -84,7 +86,19 @@ func main() {
 	}
 	defer natsCli.Close()
 
-	svc := service.New(state.NewStore(rdb), r, configCli, natsCli, idgen.NewSnowflake(idgen.NodeFromHost(3)), cfg.Battle, logger)
+	// 本地消息表：战斗结算状态确认后先落 outbox，再由 relay 至少一次投递，
+	// 避免结算成功但奖励事件丢失；消费端按 battle_id 幂等。
+	outboxStore := outbox.NewStore(db)
+	if err := outboxStore.AutoMigrate(); err != nil {
+		logger.Fatal("migrate outbox", zap.Error(err))
+	}
+	svc := service.New(state.NewStore(rdb), r, configCli, natsCli, outboxStore,
+		idgen.NewSnowflake(idgen.NodeFromHost(3)), cfg.Battle, logger)
+
+	// 后台 relay：轮询 outbox 并投递到 NATS，多副本间通过 SKIP LOCKED 抢占
+	outbox.Run(ctx, outboxStore, func(c context.Context, subject string, payload []byte) error {
+		return natsCli.Publish(c, subject, payload)
+	}, time.Duration(cfg.Outbox.PollIntervalMs)*time.Millisecond, cfg.Outbox.BatchSize, logger)
 
 	reg, err := registry.Register(etcdCli, cfg.Env, "battle", cfg.GRPCAddr, cfg.Etcd.TTL)
 	if err != nil {

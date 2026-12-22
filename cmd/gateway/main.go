@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"time"
 
-	goredis "github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.uber.org/zap"
 
@@ -64,9 +63,8 @@ func main() {
 
 	// Redis 仅用于分布式限流；未配置地址时降级为仅本地令牌桶
 	var limiter *ratelimit.Limiter
-	if cfg.Redis.Addr != "" {
-		var rdb *goredis.Client
-		rdb, err = redis.Open(cfg.Redis)
+	if cfg.Redis.Addr != "" || len(cfg.Redis.Addrs) > 0 {
+		rdb, err := redis.Open(cfg.Redis)
 		if err != nil {
 			if !cfg.RateLimit.FailOpen {
 				logger.Fatal("open redis", zap.Error(err))

@@ -1,6 +1,7 @@
 # account 服务本地配置。${VAR:-default} 可在容器/集群中通过环境变量覆盖。
 env: local
 service: account
+region: "local"
 grpc_addr: ":9101"
 etcd:
   endpoints:

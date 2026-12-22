@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package wallet.v1;
+
+option go_package = "ngame/api/gen/go/wallet/v1;walletv1";
+
+// Wallet 是金币强一致账本服务。
+//
+// 余额变更必须携带 (player_id, biz_type, biz_id) 幂等键：
+// 同一业务流水重复调用只会入账/扣减一次，保证故障重试下不丢不重。
+service Wallet {
+  // Credit 增加金币。amount 必须为正数。
+  rpc Credit(CreditRequest) returns (BalanceReply);
+  // Debit 扣减金币。余额不足时返回 FailedPrecondition。
+  rpc Debit(DebitRequest) returns (BalanceReply);
+  // GetBalance 查询当前余额。
+  rpc GetBalance(GetBalanceRequest) returns (BalanceReply);
+}
+
+message CreditRequest {
+  int64 player_id = 1;
+  int64 amount = 2;
+  // biz_type 标识业务类型：battle_reward / mail_claim / payment / consume。
+  string biz_type = 3;
+  // biz_id 是业务侧唯一流水号，用于幂等去重。
+  string biz_id = 4;
+}
+
+message DebitRequest {
+  int64 player_id = 1;
+  int64 amount = 2;
+  string biz_type = 3;
+  string biz_id = 4;
+}
+
+message GetBalanceRequest {
+  int64 player_id = 1;
+}
+
+message BalanceReply {
+  int64 player_id = 1;
+  int64 balance = 2;
+  // duplicate 为 true 表示本次请求命中了已有流水，余额未再次变更。
+  bool duplicate = 3;
+}

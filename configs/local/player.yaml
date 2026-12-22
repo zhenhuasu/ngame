@@ -43,3 +43,9 @@ circuitbreaker:
   timeout_seconds: 10
   failure_ratio: 0.5
   min_requests: 10
+
+# 读模型两级缓存（余额等强一致数据仍以 wallet 为准）
+cache:
+  profile_ttl_seconds: 2
+  mail_ttl_seconds: 2
+  local_ttl_seconds: 1

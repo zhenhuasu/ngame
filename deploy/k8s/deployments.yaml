@@ -30,7 +30,7 @@ spec:
             - secretRef:
                 name: ngame-secret
           ports:
-            - name: port
+            - name: http
               containerPort: 8080
             - name: metrics
               containerPort: 9200
@@ -84,7 +84,7 @@ spec:
             - secretRef:
                 name: ngame-secret
           ports:
-            - name: port
+            - name: grpc
               containerPort: 9101
             - name: metrics
               containerPort: 9201
@@ -138,7 +138,7 @@ spec:
             - secretRef:
                 name: ngame-secret
           ports:
-            - name: port
+            - name: grpc
               containerPort: 9102
             - name: metrics
               containerPort: 9202
@@ -192,7 +192,7 @@ spec:
             - secretRef:
                 name: ngame-secret
           ports:
-            - name: port
+            - name: grpc
               containerPort: 9103
             - name: metrics
               containerPort: 9203
@@ -246,7 +246,7 @@ spec:
             - secretRef:
                 name: ngame-secret
           ports:
-            - name: port
+            - name: grpc
               containerPort: 9104
             - name: metrics
               containerPort: 9204
@@ -300,7 +300,7 @@ spec:
             - secretRef:
                 name: ngame-secret
           ports:
-            - name: port
+            - name: grpc
               containerPort: 9105
             - name: metrics
               containerPort: 9205
@@ -354,7 +354,7 @@ spec:
             - secretRef:
                 name: ngame-secret
           ports:
-            - name: port
+            - name: grpc
               containerPort: 9106
             - name: metrics
               containerPort: 9206
@@ -408,7 +408,7 @@ spec:
             - secretRef:
                 name: ngame-secret
           ports:
-            - name: port
+            - name: grpc
               containerPort: 9107
             - name: metrics
               containerPort: 9207
@@ -462,7 +462,7 @@ spec:
             - secretRef:
                 name: ngame-secret
           ports:
-            - name: port
+            - name: grpc
               containerPort: 9108
             - name: metrics
               containerPort: 9208
@@ -483,3 +483,57 @@ spec:
             limits:
               cpu: 500m
               memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wallet
+  namespace: ngame
+  labels:
+    app: wallet
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: wallet
+  template:
+    metadata:
+      labels:
+        app: wallet
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9209"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: wallet
+          image: ngame/wallet:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/wallet.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: grpc
+              containerPort: 9109
+            - name: metrics
+              containerPort: 9209
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 200m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi

@@ -17,3 +17,4 @@ scrape_configs:
           - inventory:9206
           - mail:9207
           - payment:9208
+          - wallet:9209

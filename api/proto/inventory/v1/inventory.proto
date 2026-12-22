@@ -30,6 +30,8 @@ message AddItemRequest {
   int64 player_id = 1;
   int32 item_id = 2;
   int64 count = 3;
+  // biz_id 非空时写入道具流水表做幂等去重，避免邮件/支付重试重复发道具。
+  string biz_id = 4;
 }
 
 message AddItemReply {

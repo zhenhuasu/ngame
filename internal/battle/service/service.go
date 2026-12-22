@@ -1,9 +1,10 @@
 // Package service 实现 battle 服务的业务逻辑与 gRPC 接口。
 //
 // 核心流程：
-//   - Start：向 config 服务取关卡配置，生成 seed 与 battleID，写入 Redis 战斗态；
-//   - Settle：校验归属/时间/操作序列，按校验模式（full/sample/rule）决定重放比对或规则校验，
-//     通过后发布 battle.settled 事件（异步发奖、更新进度与排行），失败则记录风控事件；
+//   - Start：从 config 服务取最新关卡配置，生成 seed 与 battleID，写入 Redis 战斗态（只存配置版本）；
+//   - Settle：按开局锁定的配置版本取历史配置，校验归属/时间/操作序列，
+//     按校验模式（full/sample/rule）决定重放比对或规则校验；
+//     通过后写入 outbox 事件（异步发奖、更新进度与排行），失败则记录风控事件；
 //   - GetBattle：查询战斗状态；
 //   - ListRiskEvents：管理端查询风控事件。
 package service
@@ -13,6 +14,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -27,12 +29,14 @@ import (
 	"ngame/internal/battle/repo"
 	"ngame/internal/battle/state"
 	"ngame/internal/battle/verify"
+	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
 	"ngame/pkg/idgen"
 	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
 	"ngame/pkg/natsx"
+	"ngame/pkg/outbox"
 	"ngame/pkg/risk"
 )
 
@@ -44,10 +48,13 @@ type Service struct {
 	repo      *repo.Repository
 	configCli configv1.ConfigClient
 	natsCli   *natsx.Client
+	outbox    *outbox.Store
 	ids       *idgen.Snowflake
 	cfg       config.BattleConfig
 	dynamic   *verify.Dynamic
 	logger    *zap.Logger
+	// cfgCache 缓存关卡配置（按 stageID+version），避免每场战斗都调用 config 服务。
+	cfgCache *cache.Local
 }
 
 // New 构造 battle 服务。
@@ -56,6 +63,7 @@ func New(
 	r *repo.Repository,
 	configCli configv1.ConfigClient,
 	natsCli *natsx.Client,
+	outboxStore *outbox.Store,
 	ids *idgen.Snowflake,
 	cfg config.BattleConfig,
 	logger *zap.Logger,
@@ -65,6 +73,7 @@ func New(
 		repo:      r,
 		configCli: configCli,
 		natsCli:   natsCli,
+		outbox:    outboxStore,
 		ids:       ids,
 		cfg:       cfg,
 		logger:    logger,
@@ -73,6 +82,11 @@ func New(
 		// 动态校验策略支持线上热切换，Redis 不可用时自动回退静态配置
 		svc.dynamic = verify.NewDynamic(store.RDB(), cfg.DynamicKey)
 	}
+	ttl := time.Duration(cfg.ConfigCacheSeconds) * time.Second
+	if ttl <= 0 {
+		ttl = 60 * time.Second
+	}
+	svc.cfgCache = cache.NewLocal(4096, ttl)
 	return svc
 }
 
@@ -82,9 +96,7 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 		return nil, status.Error(codes.InvalidArgument, "player_id and stage_id required")
 	}
 
-	cfgCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	stage, err := s.configCli.GetStage(cfgCtx, &configv1.GetStageRequest{StageId: req.GetStageId()})
+	stage, err := s.getStageConfig(ctx, req.GetStageId(), 0)
 	if err != nil {
 		if st, ok := status.FromError(err); ok && st.Code() == codes.NotFound {
 			return nil, status.Error(codes.NotFound, "stage not found")
@@ -114,7 +126,6 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 		StageID:       req.GetStageId(),
 		Seed:          seed,
 		ConfigVersion: stage.GetVersion(),
-		ConfigJSON:    stage.GetConfigJson(),
 		Status:        state.StatusPending,
 		StartAt:       time.Now().Unix(),
 	}
@@ -193,8 +204,17 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 			map[string]any{"elapsed_seconds": elapsed, "min": minDur, "max": maxDur})
 	}
 
+	// 按开局锁定的版本读取配置，避免配置热更新导致重放结果不一致
+	stage, err := s.getStageConfig(ctx, st.StageID, st.ConfigVersion)
+	if err != nil {
+		s.logger.Error("load stage config for settle",
+			zap.Int32("stage_id", st.StageID),
+			zap.Int32("version", st.ConfigVersion),
+			zap.Error(err))
+		return nil, status.Error(codes.Internal, "load battle config failed")
+	}
 	var ec engine.Config
-	if err := json.Unmarshal([]byte(st.ConfigJSON), &ec); err != nil {
+	if err := json.Unmarshal([]byte(stage.GetConfigJson()), &ec); err != nil {
 		return nil, status.Error(codes.Internal, "invalid battle config")
 	}
 
@@ -269,13 +289,71 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 		evt.Gold = 0
 		evt.Exp = 0
 	}
-	payload, _ := json.Marshal(evt)
-	if err := s.natsCli.Publish(ctx, event.SubjectBattleSettled, payload); err != nil {
-		// 事件未发出不影响校验结果，但需要告警；生产可加重试/本地消息表
-		s.logger.Error("publish battle.settled", zap.String("battle_id", st.BattleID), zap.Error(err))
-	}
+	s.publishSettled(ctx, evt)
 
 	return &battlev1.SettleReply{Verified: true, Stars: actual.Stars}, nil
+}
+
+// publishSettled 把结算事件写入 outbox，由后台 relay 至少一次投递。
+//
+// 如果 outbox 不可用（例如迁移未完成），退回同步发布，避免直接丢失奖励事件；
+// 消费端均使用 battle_id 幂等，重复投递不会重复发奖。
+func (s *Service) publishSettled(ctx context.Context, evt event.BattleSettled) {
+	payload, err := json.Marshal(evt)
+	if err != nil {
+		s.logger.Error("marshal battle.settled", zap.String("battle_id", evt.BattleID), zap.Error(err))
+		return
+	}
+	if s.outbox != nil {
+		oevt := &outbox.Event{
+			ID:          s.ids.Next(),
+			Subject:     event.SubjectBattleSettled,
+			Payload:     payload,
+			Status:      outbox.StatusPending,
+			CreatedAt:   time.Now(),
+			NextRetryAt: time.Now(),
+		}
+		if err := s.outbox.Add(ctx, oevt); err == nil {
+			return
+		} else {
+			s.logger.Error("enqueue battle.settled outbox", zap.String("battle_id", evt.BattleID), zap.Error(err))
+		}
+	}
+	if s.natsCli == nil {
+		return
+	}
+	if err := s.natsCli.Publish(ctx, event.SubjectBattleSettled, payload); err != nil {
+		s.logger.Error("publish battle.settled", zap.String("battle_id", evt.BattleID), zap.Error(err))
+	}
+}
+
+// getStageConfig 读取关卡配置：本地缓存 → config 服务。
+// version=0 表示最新版本；version>0 表示锁定版本。
+func (s *Service) getStageConfig(ctx context.Context, stageID, version int32) (*configv1.StageReply, error) {
+	key := fmt.Sprintf("%d:%d", stageID, version)
+	if raw, ok := s.cfgCache.Get(key); ok {
+		var reply configv1.StageReply
+		if err := json.Unmarshal(raw, &reply); err == nil {
+			return &reply, nil
+		}
+		s.cfgCache.Delete(key)
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	reply, err := s.configCli.GetStage(callCtx, &configv1.GetStageRequest{
+		StageId: stageID,
+		Version: version,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if version > 0 && reply.GetVersion() != version {
+		return nil, status.Error(codes.Internal, "config version mismatch")
+	}
+	if raw, err := json.Marshal(reply); err == nil {
+		s.cfgCache.Set(key, raw)
+	}
+	return reply, nil
 }
 
 // resolveMode 解析本次结算采用的校验模式。
@@ -295,12 +373,14 @@ func (s *Service) resolveMode(ctx context.Context) (verify.Mode, float64) {
 	}
 	rate := s.cfg.SampleRate
 
-	if dyn, ok := s.dynamic.Get(ctx); ok {
-		if m := verify.ParseMode(dyn.Mode); m != "" {
-			mode = m
-		}
-		if dyn.SampleRate != nil {
-			rate = *dyn.SampleRate
+	if s.dynamic != nil {
+		if dyn, ok := s.dynamic.Get(ctx); ok {
+			if m := verify.ParseMode(dyn.Mode); m != "" {
+				mode = m
+			}
+			if dyn.SampleRate != nil {
+				rate = *dyn.SampleRate
+			}
 		}
 	}
 	if !s.cfg.VerifyEnabled {

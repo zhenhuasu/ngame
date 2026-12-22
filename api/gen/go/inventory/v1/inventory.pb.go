@@ -162,10 +162,12 @@ func (x *InventoryReply) GetItems() []*ItemStack {
 }
 
 type AddItemRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	ItemId        int32                  `protobuf:"varint,2,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
-	Count         int64                  `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	ItemId   int32                  `protobuf:"varint,2,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Count    int64                  `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
+	// biz_id 非空时写入道具流水表做幂等去重，避免邮件/支付重试重复发道具。
+	BizId         string `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -219,6 +221,13 @@ func (x *AddItemRequest) GetCount() int64 {
 		return x.Count
 	}
 	return 0
+}
+
+func (x *AddItemRequest) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
 }
 
 type AddItemReply struct {
@@ -648,11 +657,12 @@ const file_inventory_v1_inventory_proto_rawDesc = "" +
 	"\aitem_id\x18\x01 \x01(\x05R\x06itemId\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x03R\x05count\"?\n" +
 	"\x0eInventoryReply\x12-\n" +
-	"\x05items\x18\x01 \x03(\v2\x17.inventory.v1.ItemStackR\x05items\"\\\n" +
+	"\x05items\x18\x01 \x03(\v2\x17.inventory.v1.ItemStackR\x05items\"s\n" +
 	"\x0eAddItemRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x17\n" +
 	"\aitem_id\x18\x02 \x01(\x05R\x06itemId\x12\x14\n" +
-	"\x05count\x18\x03 \x01(\x03R\x05count\"4\n" +
+	"\x05count\x18\x03 \x01(\x03R\x05count\x12\x15\n" +
+	"\x06biz_id\x18\x04 \x01(\tR\x05bizId\"4\n" +
 	"\fAddItemReply\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x03R\x05count\"`\n" +

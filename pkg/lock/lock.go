@@ -19,7 +19,8 @@ else
 end`)
 
 // Acquire 尝试获取锁。成功返回释放函数；失败返回 ok=false。
-func Acquire(ctx context.Context, rdb *redis.Client, key string, ttl time.Duration) (release func(), ok bool, err error) {
+// rdb 使用 UniversalClient 以兼容单实例、Sentinel 与 Cluster。
+func Acquire(ctx context.Context, rdb redis.UniversalClient, key string, ttl time.Duration) (release func(), ok bool, err error) {
 	token := randomToken()
 	ok, err = rdb.SetNX(ctx, key, token, ttl).Result()
 	if err != nil || !ok {

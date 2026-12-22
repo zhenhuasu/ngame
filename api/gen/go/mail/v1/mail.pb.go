@@ -466,15 +466,17 @@ func (x *ClaimMailReply) GetReason() string {
 }
 
 type SendMailRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	Content       string                 `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
-	Gold          int64                  `protobuf:"varint,4,opt,name=gold,proto3" json:"gold,omitempty"`
-	Diamond       int64                  `protobuf:"varint,5,opt,name=diamond,proto3" json:"diamond,omitempty"`
-	ItemId        int32                  `protobuf:"varint,6,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
-	ItemCount     int64                  `protobuf:"varint,7,opt,name=item_count,json=itemCount,proto3" json:"item_count,omitempty"`
-	ExpireAt      int64                  `protobuf:"varint,8,opt,name=expire_at,json=expireAt,proto3" json:"expire_at,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId  int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Title     string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Content   string                 `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
+	Gold      int64                  `protobuf:"varint,4,opt,name=gold,proto3" json:"gold,omitempty"`
+	Diamond   int64                  `protobuf:"varint,5,opt,name=diamond,proto3" json:"diamond,omitempty"`
+	ItemId    int32                  `protobuf:"varint,6,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	ItemCount int64                  `protobuf:"varint,7,opt,name=item_count,json=itemCount,proto3" json:"item_count,omitempty"`
+	ExpireAt  int64                  `protobuf:"varint,8,opt,name=expire_at,json=expireAt,proto3" json:"expire_at,omitempty"`
+	// biz_id 非空时用于发件幂等，例如 payment:<order_id> 保证支付事件重投不重复发件。
+	BizId         string `protobuf:"bytes,9,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -565,6 +567,13 @@ func (x *SendMailRequest) GetExpireAt() int64 {
 	return 0
 }
 
+func (x *SendMailRequest) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
 type SendMailReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MailId        int64                  `protobuf:"varint,1,opt,name=mail_id,json=mailId,proto3" json:"mail_id,omitempty"`
@@ -648,7 +657,7 @@ const file_mail_v1_mail_proto_rawDesc = "" +
 	"\aitem_id\x18\x04 \x01(\x05R\x06itemId\x12\x1d\n" +
 	"\n" +
 	"item_count\x18\x05 \x01(\x03R\titemCount\x12\x16\n" +
-	"\x06reason\x18\x06 \x01(\tR\x06reason\"\xe1\x01\n" +
+	"\x06reason\x18\x06 \x01(\tR\x06reason\"\xf8\x01\n" +
 	"\x0fSendMailRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
@@ -658,7 +667,8 @@ const file_mail_v1_mail_proto_rawDesc = "" +
 	"\aitem_id\x18\x06 \x01(\x05R\x06itemId\x12\x1d\n" +
 	"\n" +
 	"item_count\x18\a \x01(\x03R\titemCount\x12\x1b\n" +
-	"\texpire_at\x18\b \x01(\x03R\bexpireAt\"(\n" +
+	"\texpire_at\x18\b \x01(\x03R\bexpireAt\x12\x15\n" +
+	"\x06biz_id\x18\t \x01(\tR\x05bizId\"(\n" +
 	"\rSendMailReply\x12\x17\n" +
 	"\amail_id\x18\x01 \x01(\x03R\x06mailId2\x80\x02\n" +
 	"\x04Mail\x12?\n" +

@@ -13,6 +13,7 @@ import (
 	paymentv1 "ngame/api/gen/go/payment/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
 	rankv1 "ngame/api/gen/go/rank/v1"
+	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/pkg/circuitbreaker"
 	"ngame/pkg/grpcx"
 	"ngame/pkg/registry"
@@ -28,6 +29,7 @@ type Clients struct {
 	Inventory inventoryv1.InventoryClient
 	Mail      mailv1.MailClient
 	Payment   paymentv1.PaymentClient
+	Wallet    walletv1.WalletClient
 
 	conns []*grpc.ClientConn
 }
@@ -87,6 +89,10 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 	if err != nil {
 		return nil, err
 	}
+	walletConn, err := mustDial("wallet")
+	if err != nil {
+		return nil, err
+	}
 
 	return &Clients{
 		Account:   accountv1.NewAccountClient(accConn),
@@ -97,6 +103,7 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 		Inventory: inventoryv1.NewInventoryClient(invConn),
 		Mail:      mailv1.NewMailClient(mailConn),
 		Payment:   paymentv1.NewPaymentClient(payConn),
+		Wallet:    walletv1.NewWalletClient(walletConn),
 		conns:     conns,
 	}, nil
 }

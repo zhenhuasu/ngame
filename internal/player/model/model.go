@@ -30,3 +30,20 @@ type StageProgress struct {
 
 // TableName 指定表名。
 func (StageProgress) TableName() string { return "stage_progress" }
+
+// RewardLedger 是玩家奖励发放流水，用于异步事件重投时的幂等去重。
+//
+// (player_id, biz_id) 唯一：同一战斗/邮件/订单重复发奖只会成功一次。
+// 金币权威余额在 wallet 账本，这里记录的是玩家侧经验/钻石等奖励流水。
+type RewardLedger struct {
+	ID        int64     `gorm:"primaryKey;autoIncrement:true"`
+	PlayerID  int64     `gorm:"column:player_id;uniqueIndex:idx_reward_biz"`
+	BizID     string    `gorm:"column:biz_id;size:64;uniqueIndex:idx_reward_biz"`
+	Gold      int64     `gorm:"column:gold"`
+	Diamond   int64     `gorm:"column:diamond"`
+	Exp       int64     `gorm:"column:exp"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+}
+
+// TableName 指定表名。
+func (RewardLedger) TableName() string { return "reward_ledger" }

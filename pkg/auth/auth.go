@@ -1,4 +1,3 @@
-// Package auth 负责 JWT 的签发与解析。
 package auth
 
 import (
@@ -11,13 +10,21 @@ import (
 // Claims 是网关与各服务共享的令牌载荷。
 type Claims struct {
 	PlayerID int64 `json:"pid"`
+	// Region 是玩家归属 Region，用于多 Region 部署时把请求路由回 home Region。
+	Region string `json:"reg,omitempty"`
 	jwt.RegisteredClaims
 }
 
-// Sign 为玩家签发 JWT。
+// Sign 为玩家签发 JWT（不含 Region，兼容单 Region/本地开发）。
 func Sign(secret string, playerID int64, ttl time.Duration) (string, error) {
+	return SignWithRegion(secret, playerID, "", ttl)
+}
+
+// SignWithRegion 为玩家签发带归属 Region 的 JWT。
+func SignWithRegion(secret string, playerID int64, region string, ttl time.Duration) (string, error) {
 	claims := Claims{
 		PlayerID: playerID,
+		Region:   region,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl)),

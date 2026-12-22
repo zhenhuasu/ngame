@@ -1,6 +1,7 @@
-// Package ratelimit 提供基于 Redis 的分布式滑动窗口限流。
+// Package ratelimit 提供基于 Redis 的分布式滑动窗口限流与进程内按 key 令牌桶。
 //
-// 使用 ZSET 记录窗口内请求时间戳，Lua 脚本保证「清理过期 + 计数 + 写入」原子执行。
+// 高并发场景下不应让每个请求都执行 Redis Lua：默认推荐普通接口使用本地令牌桶，
+// 仅登录/支付等敏感接口使用 Redis 滑动窗口做全集群配额。
 // 时间统一取 Redis 服务端 TIME，避免多实例时钟偏差导致窗口错乱。
 package ratelimit
 
@@ -34,13 +35,13 @@ return 0
 
 // Limiter 是 Redis 滑动窗口限流器。
 type Limiter struct {
-	rdb      *redis.Client
+	rdb      redis.UniversalClient
 	prefix   string
 	failOpen bool
 }
 
 // New 创建限流器。failOpen 表示 Redis 故障时是否放行。
-func New(rdb *redis.Client, prefix string, failOpen bool) *Limiter {
+func New(rdb redis.UniversalClient, prefix string, failOpen bool) *Limiter {
 	return &Limiter{rdb: rdb, prefix: prefix, failOpen: failOpen}
 }
 

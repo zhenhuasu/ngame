@@ -15,6 +15,7 @@ import (
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	mailv1 "ngame/api/gen/go/mail/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
+	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/mail/repo"
 	"ngame/internal/mail/service"
 	"ngame/pkg/app"
@@ -83,8 +84,17 @@ func main() {
 		logger.Fatal("dial inventory", zap.Error(err))
 	}
 	defer inventoryConn.Close()
+	walletConn, err := grpcx.Dial(registry.Target(cfg.Env, "wallet"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial wallet", zap.Error(err))
+	}
+	defer walletConn.Close()
 
-	svc := service.New(r, playerv1.NewPlayerClient(playerConn), inventoryv1.NewInventoryClient(inventoryConn), logger)
+	svc := service.New(r,
+		playerv1.NewPlayerClient(playerConn),
+		inventoryv1.NewInventoryClient(inventoryConn),
+		walletv1.NewWalletClient(walletConn),
+		rdb, cfg.Cache, logger)
 
 	// NATS：消费支付成功事件并发送到账邮件，按 order_id 去重保证幂等
 	natsCli, err := natsx.Connect(ctx, cfg.NATS.URL, cfg.NATS.Stream)
@@ -109,13 +119,15 @@ func main() {
 		if exists > 0 {
 			return nil
 		}
+		// 金币已在支付回调时直接入账 wallet，本邮件只发放附赠道具；
+		// biz_id 使用 payment:<orderID> 保证事件重投不会重复发件。
 		if _, err := svc.SendMail(c, &mailv1.SendMailRequest{
 			PlayerId:  evt.PlayerID,
 			Title:     "充值到账",
-			Content:   fmt.Sprintf("订单 %s 支付成功，到账金币与附赠道具已随本邮件发放，感谢支持。", evt.OrderID),
-			Gold:      evt.Gold,
+			Content:   fmt.Sprintf("订单 %s 支付成功，金币已直接到账，附赠道具请领取本邮件。", evt.OrderID),
 			ItemId:    evt.ItemID,
 			ItemCount: evt.ItemCount,
+			BizId:     "payment:" + evt.OrderID,
 		}); err != nil {
 			return err
 		}

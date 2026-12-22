@@ -8,6 +8,8 @@ etcd:
   ttl: 10
 mysql:
   dsn: "${MYSQL_DSN:-ngame:ngame@tcp(mysql:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local}"
+  # read_dsn 非空时非事务读路由到只读副本，事务/强一致写仍走主库
+  read_dsn: "${MYSQL_READ_DSN:-}"
   max_open: 50
   max_idle: 10
   max_lifetime: 3600
@@ -24,12 +26,14 @@ jwt:
 log:
   level: "info"
   development: false
+  access_sample_rate: 0.01
+  slow_threshold_ms: 500
 metrics:
   addr: ":9206"
 tracing:
   enabled: ${TRACING_ENABLED:-true}
   endpoint: "${OTLP_ENDPOINT:-tempo:4317}"
-  sample_ratio: 1.0
+  sample_ratio: 0.001
   insecure: true
 circuitbreaker:
   enabled: true
