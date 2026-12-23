@@ -1,0 +1,36 @@
+# presence 服务本地配置：在线心跳与人数统计，仅依赖 Redis 与 etcd。
+env: local
+service: presence
+grpc_addr: ":9110"
+etcd:
+  endpoints:
+    - "${ETCD_ENDPOINT:-127.0.0.1:2379}"
+  ttl: 10
+redis:
+  addr: "${REDIS_ADDR:-127.0.0.1:6379}"
+  password: "${REDIS_PASSWORD:-}"
+  db: 0
+log:
+  level: "info"
+  development: true
+metrics:
+  addr: ":9212"
+tracing:
+  enabled: ${TRACING_ENABLED:-false}
+  endpoint: "${OTLP_ENDPOINT:-127.0.0.1:4317}"
+  sample_ratio: 1.0
+  insecure: true
+
+presence:
+  # 客户端建议每 30s 发一次心跳，TTL 90s 允许连续丢失 2 次心跳
+  heartbeat_ttl_seconds: 90
+  # 在线 ZSET 分片数，运行时不可随意变更（变更后旧分片 key 需要在 TTL 内自然淘汰）
+  shard_count: 64
+  # 后台聚合间隔；查询侧本地缓存每 2s 刷新一次快照
+  aggregate_interval_seconds: 5
+  snapshot_refresh_seconds: 2
+  snapshot_ttl_seconds: 3600
+  default_region: "local"
+  # 当前 Redis 集群内需要统计的 Region；多 Region 跨集群汇总暂未实现
+  regions:
+    - "local"

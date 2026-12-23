@@ -14,7 +14,7 @@
 - 稳定性：混合限流（普通接口本地令牌桶、登录/支付 Redis 滑动窗口）+ `sony/gobreaker` gRPC 熔断 + 本地消息表 outbox + 两级缓存
 - 风控：`full / sample / rule` 三档校验 + Redis 动态热切换 + `risk_event` 留痕与 `risk.event` 事件
 - 支付：可插拔 `Channel` 接口 + Mock 渠道（HMAC-SHA256 验签）
-- 高并发架构：金币强一致账本 wallet、邮件领取状态机、幂等流水、配置版本快照、多 Region 预留（JWT Region）、Vitess 分片兼容 schema、大表分批清理、只读一致性对账与 Prometheus 告警，详见 `doc/high-scale-architecture.md`
+- 高并发架构：金币强一致账本 wallet、邮件领取状态机、幂等流水、配置版本快照、多 Region 预留（JWT Region）、Vitess 分片兼容 schema、大表分批清理、只读一致性对账、在线人数统计与 Prometheus 告警，详见 `doc/high-scale-architecture.md`
 - 可复用基础库：`pkg/`（app/config/log/mysql/redis/natsx/kafka/broker/clickhouse/grpcx/httpx/registry/lock/idgen/auth/errcode/metrics/tracing/ratelimit/circuitbreaker/risk/event/cache/outbox/maintenance）
 
 ## 服务与端口
@@ -27,6 +27,7 @@
 | config | 关卡/塔/怪/波次配置下发 | gRPC 9103 | 9203 |
 | battle | 开局 seed、结算校验（重放/抽样/规则）、风控事件 | gRPC 9104 | 9204 |
 | rank | 排行榜（ZSet，消费结算事件） | gRPC 9105 | 9205 |
+| presence | 在线心跳、全服/Region 在线人数与峰值统计（Redis 分片 ZSET） | gRPC 9110 | 9212 |
 | inventory | 背包道具与防御塔解锁（Redis 缓存） | gRPC 9106 | 9206 |
 | mail | 邮件列表/已读/领取状态机、消费支付事件发附赠道具邮件 | gRPC 9107 | 9207 |
 | payment | 充值订单、渠道回调验签与幂等、金币直充 wallet | gRPC 9108 | 9208 |
@@ -40,8 +41,9 @@
 api/             protobuf 定义与生成代码
 cmd/             各服务入口 + smoke 冒烟客户端
 engine/          确定性塔防引擎（独立 go module，双端共用）
-internal/        各服务业务实现（gateway/account/player/config/battle/rank/inventory/mail/payment/wallet）
+internal/        各服务业务实现（gateway/account/player/config/battle/rank/presence/inventory/mail/payment/wallet）
 cmd/analytics     分析链路消费服务（ClickHouse 批量写入）
+cmd/presence     在线心跳与在线人数统计服务
 cmd/reconcile     只读对账任务（金币余额/支付/邮件金币，支持 CronJob -once）
 pkg/             基础库
 configs/         local / prod 配置
@@ -72,6 +74,7 @@ make run-player
 make run-inventory
 make run-battle
 make run-rank
+make run-presence
 make run-wallet
 make run-payment
 make run-mail
@@ -87,7 +90,7 @@ go run ./cmd/reconcile -config configs/local/reconcile.yaml -once
 make up             # compose 全量业务栈
 ```
 
-> 顺序建议：config / account / inventory / wallet 先起，player / battle / rank / payment / mail 后起，最后 gateway。gRPC 为懒连接，但服务首次处理请求前应完成 etcd 注册。
+> 顺序建议：config / account / inventory / wallet 先起，player / battle / rank / presence / payment / mail 后起，最后 gateway。gRPC 为懒连接，但服务首次处理请求前应完成 etcd 注册。
 
 阶段二可选中间件（Kafka + ClickHouse，本地默认不启用）：
 

@@ -1,4 +1,4 @@
-# ngame 一站式本地环境：中间件 + 十个业务服务 + 可选可观测性栈。
+# ngame 一站式本地环境：中间件 + 业务服务 + 可选可观测性栈。
 # 启动：docker compose -f deploy/docker-compose.yml up -d --build
 # 只起中间件：docker compose -f deploy/docker-compose.yml up -d mysql redis etcd nats
 # 带监控栈：docker compose -f deploy/docker-compose.yml --profile observability up -d
@@ -164,6 +164,20 @@ services:
       nats:
         condition: service_started
 
+  # presence 仅依赖 Redis：在线心跳与人数统计，数据可丢失/重建
+  presence:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: presence
+    command: ["-config", "/configs/local/presence.yaml"]
+    environment: *common-env
+    depends_on:
+      redis:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+
   inventory:
     build:
       <<: *default-build
@@ -246,6 +260,7 @@ services:
       - config
       - battle
       - rank
+      - presence
       - inventory
       - mail
       - payment

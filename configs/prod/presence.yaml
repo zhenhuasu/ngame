@@ -1,0 +1,35 @@
+# presence 服务生产配置：每个 Region 部署独立 presence 与本 Region Redis Cluster。
+env: prod
+service: presence
+grpc_addr: ":9110"
+etcd:
+  endpoints:
+    - "${ETCD_ENDPOINT:-etcd:2379}"
+  ttl: 10
+redis:
+  addr: "${REDIS_ADDR:-redis:6379}"
+  password: "${REDIS_PASSWORD:-}"
+  db: 0
+log:
+  level: "info"
+  development: false
+  access_sample_rate: 0.01
+  slow_threshold_ms: 500
+metrics:
+  addr: ":9212"
+tracing:
+  enabled: ${TRACING_ENABLED:-true}
+  endpoint: "${OTLP_ENDPOINT:-tempo:4317}"
+  sample_ratio: 0.001
+  insecure: true
+
+presence:
+  heartbeat_ttl_seconds: 90
+  shard_count: 64
+  aggregate_interval_seconds: 5
+  snapshot_refresh_seconds: 2
+  snapshot_ttl_seconds: 3600
+  default_region: "${REGION:-region1}"
+  # 当前 Redis 集群内需要统计的 Region；跨 Region 独立 Redis 的全服汇总暂未实现
+  regions:
+    - "${REGION:-region1}"

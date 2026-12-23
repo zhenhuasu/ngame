@@ -137,6 +137,7 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 		admin := api.Group("/admin")
 		admin.Use(adminToken(cfg.Risk.AdminToken))
 		admin.GET("/risk-events", h.ListRiskEvents)
+		admin.GET("/presence/online", h.GetPresenceStats)
 	}
 
 	// 需要登录的接口
@@ -155,6 +156,8 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	sec.POST("/battle/settle", h.SettleBattle)
 	sec.GET("/battle/:id", h.GetBattle)
 	sec.GET("/rank/:stage_id", h.GetTop)
+	sec.POST("/presence/heartbeat", h.Heartbeat)
+	sec.GET("/presence/online", h.GetOnline)
 	sec.GET("/inventory", h.GetInventory)
 	sec.GET("/towers", h.GetTowers)
 	sec.GET("/mails", h.ListMails)

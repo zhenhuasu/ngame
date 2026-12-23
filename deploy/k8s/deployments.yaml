@@ -325,6 +325,60 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  name: presence
+  namespace: ngame
+  labels:
+    app: presence
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: presence
+  template:
+    metadata:
+      labels:
+        app: presence
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9212"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: presence
+          image: ngame/presence:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/presence.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: grpc
+              containerPort: 9110
+            - name: metrics
+              containerPort: 9212
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
   name: inventory
   namespace: ngame
   labels:

@@ -54,3 +54,14 @@ spec:
   selector:
     matchLabels:
       app: analytics
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: presence
+  namespace: ngame
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: presence

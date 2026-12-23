@@ -44,6 +44,15 @@ groups:
           summary: "下游熔断器打开"
           description: "target={{ $labels.target }} 处于 open 状态。"
 
+      - alert: NgamePresenceSnapshotStale
+        expr: max by (region) (presence_snapshot_stale) == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "在线人数快照长时间未更新"
+          description: "region={{ $labels.region }} 的在线人数快照已过期或缺失，请检查 presence 聚合任务与 Redis。"
+
       - alert: NgameRateLimitRejectedSpike
         expr: sum by (dimension) (rate(ratelimit_rejected_total[5m])) > 100
         for: 5m

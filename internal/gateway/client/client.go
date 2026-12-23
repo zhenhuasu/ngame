@@ -12,6 +12,7 @@ import (
 	mailv1 "ngame/api/gen/go/mail/v1"
 	paymentv1 "ngame/api/gen/go/payment/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
+	presencev1 "ngame/api/gen/go/presence/v1"
 	rankv1 "ngame/api/gen/go/rank/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/pkg/circuitbreaker"
@@ -26,6 +27,7 @@ type Clients struct {
 	Config    configv1.ConfigClient
 	Battle    battlev1.BattleClient
 	Rank      rankv1.RankClient
+	Presence  presencev1.PresenceClient
 	Inventory inventoryv1.InventoryClient
 	Mail      mailv1.MailClient
 	Payment   paymentv1.PaymentClient
@@ -77,6 +79,10 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 	if err != nil {
 		return nil, err
 	}
+	presenceConn, err := mustDial("presence")
+	if err != nil {
+		return nil, err
+	}
 	invConn, err := mustDial("inventory")
 	if err != nil {
 		return nil, err
@@ -100,6 +106,7 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 		Config:    configv1.NewConfigClient(configConn),
 		Battle:    battlev1.NewBattleClient(battleConn),
 		Rank:      rankv1.NewRankClient(rankConn),
+		Presence:  presencev1.NewPresenceClient(presenceConn),
 		Inventory: inventoryv1.NewInventoryClient(invConn),
 		Mail:      mailv1.NewMailClient(mailConn),
 		Payment:   paymentv1.NewPaymentClient(payConn),

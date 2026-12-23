@@ -7,7 +7,7 @@
 | Service | 端口 | 要求 |
 |---|---|---|
 | `mysql` | 3306 | 库 `ngame`，账号 `ngame/ngame`（或通过 Secret 覆盖 DSN） |
-| `redis` | 6379 | 可无密码，或通过 `REDIS_PASSWORD` 注入；用于缓存、战斗态、排行榜、分布式限流 |
+| `redis` | 6379 | 可无密码，或通过 `REDIS_PASSWORD` 注入；用于缓存、战斗态、排行榜、分布式限流、在线心跳与人数快照 |
 | `etcd` | 2379 | v3 API |
 | `nats` | 4222 | 开启 JetStream（`-js`），Stream `GAME` 由服务连接时自动创建（默认驱动，保留兼容） |
 | `kafka`（阶段二） | 9092 | 生产默认消息驱动，Topic 需 3 副本 + `min.insync.replicas=2`；示例见 `optional/kafka-topics.yaml` |
@@ -20,7 +20,7 @@
 ## 构建镜像
 
 ```bash
-for s in gateway account player config battle rank inventory mail payment wallet analytics reconcile; do
+for s in gateway account player config battle rank presence inventory mail payment wallet analytics reconcile; do
   docker build -f deploy/docker/Dockerfile --build-arg SERVICE=$s -t ngame/$s:latest .
 done
 ```
@@ -40,13 +40,14 @@ kubectl apply -f deploy/k8s/
 - `namespace.yaml`：命名空间 `ngame`
 - `configmap.yaml`：非敏感环境变量（etcd/redis/nats/kafka/clickhouse 地址、`MQ_DRIVER`、`TRACING_ENABLED`、`OTLP_ENDPOINT`、`BATTLE_VERIFY_MODE` 等）
 - `secret.yaml`：DSN、JWT 密钥、`ADMIN_TOKEN`、`PAYMENT_MOCK_SECRET`（生产请替换为 SealedSecrets/ExternalSecrets）
-- `deployments.yaml`：十一个服务的 Deployment（含 wallet 强一致账本与 analytics 分析消费）（含就绪/存活探针、资源限制、metrics 端口与 Prometheus 抓取注解）
+- `deployments.yaml`：十二个服务的 Deployment（含 wallet 强一致账本、analytics 分析消费与 presence 在线统计）（含就绪/存活探针、资源限制、metrics 端口与 Prometheus 抓取注解）
 - `services.yaml`：各服务 ClusterIP Service（同时暴露业务端口与名为 `metrics` 的指标端口），gateway 以 NodePort 30080 暴露
-- `hpa.yaml`：gateway、battle、inventory、mail、payment、analytics 的 HPA（依赖 metrics-server）
-- `poddisruptionbudgets.yaml`：gateway/wallet/battle/payment/analytics 的 PDB，保证节点维护时至少 1 个副本可用
+- `hpa.yaml`：gateway、battle、presence、inventory、mail、payment、analytics 的 HPA（依赖 metrics-server）
+- `poddisruptionbudgets.yaml`：gateway/wallet/battle/presence/payment/analytics 的 PDB，保证节点维护时至少 1 个副本可用
 - `optional/servicemonitor.yaml`：可选的 Prometheus Operator `ServiceMonitor`，按 `port: metrics` 抓取全部 ngame Service
 - `optional/kafka-topics.yaml`：Strimzi `KafkaTopic` 声明示例（含 `topicName`、分区/副本/ISR 配置）
 - `optional/reconcile-cronjob.yaml`：只读对账 CronJob 示例（每 5 分钟 `-once` 执行，只告警不修复）
+- `presence` 生产配置默认 `default_region: "${REGION:-region1}"`，多 Region 部署时按 Region 注入 `REGION` 并连接本 Region Redis Cluster
 
 ### 可选 ServiceMonitor
 

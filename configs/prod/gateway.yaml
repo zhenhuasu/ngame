@@ -37,6 +37,12 @@ ratelimit:
       limit: 60
       window_seconds: 60
       strategy: "redis"
+    # 心跳按玩家限额，防止客户端异常狂刷；本地令牌桶零 Redis 开销
+    - path_prefix: "/api/v1/presence/heartbeat"
+      dimension: "player"
+      limit: 6
+      window_seconds: 60
+      strategy: "local"
     - path_prefix: "/api/v1/battle/"
       dimension: "player"
       limit: 120

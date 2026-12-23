@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package presence.v1;
+
+option go_package = "ngame/api/gen/go/presence/v1;presencev1";
+
+// Presence 提供玩家在线心跳与在线人数统计。
+//
+// 在线状态属于高频、可丢失/可重建的非核心数据，主要落在 Redis；
+// 统计结果由后台定时聚合为快照，查询接口不直接扫描在线集合。
+service Presence {
+  // Heartbeat 刷新玩家在线状态；Redis 异常时保持 ok=true 但 recorded=false，避免影响游戏主链路。
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatReply);
+  // GetOnline 查询指定 Region 与全服当前在线人数。
+  rpc GetOnline(GetOnlineRequest) returns (GetOnlineReply);
+  // GetStats 查询全服及所有已配置 Region 的在线人数与历史峰值（管理端使用）。
+  rpc GetStats(GetStatsRequest) returns (GetStatsReply);
+}
+
+message HeartbeatRequest {
+  int64 player_id = 1;
+  // region 来自 JWT；为空或不在允许列表时由 presence 回退到默认 Region。
+  string region = 2;
+}
+
+message HeartbeatReply {
+  bool ok = 1;
+  // recorded=false 表示本次心跳因 Redis 故障未记录（降级放行）。
+  bool recorded = 2;
+}
+
+message GetOnlineRequest {
+  string region = 1;
+}
+
+message GetOnlineReply {
+  int64 online = 1;
+  int64 total_online = 2;
+  string region = 3;
+  int64 peak = 4;
+  int64 updated_at_ms = 5;
+  bool stale = 6;
+}
+
+message GetStatsRequest {}
+
+message RegionOnlineStats {
+  string region = 1;
+  int64 online = 2;
+  int64 peak = 3;
+}
+
+message GetStatsReply {
+  int64 total_online = 1;
+  repeated RegionOnlineStats regions = 2;
+  int64 updated_at_ms = 3;
+  bool stale = 4;
+}

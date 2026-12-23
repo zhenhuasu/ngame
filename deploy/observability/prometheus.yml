@@ -22,3 +22,4 @@ scrape_configs:
           - payment:9208
           - wallet:9209
           - analytics:9210
+          - presence:9212

@@ -114,6 +114,20 @@ func run(c *client, device string) error {
 	c.token = login.Token
 	fmt.Printf("1. guest login ok: player_id=%d\n", login.PlayerID)
 
+	// 1.1 上报在线心跳，供后续在线人数聚合统计使用
+	var heartbeat struct {
+		Ok       bool `json:"ok"`
+		Recorded bool `json:"recorded"`
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/presence/heartbeat", nil, &heartbeat)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !heartbeat.Ok || !heartbeat.Recorded {
+		return fmt.Errorf("presence heartbeat: code=%d msg=%s recorded=%v", resp.Code, resp.Msg, heartbeat.Recorded)
+	}
+	fmt.Printf("1.1 presence heartbeat ok: recorded=%v\n", heartbeat.Recorded)
+
 	// 2. 查询玩家资料
 	var profile struct {
 		PlayerID int64 `json:"player_id"`
@@ -437,6 +451,59 @@ func run(c *client, device string) error {
 		return fmt.Errorf("get towers: code=%d msg=%s", resp.Code, resp.Msg)
 	}
 	fmt.Printf("15. inventory ok: items=%d towers=%d\n", len(inv.Items), len(towers.Towers))
+
+	// 16. 在线人数统计：等待一次后台聚合生成快照后，玩家接口与管理端接口都应可见
+	var online struct {
+		Online      int64  `json:"online"`
+		TotalOnline int64  `json:"total_online"`
+		Region      string `json:"region"`
+		Peak        int64  `json:"peak"`
+		UpdatedAtMs int64  `json:"updated_at_ms"`
+		Stale       bool   `json:"stale"`
+	}
+	deadline = time.Now().Add(12 * time.Second)
+	for {
+		resp, err = c.do(http.MethodGet, "/api/v1/presence/online", nil, &online)
+		if err != nil {
+			return err
+		}
+		if resp.Code != 0 {
+			return fmt.Errorf("get presence online: code=%d msg=%s", resp.Code, resp.Msg)
+		}
+		if !online.Stale && online.Online >= 1 && online.TotalOnline >= 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if online.Stale || online.Online < 1 || online.TotalOnline < 1 {
+		return fmt.Errorf("presence online not ready: %+v", online)
+	}
+
+	var stats struct {
+		TotalOnline int64 `json:"total_online"`
+		Regions     []struct {
+			Region string `json:"region"`
+			Online int64  `json:"online"`
+			Peak   int64  `json:"peak"`
+		} `json:"regions"`
+		UpdatedAtMs int64 `json:"updated_at_ms"`
+		Stale       bool  `json:"stale"`
+	}
+	resp, err = c.do(http.MethodGet, "/api/v1/admin/presence/online", nil, &stats)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("get presence stats: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	if stats.Stale || stats.TotalOnline < 1 || len(stats.Regions) == 0 {
+		return fmt.Errorf("presence stats invalid: %+v", stats)
+	}
+	fmt.Printf("16. presence ok: total=%d region=%s online=%d peak=%d\n",
+		online.TotalOnline, online.Region, online.Online, online.Peak)
 	return nil
 }
 

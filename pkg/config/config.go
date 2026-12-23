@@ -196,6 +196,20 @@ type OutboxConfig struct {
 	BatchSize      int `yaml:"batch_size"`
 }
 
+// PresenceConfig 控制在线心跳与统计聚合。
+//
+// 在线状态落在 Redis 分片 ZSET，聚合任务周期性生成快照；
+// 心跳 TTL 应大于等于心跳周期的 2~3 倍，容忍客户端短暂网络抖动或丢包。
+type PresenceConfig struct {
+	HeartbeatTTLSeconds      int      `yaml:"heartbeat_ttl_seconds"`      // 默认 90s
+	ShardCount               int      `yaml:"shard_count"`                // 默认 64
+	AggregateIntervalSeconds int      `yaml:"aggregate_interval_seconds"` // 默认 5s
+	SnapshotRefreshSeconds   int      `yaml:"snapshot_refresh_seconds"`   // 本地缓存刷新间隔，默认 2s
+	SnapshotTTLSeconds       int      `yaml:"snapshot_ttl_seconds"`       // 快照 key 兜底 TTL，默认 3600s
+	DefaultRegion            string   `yaml:"default_region"`             // JWT 无 Region 或非法时的回退值
+	Regions                  []string `yaml:"regions"`                    // 当前 Redis 集群内需要统计的 Region 列表
+}
+
 // ReconcileConfig 控制后台数据一致性对账任务。
 //
 // GlobalDSN 为空时对账任务复用 mysql.dsn；Vitess 部署下 payment_order 位于
@@ -257,6 +271,7 @@ type Config struct {
 	Cache          CacheConfig          `yaml:"cache"`
 	Outbox         OutboxConfig         `yaml:"outbox"`
 	Reconcile      ReconcileConfig      `yaml:"reconcile"`
+	Presence       PresenceConfig       `yaml:"presence"`
 }
 
 // Load 从 YAML 文件加载配置，并展开其中的环境变量占位符。

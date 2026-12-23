@@ -1,5 +1,5 @@
 # 本地开发辅助入口。生产使用 deploy/k8s 或自有 CI。
-SERVICES := gateway account player config battle rank inventory mail payment wallet analytics
+SERVICES := gateway account player config battle rank presence inventory mail payment wallet analytics
 
 .PHONY: build test vet proto tidy up up-middleware phase2-up down up-observability obs-up obs-down run-% smoke k8s-apply
 
@@ -30,6 +30,7 @@ proto:
 		api/proto/config/v1/config.proto \
 		api/proto/battle/v1/battle.proto \
 		api/proto/rank/v1/rank.proto \
+		api/proto/presence/v1/presence.proto \
 		api/proto/inventory/v1/inventory.proto \
 		api/proto/mail/v1/mail.proto \
 		api/proto/payment/v1/payment.proto \
