@@ -196,6 +196,17 @@ type OutboxConfig struct {
 	BatchSize      int `yaml:"batch_size"`
 }
 
+// ReconcileConfig 控制后台数据一致性对账任务。
+//
+// GlobalDSN 为空时对账任务复用 mysql.dsn；Vitess 部署下 payment_order 位于
+// global keyspace，可单独配置 global_dsn 让跨 keyspace 检查分别走对应连接。
+type ReconcileConfig struct {
+	IntervalSeconds int    `yaml:"interval_seconds"` // 0 表示只运行一次
+	BatchSize       int    `yaml:"batch_size"`       // 分页/抽样批次大小
+	SampleLimit     int    `yaml:"sample_limit"`     // 每类不一致最多输出多少条样本
+	GlobalDSN       string `yaml:"global_dsn"`
+}
+
 // CircuitBreakerConfig 熔断配置。
 type CircuitBreakerConfig struct {
 	Enabled         bool    `yaml:"enabled"`
@@ -245,6 +256,7 @@ type Config struct {
 	Payment        PaymentConfig        `yaml:"payment"`
 	Cache          CacheConfig          `yaml:"cache"`
 	Outbox         OutboxConfig         `yaml:"outbox"`
+	Reconcile      ReconcileConfig      `yaml:"reconcile"`
 }
 
 // Load 从 YAML 文件加载配置，并展开其中的环境变量占位符。

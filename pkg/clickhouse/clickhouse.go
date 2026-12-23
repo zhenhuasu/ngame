@@ -17,6 +17,7 @@ import (
 	"go.uber.org/zap"
 
 	"ngame/pkg/config"
+	"ngame/pkg/metrics"
 )
 
 // ErrQueueFull 表示本地异步队列已满，当前分析数据被丢弃。
@@ -70,12 +71,7 @@ func Open(cfg config.ClickHouseConfig, logger *zap.Logger) (*Client, error) {
 	if !cfg.Enabled {
 		return nil, nil
 	}
-	addrs := make([]string, 0, len(cfg.Addrs))
-	for _, addr := range cfg.Addrs {
-		if addr != "" {
-			addrs = append(addrs, addr)
-		}
-	}
+	addrs := normalizeAddrs(cfg.Addrs)
 	if len(addrs) == 0 {
 		return nil, fmt.Errorf("clickhouse.addrs required when enabled")
 	}
@@ -170,9 +166,22 @@ func (c *Client) AddRiskEvent(ctx context.Context, row RiskEvent) error {
 	}
 }
 
+// normalizeAddrs 过滤配置展开后产生的空地址，避免把空字符串传给 ClickHouse 驱动。
+func normalizeAddrs(addrs []string) []string {
+	out := make([]string, 0, len(addrs))
+	for _, addr := range addrs {
+		if addr != "" {
+			out = append(out, addr)
+		}
+	}
+	return out
+}
+
 // warnDrop 累计丢弃行数并限频打印日志，避免 ClickHouse 故障时日志风暴。
+// 同时通过指标暴露丢弃速度，供告警及时发现分析链路容量不足。
 func (c *Client) warnDrop(kind string) {
 	n := c.dropped.Add(1)
+	metrics.ClickHouseRowsTotal.WithLabelValues(kind, "dropped").Inc()
 	if n == 1 || n%1000 == 0 {
 		c.logger.Warn("clickhouse queue full, dropping analytics rows",
 			zap.String("kind", kind), zap.Int64("dropped_total", n))
@@ -210,8 +219,11 @@ func (c *Client) runBattle(ctx context.Context) {
 		fctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := c.insertBattle(fctx, buf); err != nil {
+			metrics.ClickHouseRowsTotal.WithLabelValues("battle_record", "failed").Add(float64(len(buf)))
 			c.logger.Warn("clickhouse insert battle_record failed, dropping batch",
 				zap.Int("rows", len(buf)), zap.Error(err))
+		} else {
+			metrics.ClickHouseRowsTotal.WithLabelValues("battle_record", "written").Add(float64(len(buf)))
 		}
 		buf = buf[:0]
 	}
@@ -253,8 +265,11 @@ func (c *Client) runRisk(ctx context.Context) {
 		fctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := c.insertRisk(fctx, buf); err != nil {
+			metrics.ClickHouseRowsTotal.WithLabelValues("risk_event", "failed").Add(float64(len(buf)))
 			c.logger.Warn("clickhouse insert risk_event failed, dropping batch",
 				zap.Int("rows", len(buf)), zap.Error(err))
+		} else {
+			metrics.ClickHouseRowsTotal.WithLabelValues("risk_event", "written").Add(float64(len(buf)))
 		}
 		buf = buf[:0]
 	}

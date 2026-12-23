@@ -14,7 +14,7 @@
 - 稳定性：混合限流（普通接口本地令牌桶、登录/支付 Redis 滑动窗口）+ `sony/gobreaker` gRPC 熔断 + 本地消息表 outbox + 两级缓存
 - 风控：`full / sample / rule` 三档校验 + Redis 动态热切换 + `risk_event` 留痕与 `risk.event` 事件
 - 支付：可插拔 `Channel` 接口 + Mock 渠道（HMAC-SHA256 验签）
-- 高并发架构：金币强一致账本 wallet、邮件领取状态机、幂等流水、配置版本快照、多 Region 预留（JWT Region）、Vitess 分片兼容 schema、大表分批清理，详见 `doc/high-scale-architecture.md`
+- 高并发架构：金币强一致账本 wallet、邮件领取状态机、幂等流水、配置版本快照、多 Region 预留（JWT Region）、Vitess 分片兼容 schema、大表分批清理、只读一致性对账与 Prometheus 告警，详见 `doc/high-scale-architecture.md`
 - 可复用基础库：`pkg/`（app/config/log/mysql/redis/natsx/kafka/broker/clickhouse/grpcx/httpx/registry/lock/idgen/auth/errcode/metrics/tracing/ratelimit/circuitbreaker/risk/event/cache/outbox/maintenance）
 
 ## 服务与端口
@@ -32,6 +32,7 @@
 | payment | 充值订单、渠道回调验签与幂等、金币直充 wallet | gRPC 9108 | 9208 |
 | wallet | 金币强一致账本（幂等入账/扣减/余额查询） | gRPC 9109 | 9209 |
 | analytics | 消费战斗记录/风控事件，批量写入 ClickHouse | 无 | 9210 |
+| reconcile | 只读数据一致性对账（余额/支付/邮件金币），可 `-once` 或常驻 | 无 | 9211 |
 
 ## 目录
 
@@ -41,6 +42,7 @@ cmd/             各服务入口 + smoke 冒烟客户端
 engine/          确定性塔防引擎（独立 go module，双端共用）
 internal/        各服务业务实现（gateway/account/player/config/battle/rank/inventory/mail/payment/wallet）
 cmd/analytics     分析链路消费服务（ClickHouse 批量写入）
+cmd/reconcile     只读对账任务（金币余额/支付/邮件金币，支持 CronJob -once）
 pkg/             基础库
 configs/         local / prod 配置
 deploy/          docker-compose、Dockerfile、k8s manifests、observability 配置、SQL
@@ -75,6 +77,8 @@ make run-payment
 make run-mail
 make run-analytics
 make run-gateway
+# 可选：只读对账（-once 单次执行）
+go run ./cmd/reconcile -config configs/local/reconcile.yaml -once
 ```
 
 或一次性容器化启动（含业务服务）：
@@ -155,5 +159,5 @@ make proto    # 重新生成 protobuf 代码
 - `doc/stability.md`：两级限流、熔断状态机、异步容错与故障演练
 - `doc/risk.md`：抽样降级模式、动态配置、规则校验与风控事件
 - `doc/services.md`：inventory / mail / payment 接口、状态机、幂等与已知边界
-- `doc/roadmap.md`：里程碑与验收标准
+- `doc/roadmap.md`：里程碑、阶段三/四已完成/未完成项与验收标准
 - `deploy/vitess/README.md`：Vitess 分片、vschema、SQL schema 与存量迁移说明

@@ -7,6 +7,7 @@ package natsx
 
 import (
 	"context"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -72,7 +73,14 @@ func (c *Client) Publish(ctx context.Context, subject, key string, data []byte) 
 	if key != "" {
 		msg.Header.Set("Ngame-Partition-Key", key)
 	}
+	start := time.Now()
 	_, err := c.JS.PublishMsg(ctx, msg)
+	metrics.MQPublishDuration.WithLabelValues("nats", subject).Observe(time.Since(start).Seconds())
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	metrics.MQPublishedTotal.WithLabelValues("nats", subject, result).Inc()
 	return err
 }
 
@@ -98,15 +106,18 @@ func (c *Client) Subscribe(ctx context.Context, subject, durable string, handler
 		)
 		defer span.End()
 
+		start := time.Now()
 		if err := handler(mctx, msg.Data()); err != nil {
 			span.RecordError(err)
 			metrics.NATSConsumedTotal.WithLabelValues(subject, "error").Inc()
 			metrics.MQConsumedTotal.WithLabelValues("nats", subject, "error").Inc()
+			metrics.MQConsumeDuration.WithLabelValues("nats", subject, "error").Observe(time.Since(start).Seconds())
 			_ = msg.Nak()
 			return
 		}
 		metrics.NATSConsumedTotal.WithLabelValues(subject, "ok").Inc()
 		metrics.MQConsumedTotal.WithLabelValues("nats", subject, "ok").Inc()
+		metrics.MQConsumeDuration.WithLabelValues("nats", subject, "ok").Observe(time.Since(start).Seconds())
 		_ = msg.Ack()
 	})
 	if err != nil {

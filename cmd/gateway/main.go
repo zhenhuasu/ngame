@@ -83,6 +83,13 @@ func main() {
 		Addr: cfg.HTTPAddr,
 		// 最外层使用 otelhttp 为每个请求创建服务端 span，下游 gRPC 复用同一 context 实现链路透传
 		Handler: otelhttp.NewHandler(engine, "gateway"),
+		// 显式设置超时与头部上限，防止慢连接/超大请求头在高并发下耗尽连接与内存资源；
+		// 网关下游 gRPC 默认 5s 超时，因此读写超时留出足够余量。
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 	go func() {
 		logger.Info("gateway started", zap.String("addr", cfg.HTTPAddr))

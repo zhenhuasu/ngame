@@ -1,0 +1,30 @@
+# reconcile 生产配置：只读对账，发现差异只告警不修复。
+env: prod
+service: reconcile
+mysql:
+  dsn: "${MYSQL_DSN:-ngame:ngame@tcp(mysql:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local}"
+  read_dsn: "${MYSQL_READ_DSN:-}"
+  max_open: 10
+  max_idle: 5
+  max_lifetime: 3600
+  auto_migrate: false
+log:
+  level: "info"
+  development: false
+  access_sample_rate: 0.01
+  slow_threshold_ms: 500
+metrics:
+  addr: ":9211"
+tracing:
+  enabled: ${TRACING_ENABLED:-true}
+  endpoint: "${OTLP_ENDPOINT:-tempo:4317}"
+  sample_ratio: 0.001
+  insecure: true
+
+reconcile:
+  # 生产通常由 CronJob 以 -once 调用；常驻模式按配置间隔循环
+  interval_seconds: 300
+  batch_size: 1000
+  sample_limit: 20
+  # Vitess：mysql.dsn 指向 player_sharded，global_dsn 指向 global keyspace
+  global_dsn: "${MYSQL_GLOBAL_DSN:-}"

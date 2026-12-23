@@ -16,6 +16,8 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"ngame/pkg/metrics"
 )
 
 // 事件状态。
@@ -95,6 +97,10 @@ func (s *Store) RelayOnce(ctx context.Context, publish func(context.Context, str
 	if limit <= 0 {
 		limit = 50
 	}
+	batchStart := time.Now()
+	defer func() {
+		metrics.OutboxBatchDuration.Observe(time.Since(batchStart).Seconds())
+	}()
 	published := 0
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var events []Event
@@ -111,6 +117,7 @@ func (s *Store) RelayOnce(ctx context.Context, publish func(context.Context, str
 		for i := range events {
 			evt := &events[i]
 			if err := publish(ctx, evt.Subject, evt.PartitionKey, evt.Payload); err != nil {
+				metrics.OutboxRelayFailedTotal.WithLabelValues(evt.Subject).Inc()
 				// 指数退避：1s、2s、4s... 上限 60s，避免下游故障时高频空转
 				backoff := time.Duration(1<<min(evt.RetryCount, 6)) * time.Second
 				if backoff > 60*time.Second {
@@ -135,6 +142,7 @@ func (s *Store) RelayOnce(ctx context.Context, publish func(context.Context, str
 				return uerr
 			}
 			published++
+			metrics.OutboxRelayLag.WithLabelValues(evt.Subject).Observe(time.Since(evt.CreatedAt).Seconds())
 		}
 		return nil
 	})
@@ -161,14 +169,18 @@ func Run(ctx context.Context, store *Store, publish func(context.Context, string
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				n, err := store.RelayOnce(ctx, publish, batch)
-				if err != nil && !errors.Is(err, context.Canceled) {
-					logger.Warn("outbox relay failed", zap.Error(err))
-				}
-				// 本轮满批说明仍有积压，立即继续下一批，降低事件端到端延迟
-				if n >= batch {
-					if n2, err2 := store.RelayOnce(ctx, publish, batch); err2 == nil && n2 > 0 {
-						logger.Debug("outbox relay caught up", zap.Int("published", n+n2))
+				// 本轮满批说明仍有积压，持续排空直到不足一批或 ctx 结束；
+				// 仅补跑一次在积压较大时会产生大量空等 poll_interval 的延迟。
+				for ctx.Err() == nil {
+					n, err := store.RelayOnce(ctx, publish, batch)
+					if err != nil {
+						if !errors.Is(err, context.Canceled) {
+							logger.Warn("outbox relay failed", zap.Error(err))
+						}
+						break
+					}
+					if n < batch {
+						break
 					}
 				}
 			}

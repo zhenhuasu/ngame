@@ -147,7 +147,15 @@ func (c *Client) Publish(ctx context.Context, subject, key string, data []byte) 
 	if key != "" {
 		msg.Key = []byte(key)
 	}
-	return c.writer.WriteMessages(ctx, msg)
+	start := time.Now()
+	err := c.writer.WriteMessages(ctx, msg)
+	metrics.MQPublishDuration.WithLabelValues("kafka", subject).Observe(time.Since(start).Seconds())
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	metrics.MQPublishedTotal.WithLabelValues("kafka", subject, result).Inc()
+	return err
 }
 
 // Subscribe 启动一个消费组 Reader，持续拉取并处理消息。
@@ -219,18 +227,23 @@ func (c *Client) Subscribe(ctx context.Context, subject, group string, handler f
 			backoff := 200 * time.Millisecond
 			for {
 				hc := headerCarrier(msg.Headers)
-				mctx := otel.GetTextMapPropagator().Extract(context.Background(), &hc)
+				// 以 subCtx 作为父上下文，进程退出时正在执行的 handler 也能被取消，
+				// 避免 Close 一直等待阻塞的下游调用。
+				mctx := otel.GetTextMapPropagator().Extract(subCtx, &hc)
 				mctx, span := otel.Tracer("ngame/kafka").Start(mctx, "consume "+subject,
 					trace.WithSpanKind(trace.SpanKindConsumer),
 					trace.WithAttributes(
 						attribute.String("messaging.system", "kafka"),
 						attribute.String("messaging.destination.name", topic),
 					))
+				start := time.Now()
 				err := handler(mctx, msg.Value)
 				span.End()
 				if err == nil {
+					metrics.MQConsumeDuration.WithLabelValues("kafka", subject, "ok").Observe(time.Since(start).Seconds())
 					break
 				}
+				metrics.MQConsumeDuration.WithLabelValues("kafka", subject, "error").Observe(time.Since(start).Seconds())
 				metrics.MQConsumedTotal.WithLabelValues("kafka", subject, "error").Inc()
 				c.logger.Warn("kafka handler failed, retrying",
 					zap.String("topic", topic), zap.Error(err))

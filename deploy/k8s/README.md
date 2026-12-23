@@ -20,7 +20,7 @@
 ## 构建镜像
 
 ```bash
-for s in gateway account player config battle rank inventory mail payment wallet analytics; do
+for s in gateway account player config battle rank inventory mail payment wallet analytics reconcile; do
   docker build -f deploy/docker/Dockerfile --build-arg SERVICE=$s -t ngame/$s:latest .
 done
 ```
@@ -46,6 +46,7 @@ kubectl apply -f deploy/k8s/
 - `poddisruptionbudgets.yaml`：gateway/wallet/battle/payment/analytics 的 PDB，保证节点维护时至少 1 个副本可用
 - `optional/servicemonitor.yaml`：可选的 Prometheus Operator `ServiceMonitor`，按 `port: metrics` 抓取全部 ngame Service
 - `optional/kafka-topics.yaml`：Strimzi `KafkaTopic` 声明示例（含 `topicName`、分区/副本/ISR 配置）
+- `optional/reconcile-cronjob.yaml`：只读对账 CronJob 示例（每 5 分钟 `-once` 执行，只告警不修复）
 
 ### 可选 ServiceMonitor
 
@@ -78,6 +79,7 @@ prometheus.io/path: "/metrics"
 | `KAFKA_BROKER` | `kafka:9092` | Kafka broker 地址 |
 | `CLICKHOUSE_ENABLED` | `true` | 关闭后 analytics 只确认事件不写分析库 |
 | `CLICKHOUSE_ADDR_1` | `clickhouse:9000` | ClickHouse 原生协议地址 |
+| `MYSQL_GLOBAL_DSN` | 空 | reconcile 在 Vitess 下访问 `payment_order` global keyspace 的独立 DSN；为空时复用 `MYSQL_DSN` |
 
 多副本雪花 ID：`pkg/idgen.NodeFromHost` 在 K8s 环境下根据 Pod 主机名哈希得到 `[0,1023]` 节点号；也可通过 `SNOWFLAKE_NODE` 显式指定。所有 Deployment 默认 2 副本，避免同毫秒 ID 冲突。
 

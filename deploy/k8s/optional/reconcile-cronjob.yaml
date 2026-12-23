@@ -1,0 +1,41 @@
+# 可选的对账 CronJob：每 5 分钟执行一次只读对账。
+# 发现差异只写日志与拉高 reconcile_mismatches 指标，不会自动修复数据。
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: reconcile
+  namespace: ngame
+  labels:
+    app: reconcile
+    app.kubernetes.io/part-of: ngame
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: reconcile
+            app.kubernetes.io/part-of: ngame
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: reconcile
+              image: ngame/reconcile:latest
+              imagePullPolicy: IfNotPresent
+              args: ["-config", "/configs/prod/reconcile.yaml", "-once"]
+              envFrom:
+                - configMapRef:
+                    name: ngame-config
+                - secretRef:
+                    name: ngame-secret
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi

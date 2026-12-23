@@ -67,6 +67,66 @@ var (
 		Help: "Total messages consumed by driver, subject and result.",
 	}, []string{"driver", "subject", "result"})
 
+	// MQConsumeDuration 统计单条消息业务处理耗时，便于发现慢消费与分区阻塞。
+	MQConsumeDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "mq_consume_duration_seconds",
+		Help:    "Message handler duration in seconds by driver, subject and result.",
+		Buckets: []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5},
+	}, []string{"driver", "subject", "result"})
+
+	// MQPublishedTotal 统计消息发布结果，用于发现 Broker 抖动。
+	MQPublishedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "mq_published_total",
+		Help: "Total messages published by driver, subject and result.",
+	}, []string{"driver", "subject", "result"})
+
+	// MQConsumeDuration 与 MQPublishDuration 分开，避免发布同步等待与消费处理混淆。
+	MQPublishDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "mq_publish_duration_seconds",
+		Help:    "Message publish duration in seconds by driver and subject.",
+		Buckets: []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5},
+	}, []string{"driver", "subject"})
+
+	// OutboxRelayFailedTotal 统计 outbox 单条事件发布失败次数。
+	OutboxRelayFailedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "outbox_relay_failed_total",
+		Help: "Total outbox events that failed to publish.",
+	}, []string{"subject"})
+
+	// OutboxRelayLag 统计事件从写入 outbox 到成功发布的延迟。
+	// 该延迟包含消费积压等待时间，比单次发布耗时更适合做积压告警。
+	OutboxRelayLag = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "outbox_relay_lag_seconds",
+		Help:    "Latency from outbox event creation to successful publish in seconds.",
+		Buckets: []float64{0.05, 0.1, 0.5, 1, 5, 15, 60, 300},
+	}, []string{"subject"})
+
+	// OutboxBatchDuration 统计单批 outbox relay 用时（含事务与发布）。
+	OutboxBatchDuration = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name:    "outbox_relay_batch_duration_seconds",
+		Help:    "Duration of one outbox relay batch in seconds.",
+		Buckets: []float64{0.002, 0.01, 0.05, 0.1, 0.5, 1, 5},
+	})
+
+	// ClickHouseRowsTotal 统计分析数据写入/丢弃行数，按表与结果区分。
+	ClickHouseRowsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "clickhouse_rows_total",
+		Help: "ClickHouse analytics rows by table and result (written|dropped|failed).",
+	}, []string{"table", "result"})
+
+	// ReconcileMismatches 是最近一次对账发现的不一致数量，按检查项区分。
+	ReconcileMismatches = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "reconcile_mismatches",
+		Help: "Number of data consistency mismatches found by the latest reconcile run.",
+	}, []string{"check"})
+
+	// ReconcileDuration 统计一次完整对账耗时。
+	ReconcileDuration = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name:    "reconcile_duration_seconds",
+		Help:    "Duration of one reconcile run in seconds.",
+		Buckets: []float64{0.1, 0.5, 1, 5, 30, 120, 600},
+	})
+
 	// RateLimitRejectedTotal 统计限流拒绝数。
 	RateLimitRejectedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "ratelimit_rejected_total",
@@ -99,7 +159,14 @@ func Serve(ctx context.Context, addr string, logger *zap.Logger) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", Handler())
-	srv := &http.Server{Addr: addr, Handler: mux}
+	// metrics 端点也给短超时，避免异常连接长期占用抓取端口。
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       30 * time.Second,
+	}
 	go func() {
 		logger.Info("metrics server started", zap.String("addr", addr))
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {

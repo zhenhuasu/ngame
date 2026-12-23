@@ -1,0 +1,115 @@
+# Prometheus 告警规则：覆盖核心可用性、消息积压、分析链路丢弃与资金对账。
+# 阈值按骨架默认值设置，生产接入后应结合压测基线与 SLO 调整。
+groups:
+  - name: ngame-availability
+    rules:
+      - alert: NgameTargetDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "服务抓取目标不可用"
+          description: "{{ $labels.instance }} 已超过 1 分钟无法抓取 /metrics。"
+
+      - alert: NgameHTTPErrorRateHigh
+        expr: |
+          sum by (service) (rate(http_requests_total{code=~"5.."}[5m]))
+          / clamp_min(sum by (service) (rate(http_requests_total[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "网关 HTTP 5xx 比例过高"
+          description: "service={{ $labels.service }} 5xx 比例超过 5%。"
+
+      - alert: NgameHTTPP99LatencyHigh
+        expr: |
+          histogram_quantile(0.99,
+            sum by (le, service) (rate(http_request_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "网关 P99 延迟过高"
+          description: "service={{ $labels.service }} P99 超过 1s。"
+
+      - alert: NgameCircuitBreakerOpen
+        expr: max by (target) (circuitbreaker_state) == 2
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "下游熔断器打开"
+          description: "target={{ $labels.target }} 处于 open 状态。"
+
+      - alert: NgameRateLimitRejectedSpike
+        expr: sum by (dimension) (rate(ratelimit_rejected_total[5m])) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "限流拒绝速率异常"
+          description: "dimension={{ $labels.dimension }} 每秒拒绝超过 100 次，可能存在攻击或容量不足。"
+
+  - name: ngame-messaging
+    rules:
+      - alert: NgameMQConsumeErrors
+        expr: sum by (driver, subject) (rate(mq_consumed_total{result="error"}[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "消息消费持续失败"
+          description: "driver={{ $labels.driver }} subject={{ $labels.subject }} 消费失败并在重试。"
+
+      - alert: NgameMQPublishErrors
+        expr: sum by (driver, subject) (rate(mq_published_total{result="error"}[5m])) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "消息发布失败"
+          description: "driver={{ $labels.driver }} subject={{ $labels.subject }} 发布失败，可能导致 outbox 积压。"
+
+      - alert: NgameOutboxRelayFailures
+        expr: sum by (subject) (rate(outbox_relay_failed_total[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "outbox 发布失败"
+          description: "subject={{ $labels.subject }} 的事件持续发布失败。"
+
+      - alert: NgameOutboxLagHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, subject) (rate(outbox_relay_lag_seconds_bucket[5m]))
+          ) > 60
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "outbox 事件端到端延迟过高"
+          description: "subject={{ $labels.subject }} 发布延迟 P95 超过 60s，可能存在积压或 Broker 异常。"
+
+  - name: ngame-data
+    rules:
+      - alert: NgameClickHouseRowsLost
+        expr: sum by (table, result) (rate(clickhouse_rows_total{result=~"dropped|failed"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ClickHouse 分析数据被丢弃或写入失败"
+          description: "table={{ $labels.table }} result={{ $labels.result }} 持续丢失分析行，请检查 ClickHouse 与 analytics 容量。"
+
+      - alert: NgameReconcileMismatch
+        expr: max by (check) (reconcile_mismatches) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "对账发现资金/发放不一致"
+          description: "check={{ $labels.check }} 最新一轮对账存在差异，请立即排查，任务不会自动修复数据。"

@@ -1,0 +1,27 @@
+# reconcile 对账任务本地配置：只读检查金币账本、支付与邮件发放一致性。
+env: local
+service: reconcile
+mysql:
+  dsn: "${MYSQL_DSN:-root:root@tcp(127.0.0.1:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local}"
+  max_open: 10
+  max_idle: 5
+  max_lifetime: 3600
+  auto_migrate: false
+log:
+  level: "info"
+  development: true
+metrics:
+  addr: ":9211"
+tracing:
+  enabled: ${TRACING_ENABLED:-false}
+  endpoint: "${OTLP_ENDPOINT:-127.0.0.1:4317}"
+  sample_ratio: 1.0
+  insecure: true
+
+reconcile:
+  # 0 表示只执行一次；常驻模式按该间隔循环
+  interval_seconds: 300
+  batch_size: 500
+  sample_limit: 20
+  # Vitess 下 payment_order 在 global keyspace，可单独指定 global_dsn
+  global_dsn: "${MYSQL_GLOBAL_DSN:-}"
