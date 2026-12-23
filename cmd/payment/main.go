@@ -6,6 +6,7 @@ import (
 	"flag"
 	"log"
 	"net"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -15,13 +16,14 @@ import (
 	"ngame/internal/payment/repo"
 	"ngame/internal/payment/service"
 	"ngame/pkg/app"
+	"ngame/pkg/broker"
 	"ngame/pkg/circuitbreaker"
 	"ngame/pkg/config"
 	"ngame/pkg/grpcx"
 	"ngame/pkg/idgen"
 	zlog "ngame/pkg/log"
+	"ngame/pkg/maintenance"
 	"ngame/pkg/mysql"
-	"ngame/pkg/natsx"
 	"ngame/pkg/registry"
 )
 
@@ -52,8 +54,11 @@ func main() {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
 	r := repo.New(db)
-	if err := r.AutoMigrate(); err != nil {
-		logger.Fatal("migrate", zap.Error(err))
+	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
+	if cfg.MySQL.AutoMigrateEnabled() {
+		if err := r.AutoMigrate(); err != nil {
+			logger.Fatal("migrate", zap.Error(err))
+		}
 	}
 
 	// 渠道按配置选择；目前仅实现 mock，后续接入真实渠道在这里扩展工厂
@@ -65,11 +70,11 @@ func main() {
 		logger.Fatal("unsupported payment channel", zap.String("channel", cfg.Payment.Channel))
 	}
 
-	natsCli, err := natsx.Connect(ctx, cfg.NATS.URL, cfg.NATS.Stream)
+	mq, err := broker.Open(ctx, cfg, logger)
 	if err != nil {
-		logger.Fatal("connect nats", zap.Error(err))
+		logger.Fatal("open broker", zap.Error(err))
 	}
-	defer natsCli.Close()
+	defer mq.Close()
 
 	// 通过 etcd 发现 wallet，支付成功后直接幂等入账金币
 	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
@@ -85,8 +90,20 @@ func main() {
 	}
 	defer walletConn.Close()
 
-	svc := service.New(r, ch, natsCli, idgen.NewSnowflake(idgen.NodeFromHost(6)),
+	svc := service.New(r, ch, mq, idgen.NewSnowflake(idgen.NodeFromHost(6)),
 		walletv1.NewWalletClient(walletConn), logger)
+
+	// 过期支付回调原文分批清理（默认 0 表示禁用）
+	maintenance.Run(ctx, db, []maintenance.Task{
+		{
+			Name:       "payment_callback",
+			Table:      "payment_callback",
+			TimeColumn: "created_at",
+			OlderThan:  time.Duration(cfg.Retention.PaymentCallbackDays) * 24 * time.Hour,
+			BatchSize:  1000,
+			Pause:      100 * time.Millisecond,
+		},
+	}, logger)
 
 	reg, err := registry.Register(etcdCli, cfg.Env, "payment", cfg.GRPCAddr, cfg.Etcd.TTL)
 	if err != nil {

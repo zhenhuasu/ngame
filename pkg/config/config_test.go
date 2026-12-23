@@ -65,3 +65,62 @@ battle:
 		t.Fatalf("unexpected battle config: %+v", cfg.Battle)
 	}
 }
+
+// TestLoadPhase2 验证阶段二新增的消息/分析/保留策略/迁移开关配置能正确解析。
+func TestLoadPhase2(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cfg.yaml")
+	content := `
+env: prod
+service: analytics
+mysql:
+  dsn: "u:p@tcp(vtgate:15306)/ngame"
+  auto_migrate: false
+mq:
+  driver: kafka
+  brokers: ["kafka:9092"]
+  topic_prefix: "ngame."
+kafka:
+  required_acks: all
+  compression: snappy
+clickhouse:
+  enabled: true
+  addrs: ["clickhouse:9000", ""]
+  database: ngame
+  batch_size: 500
+  flush_interval_ms: 1000
+retention:
+  outbox_published_hours: 24
+  battle_record_days: 30
+  ledger_days: 180
+mail:
+  async_item_grant: true
+`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.MySQL.AutoMigrateEnabled() {
+		t.Fatal("auto_migrate=false should disable AutoMigrate")
+	}
+	if cfg.MQ.Driver != "kafka" || len(cfg.MQ.Brokers) != 1 {
+		t.Fatalf("unexpected mq config: %+v", cfg.MQ)
+	}
+	if !cfg.ClickHouse.Enabled || cfg.ClickHouse.Database != "ngame" {
+		t.Fatalf("unexpected clickhouse config: %+v", cfg.ClickHouse)
+	}
+	if cfg.Retention.OutboxPublishedHours != 24 || cfg.Retention.LedgerDays != 180 {
+		t.Fatalf("unexpected retention config: %+v", cfg.Retention)
+	}
+	if !cfg.Mail.AsyncItemGrant {
+		t.Fatal("async_item_grant should be true")
+	}
+	// 未配置 auto_migrate 时默认开启，保持本地直接运行兼容
+	var def MySQLConfig
+	if !def.AutoMigrateEnabled() {
+		t.Fatal("default auto_migrate should be enabled")
+	}
+}

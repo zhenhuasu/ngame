@@ -10,6 +10,14 @@ x-common-env: &common-env
   REDIS_ADDR: redis:6379
   REDIS_PASSWORD: ""
   NATS_URL: nats://nats:4222
+  # 消息/分析中间件：本地默认 NATS；MQ_DRIVER=kafka 时使用 Kafka（需启用 phase2 profile）
+  MQ_DRIVER: "${MQ_DRIVER:-nats}"
+  KAFKA_BROKER: "kafka:29092"
+  CLICKHOUSE_ENABLED: "${CLICKHOUSE_ENABLED:-false}"
+  CLICKHOUSE_ADDR: "clickhouse:9000"
+  CLICKHOUSE_DB: "ngame"
+  CLICKHOUSE_USER: "default"
+  CLICKHOUSE_PASSWORD: ""
   JWT_SECRET: ngame-local-dev-secret-change-me
   ADMIN_TOKEN: ngame-admin-token
   PAYMENT_MOCK_SECRET: ngame-mock-secret
@@ -170,6 +178,8 @@ services:
         condition: service_healthy
       etcd:
         condition: service_started
+      nats:
+        condition: service_started
 
   mail:
     build:
@@ -241,6 +251,61 @@ services:
       - payment
       - wallet
 
+  # analytics 消费战斗记录/风控事件写入 ClickHouse；本地默认 ClickHouse 关闭
+  analytics:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: analytics
+    command: ["-config", "/configs/local/analytics.yaml"]
+    environment: *common-env
+    depends_on:
+      nats:
+        condition: service_started
+
+  # ---------- 可选阶段二中间件（--profile phase2） ----------
+  # 本地单节点 Kafka（KRaft，无 ZooKeeper）；生产使用 Strimzi/托管 Kafka，
+  # Topic 需配置副本数 3、min.insync.replicas=2。
+  kafka:
+    image: apache/kafka:3.9.0
+    profiles: ["phase2"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    profiles: ["phase2"]
+    environment:
+      CLICKHOUSE_DB: ngame
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "9000:9000"
+      - "8123:8123"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   # ---------- 可选可观测性栈（--profile observability） ----------
   tempo:
     image: grafana/tempo:2.6.1
@@ -281,3 +346,5 @@ volumes:
   mysql-data:
   etcd-data:
   nats-data:
+  kafka-data:
+  clickhouse-data:

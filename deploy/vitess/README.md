@@ -1,0 +1,71 @@
+# Vitess 分片接入说明（阶段二）
+
+## 目标
+
+- `player_sharded` keyspace：所有玩家维度表按 `player_id`（`player` 表为 `id`）hash 分片，
+  同一玩家的金币账本、背包、邮件、进度、战斗记录落同一分片，单玩家事务不跨分片。
+- `global` keyspace：账号、关卡配置、支付订单/回调与 outbox 等低频/全局查询表保持未分片，
+  避免 `payment_order` 按 `order_id` 直查跨分片。
+- 业务服务通过普通 MySQL 协议连接 Vitess VTGate，无需改业务 SQL 驱动：
+  把 `mysql.dsn` 指向 VTGate（默认端口 `15306`），`mysql.read_dsn` 指向只读 VTGate/副本，
+  并设置 `mysql.auto_migrate: false`（生产配置已默认 false）。
+
+## 文件说明
+
+| 文件 | 用途 |
+|---|---|
+| `vschema.json` | Vitess VSchema：`hash` vindex 与两张 keyspace 的表路由定义 |
+| `../sql/schema/global.sql` | `global` keyspace 建表 SQL |
+| `../sql/schema/player_sharded.sql` | `player_sharded` keyspace 建表 SQL |
+| `../sql/migrations/0002_phase2.sql` | 存量单库升级到阶段二表结构（加 `player_id`、复合索引） |
+| `k8s/vitess-cluster.example.yaml` | Vitess Operator `VitessCluster` 示例模板 |
+| `../../k8s/optional/kafka-topics.yaml` | Kafka Topic 声明示例（Strimzi） |
+
+## 接入步骤
+
+1. 部署 Vitess Operator，并按实际环境调整 `k8s/vitess-cluster.example.yaml`（分片数、副本、存储类、Region）。
+   如暂不引入 Operator，可先用现有 MySQL 集群并手工执行 schema 文件，业务配置保持 `auto_migrate: false`。
+2. 把两份 schema SQL 放入对应 Secret（`databaseInitScriptSecret`），或在已有 Vitess 上通过
+   `vtctldclient ApplySchema --sql-file ...` 执行：
+   ```bash
+   vtctldclient --server <vtctld>:15999 ApplyVSchema \
+     --vschema-file deploy/vitess/vschema.json player_sharded
+   ```
+   将 `player_sharded` 的 VSchema 应用后，再对 `global` keyspace 应用其表定义。
+3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`；新库直接使用 `schema/*.sql`。
+4. 修改服务配置：DSN 的 database 段按服务指向对应 keyspace，`auto_migrate: false`：
+   - `player_sharded`：`player`、`battle`、`inventory`、`mail`、`wallet`；
+   - `global`：`account`、`config`、`payment`。
+
+   ```yaml
+   # 以玩家维度服务为例
+   mysql:
+     dsn: "ngame:ngame@tcp(vtgate.ngame.svc:15306)/player_sharded?charset=utf8mb4&parseTime=True&loc=Local"
+     read_dsn: "ngame:ngame@tcp(vtgate-read.ngame.svc:15306)/player_sharded?charset=utf8mb4&parseTime=True&loc=Local"
+     auto_migrate: false
+   ```
+   `battle` 同时需要写 `global.outbox_event`：其默认库为 `player_sharded`，通过
+   `mysql.outbox_table: "global.outbox_event"`（或环境变量 `MYSQL_OUTBOX_TABLE=global.outbox_event`）
+   生成限定表名 SQL，GORM 会按 `` `global`.`outbox_event` `` 路由到未分片 keyspace。
+   其他服务只访问单一 keyspace，无需额外配置。
+
+   所有玩家维度查询都已带 `player_id`/`id` 条件（邮件查询、幂等发件、唯一约束均已按玩家维度调整），
+   VTGate 可直接路由到单分片。
+5. 灰度验证：先在单 Region 将读流量切到 VTGate，再切写；保留原 MySQL 作为回滚路径，
+   切换前用 `vtctldclient VDiff`/对账脚本校验 `gold_account`/`gold_ledger` 一致性。
+
+## 查询约束与注意事项
+
+- **所有分片表业务查询必须带 `player_id` 条件**；`battle_record`、`risk_event` 的管理端全表查询会 scatter 到所有分片，仅限低频后台接口。
+- **金币账本**：`gold_ledger` 仅保留 `(player_id, biz_type, biz_id)` 唯一索引；清理任务默认关闭，
+  开启 `retention.ledger_days` 前必须归档并确保保留窗口大于业务幂等窗口。
+- **邮件**：`mail` 表已增加 `player_id` 并作为幂等唯一键 `(player_id, biz_id)` 的第一列；
+  `player_mail` 唯一键为 `(player_id, mail_id)`，与分片键一致。
+- **自增主键**：`reward_ledger`、`inventory_ledger`、`gold_ledger`、`mail`、`player_mail` 仍使用自增 ID，
+  在 Vitess sharded keyspace 中需要配置 sequence（或由后续改造改用雪花 ID）。若未配置 sequence，
+  上线前应切换为应用层 ID。
+- **跨分片排序/分页**：排行榜已走 Redis；后台风险事件/战斗记录查询按 `player_id` 或时间+类型索引，
+  避免在高频接口上做跨分片 JOIN。
+- **lookup vindex**：当前所有按业务键查询（订单号等）已放在 `global` keyspace，不需要 lookup vindex；
+  若后续把订单迁入分片 keyspace，可按 Vitess 文档为 `order_id` 增加 `consistent_lookup_unique`
+  vindex（backing table 放在独立未分片 keyspace）。

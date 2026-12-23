@@ -9,6 +9,8 @@ etcd:
 mysql:
   dsn: "${MYSQL_DSN:-ngame:ngame@tcp(mysql:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local}"
   read_dsn: "${MYSQL_READ_DSN:-}"
+  # Vitess/生产由 SQL 迁移管理 schema，服务启动不再执行 AutoMigrate
+  auto_migrate: false
   max_open: 200
   max_idle: 40
   max_lifetime: 1800
@@ -31,3 +33,7 @@ circuitbreaker:
   timeout_seconds: 10
   failure_ratio: 0.5
   min_requests: 10
+
+# 金币流水保留：ledger_days=0 表示不清理；账本是幂等依据，开启前必须先归档
+retention:
+  ledger_days: 0

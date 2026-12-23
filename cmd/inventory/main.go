@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"log"
 	"net"
@@ -13,7 +14,9 @@ import (
 	"ngame/internal/inventory/repo"
 	"ngame/internal/inventory/service"
 	"ngame/pkg/app"
+	"ngame/pkg/broker"
 	"ngame/pkg/config"
+	"ngame/pkg/event"
 	"ngame/pkg/grpcx"
 	zlog "ngame/pkg/log"
 	"ngame/pkg/mysql"
@@ -48,14 +51,45 @@ func main() {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
 	r := repo.New(db)
-	if err := r.AutoMigrate(); err != nil {
-		logger.Fatal("migrate", zap.Error(err))
+	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
+	if cfg.MySQL.AutoMigrateEnabled() {
+		if err := r.AutoMigrate(); err != nil {
+			logger.Fatal("migrate", zap.Error(err))
+		}
 	}
 	rdb, err := redis.Open(cfg.Redis)
 	if err != nil {
 		logger.Fatal("open redis", zap.Error(err))
 	}
 	svc := service.New(r, rdb, logger)
+
+	// 订阅最终一致道具发放事件（如异步邮件附件），按 biz_id 幂等写入背包流水。
+	mq, err := broker.Open(ctx, cfg, logger)
+	if err != nil {
+		logger.Fatal("open broker", zap.Error(err))
+	}
+	defer mq.Close()
+	if err := mq.Subscribe(ctx, event.SubjectInventoryGrantRequested, "inventory-grant", func(c context.Context, data []byte) error {
+		var evt event.InventoryGrantRequested
+		if err := json.Unmarshal(data, &evt); err != nil {
+			logger.Error("decode inventory.grant_requested", zap.Error(err))
+			return nil // 非法消息直接确认，避免无限重投
+		}
+		if evt.PlayerID <= 0 || evt.ItemID <= 0 || evt.Count <= 0 || evt.BizID == "" {
+			logger.Warn("ignore invalid inventory.grant_requested",
+				zap.Int64("player_id", evt.PlayerID), zap.String("biz_id", evt.BizID))
+			return nil
+		}
+		_, err := svc.AddItem(c, &inventoryv1.AddItemRequest{
+			PlayerId: evt.PlayerID,
+			ItemId:   evt.ItemID,
+			Count:    evt.Count,
+			BizId:    evt.BizID,
+		})
+		return err
+	}); err != nil {
+		logger.Fatal("subscribe inventory.grant_requested", zap.Error(err))
+	}
 
 	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
 	if err != nil {

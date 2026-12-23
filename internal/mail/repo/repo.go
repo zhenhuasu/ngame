@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/mail/model"
+	"ngame/pkg/mysql"
 )
 
 // MailView 是玩家视角的邮件：邮件内容 + 已读/已领状态。
@@ -30,8 +31,22 @@ func New(db *gorm.DB) *Repository {
 }
 
 // AutoMigrate 自动迁移表结构。
+//
+// 迁移后修正两个唯一索引的定义：本地旧数据卷中索引名为 idx_mail_biz /
+// idx_player_mail，但列仍是旧的 biz_id / (mail_id, player_id)；需要重建为
+// 以 player_id 开头的定义，与模型及 Vitess 分片键保持一致。
 func (r *Repository) AutoMigrate() error {
-	return r.db.AutoMigrate(&model.Mail{}, &model.PlayerMail{})
+	if err := r.db.AutoMigrate(&model.Mail{}, &model.PlayerMail{}); err != nil {
+		return err
+	}
+	if err := mysql.EnsureIndex(r.db, "mail", "idx_mail_biz",
+		[]string{"player_id", "biz_id"},
+		"CREATE UNIQUE INDEX idx_mail_biz ON mail (player_id, biz_id)"); err != nil {
+		return err
+	}
+	return mysql.EnsureIndex(r.db, "player_mail", "idx_player_mail",
+		[]string{"player_id", "mail_id"},
+		"CREATE UNIQUE INDEX idx_player_mail ON player_mail (player_id, mail_id)")
 }
 
 // CreateMail 在事务中创建邮件并发给指定玩家，返回邮件 ID。
@@ -39,6 +54,7 @@ func (r *Repository) AutoMigrate() error {
 // m.BizID 非空时利用唯一索引保证幂等：同一 biz_id 重复调用返回首次创建的邮件 ID，
 // 不会重复生成邮件，也不会重复插入 player_mail。
 func (r *Repository) CreateMail(ctx context.Context, playerID int64, m *model.Mail) (int64, error) {
+	m.PlayerID = playerID
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(m)
 		if res.Error != nil {
@@ -47,7 +63,7 @@ func (r *Repository) CreateMail(ctx context.Context, playerID int64, m *model.Ma
 		if res.RowsAffected == 0 {
 			// 幂等命中：回查已存在邮件，直接复用
 			return tx.Model(&model.Mail{}).
-				Where("biz_id = ?", *m.BizID).
+				Where("player_id = ? AND biz_id = ?", playerID, *m.BizID).
 				Pluck("id", &m.ID).Error
 		}
 		pm := &model.PlayerMail{
@@ -72,8 +88,8 @@ func (r *Repository) ListByPlayer(ctx context.Context, playerID int64) ([]MailVi
 	err := r.db.WithContext(ctx).
 		Table("player_mail AS pm").
 		Select("m.*, pm.is_read, pm.claimed").
-		Joins("JOIN mail m ON m.id = pm.mail_id").
-		Where("pm.player_id = ? AND (m.expire_at = 0 OR m.expire_at > ?)", playerID, now).
+		Joins("JOIN mail m ON m.id = pm.mail_id AND m.player_id = pm.player_id").
+		Where("pm.player_id = ? AND m.player_id = ? AND (m.expire_at = 0 OR m.expire_at > ?)", playerID, playerID, now).
 		Order("pm.id DESC").
 		Scan(&views).Error
 	return views, err
@@ -93,7 +109,10 @@ func (r *Repository) GetPlayerMail(ctx context.Context, playerID, mailID int64) 
 		return nil, nil, err
 	}
 	var m model.Mail
-	if err := r.db.WithContext(ctx).First(&m, mailID).Error; err != nil {
+	// 带上 player_id 条件既校验归属，也确保 Vitess 路由到同一分片。
+	if err := r.db.WithContext(ctx).
+		Where("id = ? AND player_id = ?", mailID, playerID).
+		First(&m).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil, nil
 		}

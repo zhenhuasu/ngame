@@ -1,7 +1,7 @@
 # 本地开发辅助入口。生产使用 deploy/k8s 或自有 CI。
-SERVICES := gateway account player config battle rank inventory mail payment wallet
+SERVICES := gateway account player config battle rank inventory mail payment wallet analytics
 
-.PHONY: build test vet proto tidy up up-middleware down up-observability obs-up obs-down run-% smoke k8s-apply
+.PHONY: build test vet proto tidy up up-middleware phase2-up down up-observability obs-up obs-down run-% smoke k8s-apply
 
 build:
 	go build ./...
@@ -40,6 +40,10 @@ up:
 
 up-middleware:
 	docker compose -f deploy/docker-compose.yml up -d mysql redis etcd nats
+
+# 启动阶段二可选中间件（Kafka + ClickHouse）；配合 MQ_DRIVER=kafka/CLICKHOUSE_ENABLED=true 使用
+phase2-up:
+	docker compose -f deploy/docker-compose.yml --profile phase2 up -d kafka clickhouse
 
 # 启动完整栈 + Prometheus/Tempo/Grafana（Grafana :3000，Prometheus :9090，Tempo :3200）
 up-observability:

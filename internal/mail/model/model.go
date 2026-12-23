@@ -19,8 +19,11 @@ const (
 // Mail 是邮件内容本体，发放给玩家后通过 player_mail 关联已读/已领状态。
 // 把邮件内容与玩家状态拆表，便于后续扩展全服邮件（一封 mail 关联多个 player_mail）。
 type Mail struct {
-	ID        int64  `gorm:"primaryKey;autoIncrement:true"`
-	Title     string `gorm:"column:title;size:128"`
+	ID    int64  `gorm:"primaryKey;autoIncrement:true"`
+	Title string `gorm:"column:title;size:128"`
+	// PlayerID 是邮件归属玩家，同时作为 Vitess 分片键；该字段非零时邮件与玩家落同一分片，
+	// 使 player_mail 关联查询/发件幂等都可单分片完成。
+	PlayerID  int64  `gorm:"column:player_id;index;uniqueIndex:idx_mail_biz,priority:1"`
 	Content   string `gorm:"column:content;type:text"`
 	Gold      int64  `gorm:"column:gold"`
 	Diamond   int64  `gorm:"column:diamond"`
@@ -29,7 +32,8 @@ type Mail struct {
 	ExpireAt  int64  `gorm:"column:expire_at"` // Unix 秒，0 表示永不过期
 	// BizID 是发件幂等键（如 payment:<order_id>）。使用指针以允许为空：
 	// MySQL 唯一索引允许多个 NULL，但只允许一个空字符串，普通系统邮件会互相冲突。
-	BizID     *string   `gorm:"column:biz_id;size:128;uniqueIndex:idx_mail_biz"`
+	// 唯一约束为 (player_id, biz_id)，同一玩家的业务事件只发一封邮件。
+	BizID     *string   `gorm:"column:biz_id;size:128;uniqueIndex:idx_mail_biz,priority:2"`
 	CreatedAt time.Time `gorm:"column:created_at"`
 }
 
@@ -39,8 +43,8 @@ func (Mail) TableName() string { return "mail" }
 // PlayerMail 是玩家与邮件的关联及状态。
 type PlayerMail struct {
 	ID        int64     `gorm:"primaryKey;autoIncrement:true"`
-	MailID    int64     `gorm:"column:mail_id;uniqueIndex:idx_player_mail"`
-	PlayerID  int64     `gorm:"column:player_id;uniqueIndex:idx_player_mail;index"`
+	MailID    int64     `gorm:"column:mail_id;uniqueIndex:idx_player_mail,priority:2"`
+	PlayerID  int64     `gorm:"column:player_id;uniqueIndex:idx_player_mail,priority:1;index"`
 	Read      bool      `gorm:"column:is_read"`
 	Claimed   bool      `gorm:"column:claimed"`
 	Status    string    `gorm:"column:status;size:16;index"`

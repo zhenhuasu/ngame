@@ -65,9 +65,13 @@ func Connect(ctx context.Context, url, streamName string) (*Client, error) {
 }
 
 // Publish 发布一条事件，并把当前上下文中的 traceparent 写入消息头。
-func (c *Client) Publish(ctx context.Context, subject string, data []byte) error {
+// key 用于与 Kafka 驱动保持统一签名；NATS subject 本身无需分区 key，这里写入消息头备查。
+func (c *Client) Publish(ctx context.Context, subject, key string, data []byte) error {
 	msg := &nats.Msg{Subject: subject, Data: data, Header: nats.Header{}}
 	otel.GetTextMapPropagator().Inject(ctx, headerCarrier(msg.Header))
+	if key != "" {
+		msg.Header.Set("Ngame-Partition-Key", key)
+	}
 	_, err := c.JS.PublishMsg(ctx, msg)
 	return err
 }
@@ -97,10 +101,12 @@ func (c *Client) Subscribe(ctx context.Context, subject, durable string, handler
 		if err := handler(mctx, msg.Data()); err != nil {
 			span.RecordError(err)
 			metrics.NATSConsumedTotal.WithLabelValues(subject, "error").Inc()
+			metrics.MQConsumedTotal.WithLabelValues("nats", subject, "error").Inc()
 			_ = msg.Nak()
 			return
 		}
 		metrics.NATSConsumedTotal.WithLabelValues(subject, "ok").Inc()
+		metrics.MQConsumedTotal.WithLabelValues("nats", subject, "ok").Inc()
 		_ = msg.Ack()
 	})
 	if err != nil {

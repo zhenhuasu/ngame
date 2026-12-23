@@ -11,6 +11,9 @@ mysql:
   max_open: 50
   max_idle: 10
   max_lifetime: 3600
+  auto_migrate: true
+  # outbox 表名；Vitess 接入时设为 global.outbox_event 放到未分片 keyspace
+  outbox_table: "${MYSQL_OUTBOX_TABLE:-outbox_event}"
 redis:
   addr: "${REDIS_ADDR:-127.0.0.1:6379}"
   password: "${REDIS_PASSWORD:-}"
@@ -56,3 +59,24 @@ risk:
 outbox:
   poll_interval_ms: 200
   batch_size: 50
+
+# 消息中间件：本地默认 NATS，设置 MQ_DRIVER=kafka 可切换到 Kafka
+mq:
+  driver: "${MQ_DRIVER:-nats}"
+  brokers:
+    - "${KAFKA_BROKER:-127.0.0.1:9092}"
+  topic_prefix: "ngame."
+  group_prefix: "ngame-"
+kafka:
+  required_acks: "all"
+  compression: "snappy"
+  sasl_username: ""
+  sasl_password: ""
+  tls_enabled: false
+
+# 大表分批清理：0 表示不清理；outbox 已投递记录默认保留 24 小时
+retention:
+  outbox_published_hours: 24
+  battle_record_days: 0
+  risk_event_days: 0
+  payment_callback_days: 0

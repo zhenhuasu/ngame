@@ -18,3 +18,4 @@ scrape_configs:
           - mail:9207
           - payment:9208
           - wallet:9209
+          - analytics:9210

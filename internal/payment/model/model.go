@@ -32,12 +32,13 @@ func (Order) TableName() string { return "payment_order" }
 
 // Callback 记录渠道回调原文与签名，(order_id, signature) 唯一用于回调幂等。
 type Callback struct {
-	ID        int64     `gorm:"primaryKey;autoIncrement:true"`
-	OrderID   string    `gorm:"column:order_id;size:64;uniqueIndex:idx_cb_order_sig"`
-	Channel   string    `gorm:"column:channel;size:16"`
-	Signature string    `gorm:"column:signature;size:128;uniqueIndex:idx_cb_order_sig"`
-	Payload   string    `gorm:"column:payload;type:text"`
-	CreatedAt time.Time `gorm:"column:created_at"`
+	ID        int64  `gorm:"primaryKey;autoIncrement:true"`
+	OrderID   string `gorm:"column:order_id;size:64;uniqueIndex:idx_cb_order_sig"`
+	Channel   string `gorm:"column:channel;size:16"`
+	Signature string `gorm:"column:signature;size:128;uniqueIndex:idx_cb_order_sig"`
+	Payload   string `gorm:"column:payload;type:text"`
+	// 单列索引支撑 retention 分批清理过期回调原文
+	CreatedAt time.Time `gorm:"column:created_at;index"`
 }
 
 // TableName 指定表名。

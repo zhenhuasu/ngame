@@ -1,0 +1,77 @@
+# Strimzi KafkaTopic 声明示例（需集群已安装 Strimzi Operator 与 kafka.strimzi.io/v1beta2 CRD）。
+# 该文件位于 optional/，不会被 `kubectl apply -f deploy/k8s/` 递归应用。
+# 生产要求：每个 topic 3 副本 + min.insync.replicas=2，配合客户端 acks=all 保证单 Broker 故障不丢事件。
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: ngame-battle-settled
+  namespace: ngame
+  labels:
+    strimzi.io/cluster: ngame-kafka
+spec:
+  topicName: ngame.battle.settled
+  partitions: 12
+  replicas: 3
+  config:
+    min.insync.replicas: "2"
+    retention.ms: "604800000"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: ngame-battle-recorded
+  namespace: ngame
+  labels:
+    strimzi.io/cluster: ngame-kafka
+spec:
+  topicName: ngame.battle.recorded
+  partitions: 12
+  replicas: 3
+  config:
+    min.insync.replicas: "2"
+    retention.ms: "604800000"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: ngame-payment-succeeded
+  namespace: ngame
+  labels:
+    strimzi.io/cluster: ngame-kafka
+spec:
+  topicName: ngame.payment.succeeded
+  partitions: 6
+  replicas: 3
+  config:
+    min.insync.replicas: "2"
+    retention.ms: "2592000000"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: ngame-risk-event
+  namespace: ngame
+  labels:
+    strimzi.io/cluster: ngame-kafka
+spec:
+  topicName: ngame.risk.event
+  partitions: 6
+  replicas: 3
+  config:
+    min.insync.replicas: "2"
+    retention.ms: "604800000"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: ngame-inventory-grant-requested
+  namespace: ngame
+  labels:
+    strimzi.io/cluster: ngame-kafka
+spec:
+  topicName: ngame.inventory.grant_requested
+  partitions: 12
+  replicas: 3
+  config:
+    min.insync.replicas: "2"
+    retention.ms: "604800000"

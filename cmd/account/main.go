@@ -48,8 +48,11 @@ func main() {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
 	r := repo.New(db)
-	if err := r.AutoMigrate(); err != nil {
-		logger.Fatal("migrate", zap.Error(err))
+	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
+	if cfg.MySQL.AutoMigrateEnabled() {
+		if err := r.AutoMigrate(); err != nil {
+			logger.Fatal("migrate", zap.Error(err))
+		}
 	}
 
 	// node 编号 1 分配给 account 服务，其他服务使用各自编号避免 ID 冲突

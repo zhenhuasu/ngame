@@ -7,14 +7,15 @@
 - 接入：gin（短链接 HTTP）
 - 服务间：gRPC + protobuf + etcd 服务发现
 - 存储：MySQL（gorm + dbresolver 读写分离）+ Redis（UniversalClient，支持单实例/Sentinel/Cluster）
-- 异步：NATS JetStream
+- 异步：本地默认 NATS JetStream；生产可配置切换 Kafka（`pkg/broker` 统一抽象，acks=all + 按 player_id 分区）
+- 分析：ClickHouse 异步批量写入（战斗记录/风控事件，`analytics` 服务消费事件）
 - 战斗引擎：独立纯 Go module `engine/`，客户端与服务端共用，确定性可重放
 - 可观测性：Prometheus 指标 + OpenTelemetry 链路追踪（OTLP → Tempo）+ Grafana，日志携带 `trace_id` / `request_id`
 - 稳定性：混合限流（普通接口本地令牌桶、登录/支付 Redis 滑动窗口）+ `sony/gobreaker` gRPC 熔断 + 本地消息表 outbox + 两级缓存
 - 风控：`full / sample / rule` 三档校验 + Redis 动态热切换 + `risk_event` 留痕与 `risk.event` 事件
 - 支付：可插拔 `Channel` 接口 + Mock 渠道（HMAC-SHA256 验签）
-- 高并发架构：金币强一致账本 wallet、邮件领取状态机、幂等流水、配置版本快照、多 Region 预留（JWT Region），详见 `doc/high-scale-architecture.md`
-- 可复用基础库：`pkg/`（app/config/log/mysql/redis/natsx/grpcx/httpx/registry/lock/idgen/auth/errcode/metrics/tracing/ratelimit/circuitbreaker/risk/event/cache/outbox）
+- 高并发架构：金币强一致账本 wallet、邮件领取状态机、幂等流水、配置版本快照、多 Region 预留（JWT Region）、Vitess 分片兼容 schema、大表分批清理，详见 `doc/high-scale-architecture.md`
+- 可复用基础库：`pkg/`（app/config/log/mysql/redis/natsx/kafka/broker/clickhouse/grpcx/httpx/registry/lock/idgen/auth/errcode/metrics/tracing/ratelimit/circuitbreaker/risk/event/cache/outbox/maintenance）
 
 ## 服务与端口
 
@@ -30,6 +31,7 @@
 | mail | 邮件列表/已读/领取状态机、消费支付事件发附赠道具邮件 | gRPC 9107 | 9207 |
 | payment | 充值订单、渠道回调验签与幂等、金币直充 wallet | gRPC 9108 | 9208 |
 | wallet | 金币强一致账本（幂等入账/扣减/余额查询） | gRPC 9109 | 9209 |
+| analytics | 消费战斗记录/风控事件，批量写入 ClickHouse | 无 | 9210 |
 
 ## 目录
 
@@ -38,6 +40,7 @@ api/             protobuf 定义与生成代码
 cmd/             各服务入口 + smoke 冒烟客户端
 engine/          确定性塔防引擎（独立 go module，双端共用）
 internal/        各服务业务实现（gateway/account/player/config/battle/rank/inventory/mail/payment/wallet）
+cmd/analytics     分析链路消费服务（ClickHouse 批量写入）
 pkg/             基础库
 configs/         local / prod 配置
 deploy/          docker-compose、Dockerfile、k8s manifests、observability 配置、SQL
@@ -56,7 +59,7 @@ docker compose -f deploy/docker-compose.yml up -d mysql nats
 make up-middleware
 ```
 
-### 2. 启动十个服务
+### 2. 启动服务
 
 每条命令一个终端（本地依赖默认指向 127.0.0.1）：
 
@@ -70,6 +73,7 @@ make run-rank
 make run-wallet
 make run-payment
 make run-mail
+make run-analytics
 make run-gateway
 ```
 
@@ -80,6 +84,15 @@ make up             # compose 全量业务栈
 ```
 
 > 顺序建议：config / account / inventory / wallet 先起，player / battle / rank / payment / mail 后起，最后 gateway。gRPC 为懒连接，但服务首次处理请求前应完成 etcd 注册。
+
+阶段二可选中间件（Kafka + ClickHouse，本地默认不启用）：
+
+```bash
+make phase2-up    # 启动 docker compose phase2 profile 的 kafka / clickhouse
+# 服务使用 Kafka：启动服务时设置 MQ_DRIVER=kafka（host 运行默认 KAFKA_BROKER=127.0.0.1:9092）
+MQ_DRIVER=kafka make run-battle
+# 启用 analytics 写入 ClickHouse：CLICKHOUSE_ENABLED=true CLICKHOUSE_ADDR=127.0.0.1:9000 make run-analytics
+```
 
 ### 3. 启动可观测性栈（可选）
 
@@ -121,7 +134,7 @@ make smoke    # 或 go run ./cmd/smoke -gateway http://127.0.0.1:8080
 1. `POST /api/v1/battle/start`：服务端校验配置、生成 `battle_id + seed`，下发关卡配置。
 2. 客户端用 `engine.Run(seed, config, actions)` 本地模拟，实时渲染。
 3. `POST /api/v1/battle/settle`：上报操作序列与声称结果；服务端按当前校验模式（`full` / `sample` / `rule`）重放比对或做规则不变量校验，失败则记录风控事件。
-4. 校验通过后发布 NATS `battle.settled`，player/rank 异步消费；校验失败则拒绝并留痕。
+4. 校验通过后通过 outbox/broker 发布 `battle.settled`，player/rank 异步消费；并发布 `battle.recorded` 供 analytics 写入 ClickHouse；校验失败则拒绝并留痕。
 5. 充值：创建订单 → Mock 支付/渠道回调 → 发布 `payment.succeeded` → mail 消费发到账邮件 → 玩家领取后 player 加金币、inventory 加道具。
 
 ## 测试
@@ -143,3 +156,4 @@ make proto    # 重新生成 protobuf 代码
 - `doc/risk.md`：抽样降级模式、动态配置、规则校验与风控事件
 - `doc/services.md`：inventory / mail / payment 接口、状态机、幂等与已知边界
 - `doc/roadmap.md`：里程碑与验收标准
+- `deploy/vitess/README.md`：Vitess 分片、vschema、SQL schema 与存量迁移说明

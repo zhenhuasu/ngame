@@ -26,6 +26,19 @@ type MySQLConfig struct {
 	MaxOpen     int    `yaml:"max_open"`
 	MaxIdle     int    `yaml:"max_idle"`
 	MaxLifetime int    `yaml:"max_lifetime"` // 连接最长存活秒数
+	// AutoMigrate 控制服务启动时是否执行 gorm AutoMigrate。
+	// 使用 Vitess 等外部 schema 管理方案时应置为 false，由 SQL 迁移负责建表/索引；
+	// 未配置时默认为 true，兼容本地直接运行。
+	AutoMigrate *bool `yaml:"auto_migrate"`
+	// OutboxTable 是本地消息表表名，默认 "outbox_event"。
+	// Vitess 下列连接以玩家分片 keyspace 为默认库时，可配置为限定表名
+	// "global.outbox_event"，让 outbox 落到未分片 keyspace。
+	OutboxTable string `yaml:"outbox_table"`
+}
+
+// AutoMigrateEnabled 返回启动时是否执行自动迁移，未配置时默认开启。
+func (c MySQLConfig) AutoMigrateEnabled() bool {
+	return c.AutoMigrate == nil || *c.AutoMigrate
 }
 
 // RedisConfig 缓存配置。
@@ -45,6 +58,61 @@ type RedisConfig struct {
 type NATSConfig struct {
 	URL    string `yaml:"url"`
 	Stream string `yaml:"stream"`
+}
+
+// MQConfig 消息中间件选型配置。
+//
+// 本地默认使用 NATS（轻量、JetStream 即可满足开发冒烟）；生产切换到 Kafka，
+// 以获得更高吞吐、分区顺序与跨 Region 复制能力。业务代码只依赖 pkg/broker 抽象，
+// 因此切换驱动不需要改动业务逻辑。
+type MQConfig struct {
+	Driver      string   `yaml:"driver"`       // nats（默认）| kafka
+	Brokers     []string `yaml:"brokers"`      // Kafka broker 列表
+	TopicPrefix string   `yaml:"topic_prefix"` // Kafka topic 前缀，默认 "ngame."
+	GroupPrefix string   `yaml:"group_prefix"` // Kafka 消费组前缀，默认 "ngame-"
+}
+
+// KafkaConfig Kafka 生产者/消费者可靠性配置。
+type KafkaConfig struct {
+	RequiredAcks string `yaml:"required_acks"` // all（默认）| leader | none
+	Compression  string `yaml:"compression"`   // snappy（默认）| gzip | lz4 | zstd | none
+	SASLUsername string `yaml:"sasl_username"`
+	SASLPassword string `yaml:"sasl_password"`
+	TLSEnabled   bool   `yaml:"tls_enabled"`
+}
+
+// ClickHouseConfig ClickHouse 分析库配置。
+//
+// Enabled=false 时 analytics 服务不建立连接，不影响战斗等主链路。
+type ClickHouseConfig struct {
+	Enabled         bool     `yaml:"enabled"`
+	Addrs           []string `yaml:"addrs"`
+	Database        string   `yaml:"database"`
+	Username        string   `yaml:"username"`
+	Password        string   `yaml:"password"`
+	BatchSize       int      `yaml:"batch_size"`
+	FlushIntervalMs int      `yaml:"flush_interval_ms"`
+}
+
+// RetentionConfig 控制后台分批清理任务的数据保留时长。
+//
+// 所有值默认 0 表示不清理，避免误删审计/幂等依据数据；启用前应先确认已归档。
+// outbox_published_hours 仅清理已投递成功的 outbox 记录。
+type RetentionConfig struct {
+	OutboxPublishedHours int `yaml:"outbox_published_hours"`
+	BattleRecordDays     int `yaml:"battle_record_days"`
+	RiskEventDays        int `yaml:"risk_event_days"`
+	PaymentCallbackDays  int `yaml:"payment_callback_days"`
+	// LedgerDays 清理 wallet gold_ledger 的保留天数。账本是幂等去重依据，
+	// 过短会重新放行历史业务键，因此必须大于业务幂等窗口并先归档。
+	LedgerDays int `yaml:"ledger_days"`
+}
+
+// MailConfig 控制邮件发放策略。
+type MailConfig struct {
+	// AsyncItemGrant 为 true 时领取邮件的道具通过 inventory.grant_requested 事件
+	// 异步发放，由 inventory 消费端以 biz_id=mail:<id> 幂等落库，降低领取同步链路耗时。
+	AsyncItemGrant bool `yaml:"async_item_grant"`
 }
 
 // JWTConfig 令牌配置。
@@ -161,6 +229,11 @@ type Config struct {
 	MySQL          MySQLConfig          `yaml:"mysql"`
 	Redis          RedisConfig          `yaml:"redis"`
 	NATS           NATSConfig           `yaml:"nats"`
+	MQ             MQConfig             `yaml:"mq"`
+	Kafka          KafkaConfig          `yaml:"kafka"`
+	ClickHouse     ClickHouseConfig     `yaml:"clickhouse"`
+	Retention      RetentionConfig      `yaml:"retention"`
+	Mail           MailConfig           `yaml:"mail"`
 	JWT            JWTConfig            `yaml:"jwt"`
 	Log            LogConfig            `yaml:"log"`
 	Battle         BattleConfig         `yaml:"battle"`

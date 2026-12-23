@@ -9,7 +9,10 @@
 | `mysql` | 3306 | 库 `ngame`，账号 `ngame/ngame`（或通过 Secret 覆盖 DSN） |
 | `redis` | 6379 | 可无密码，或通过 `REDIS_PASSWORD` 注入；用于缓存、战斗态、排行榜、分布式限流 |
 | `etcd` | 2379 | v3 API |
-| `nats` | 4222 | 开启 JetStream（`-js`），Stream `GAME` 由服务连接时自动创建 |
+| `nats` | 4222 | 开启 JetStream（`-js`），Stream `GAME` 由服务连接时自动创建（默认驱动，保留兼容） |
+| `kafka`（阶段二） | 9092 | 生产默认消息驱动，Topic 需 3 副本 + `min.insync.replicas=2`；示例见 `optional/kafka-topics.yaml` |
+| `clickhouse`（阶段二） | 9000/8123 | 分析库，`analytics` 消费事件批量写入；初始化 SQL 见 `deploy/clickhouse/init.sql` |
+| `vitess`（阶段三） | 15306 | 可选替代 `mysql` Service，接入说明见 `deploy/vitess/README.md` |
 | `tempo`（可选） | 4317 | 仅开启 `TRACING_ENABLED=true` 时需要，接收 OTLP gRPC |
 
 监控栈需提供 Prometheus（抓取 Pod 注解或 ServiceMonitor）与 Grafana；Tempo 可复用集群已有实例，或将 `TRACING_ENABLED` 置为 `false`。
@@ -17,7 +20,7 @@
 ## 构建镜像
 
 ```bash
-for s in gateway account player config battle rank inventory mail payment wallet; do
+for s in gateway account player config battle rank inventory mail payment wallet analytics; do
   docker build -f deploy/docker/Dockerfile --build-arg SERVICE=$s -t ngame/$s:latest .
 done
 ```
@@ -35,13 +38,14 @@ kubectl apply -f deploy/k8s/
 清单包含：
 
 - `namespace.yaml`：命名空间 `ngame`
-- `configmap.yaml`：非敏感环境变量（etcd/redis/nats 地址、`TRACING_ENABLED`、`OTLP_ENDPOINT`、`BATTLE_VERIFY_MODE` 等）
+- `configmap.yaml`：非敏感环境变量（etcd/redis/nats/kafka/clickhouse 地址、`MQ_DRIVER`、`TRACING_ENABLED`、`OTLP_ENDPOINT`、`BATTLE_VERIFY_MODE` 等）
 - `secret.yaml`：DSN、JWT 密钥、`ADMIN_TOKEN`、`PAYMENT_MOCK_SECRET`（生产请替换为 SealedSecrets/ExternalSecrets）
-- `deployments.yaml`：十个服务的 Deployment（含 wallet 强一致账本）（含就绪/存活探针、资源限制、metrics 端口与 Prometheus 抓取注解）
+- `deployments.yaml`：十一个服务的 Deployment（含 wallet 强一致账本与 analytics 分析消费）（含就绪/存活探针、资源限制、metrics 端口与 Prometheus 抓取注解）
 - `services.yaml`：各服务 ClusterIP Service（同时暴露业务端口与名为 `metrics` 的指标端口），gateway 以 NodePort 30080 暴露
-- `hpa.yaml`：gateway、battle、inventory、mail、payment 的 HPA（依赖 metrics-server）
-- `poddisruptionbudgets.yaml`：gateway/wallet/battle/payment 的 PDB，保证节点维护时至少 1 个副本可用
+- `hpa.yaml`：gateway、battle、inventory、mail、payment、analytics 的 HPA（依赖 metrics-server）
+- `poddisruptionbudgets.yaml`：gateway/wallet/battle/payment/analytics 的 PDB，保证节点维护时至少 1 个副本可用
 - `optional/servicemonitor.yaml`：可选的 Prometheus Operator `ServiceMonitor`，按 `port: metrics` 抓取全部 ngame Service
+- `optional/kafka-topics.yaml`：Strimzi `KafkaTopic` 声明示例（含 `topicName`、分区/副本/ISR 配置）
 
 ### 可选 ServiceMonitor
 
@@ -70,6 +74,10 @@ prometheus.io/path: "/metrics"
 | `ADMIN_TOKEN` | `change-me-admin-token` | 管理端 `X-Admin-Token`，留空则不注册 admin 路由 |
 | `PAYMENT_MOCK_SECRET` | `change-me-in-production` | Mock 支付渠道 HMAC 验签密钥 |
 | `REDIS_ADDR` | `redis:6379` | gateway 分布式限流与各服务缓存使用 |
+| `MQ_DRIVER` | `kafka` | 生产消息驱动，可临时切回 `nats` 回滚 |
+| `KAFKA_BROKER` | `kafka:9092` | Kafka broker 地址 |
+| `CLICKHOUSE_ENABLED` | `true` | 关闭后 analytics 只确认事件不写分析库 |
+| `CLICKHOUSE_ADDR_1` | `clickhouse:9000` | ClickHouse 原生协议地址 |
 
 多副本雪花 ID：`pkg/idgen.NodeFromHost` 在 K8s 环境下根据 Pod 主机名哈希得到 `[0,1023]` 节点号；也可通过 `SNOWFLAKE_NODE` 显式指定。所有 Deployment 默认 2 副本，避免同毫秒 ID 冲突。
 

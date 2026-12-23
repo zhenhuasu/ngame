@@ -21,13 +21,14 @@ func (GoldAccount) TableName() string { return "gold_account" }
 // (player_id, biz_type, biz_id) 唯一：上游重试、消息重投或支付回调重复时，
 // 只要业务流水号一致就只会入账一次，从存储层保证「不丢不重」。
 type GoldLedger struct {
-	ID           int64     `gorm:"primaryKey;autoIncrement:true"`
-	PlayerID     int64     `gorm:"column:player_id;uniqueIndex:idx_gold_biz"`
-	BizType      string    `gorm:"column:biz_type;size:32;uniqueIndex:idx_gold_biz"`
-	BizID        string    `gorm:"column:biz_id;size:128;uniqueIndex:idx_gold_biz"`
-	Amount       int64     `gorm:"column:amount"`
-	BalanceAfter int64     `gorm:"column:balance_after"`
-	CreatedAt    time.Time `gorm:"column:created_at"`
+	ID           int64  `gorm:"primaryKey;autoIncrement:true"`
+	PlayerID     int64  `gorm:"column:player_id;uniqueIndex:idx_gold_biz"`
+	BizType      string `gorm:"column:biz_type;size:32;uniqueIndex:idx_gold_biz"`
+	BizID        string `gorm:"column:biz_id;size:128;uniqueIndex:idx_gold_biz"`
+	Amount       int64  `gorm:"column:amount"`
+	BalanceAfter int64  `gorm:"column:balance_after"`
+	// 单列索引支撑 retention 分批清理（默认关闭，账本是幂等去重依据）
+	CreatedAt time.Time `gorm:"column:created_at;index"`
 }
 
 // TableName 指定表名。

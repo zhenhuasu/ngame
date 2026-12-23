@@ -61,6 +61,12 @@ var (
 		Help: "Total NATS messages consumed by subject and result.",
 	}, []string{"subject", "result"})
 
+	// MQConsumedTotal 统计消息消费结果，兼容 NATS 与 Kafka 两种驱动。
+	MQConsumedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "mq_consumed_total",
+		Help: "Total messages consumed by driver, subject and result.",
+	}, []string{"driver", "subject", "result"})
+
 	// RateLimitRejectedTotal 统计限流拒绝数。
 	RateLimitRejectedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "ratelimit_rejected_total",

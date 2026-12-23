@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"ngame/internal/battle/model"
+	"ngame/pkg/mysql"
 )
 
 // Repository 封装战斗记录表操作。
@@ -20,8 +21,20 @@ func New(db *gorm.DB) *Repository {
 }
 
 // AutoMigrate 自动迁移表结构。
+//
+// 旧本地库的 battle_record 唯一索引只包含 battle_id（idx_battle_record_battle_id），
+// 不符合 Vitess 按 player_id 分片后的唯一性模型；迁移时删除该旧索引，
+// 并确保 (player_id, battle_id) 唯一索引存在。
 func (r *Repository) AutoMigrate() error {
-	return r.db.AutoMigrate(&model.BattleRecord{}, &model.RiskEvent{})
+	if err := r.db.AutoMigrate(&model.BattleRecord{}, &model.RiskEvent{}); err != nil {
+		return err
+	}
+	if err := mysql.DropIndexIfExists(r.db, "battle_record", "idx_battle_record_battle_id"); err != nil {
+		return err
+	}
+	return mysql.EnsureIndex(r.db, "battle_record", "idx_battle_player",
+		[]string{"player_id", "battle_id"},
+		"CREATE UNIQUE INDEX idx_battle_player ON battle_record (player_id, battle_id)")
 }
 
 // Create 写入一条战斗记录。

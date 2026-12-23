@@ -1,0 +1,85 @@
+{
+  "keyspaces": {
+    "player_sharded": {
+      "sharded": true,
+      "vindexes": {
+        "hash": {
+          "type": "hash"
+        }
+      },
+      "tables": {
+        "player": {
+          "column_vindexes": [
+            { "column": "id", "name": "hash" }
+          ]
+        },
+        "stage_progress": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        },
+        "reward_ledger": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        },
+        "player_item": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        },
+        "player_tower": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        },
+        "inventory_ledger": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        },
+        "gold_account": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        },
+        "gold_ledger": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        },
+        "mail": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        },
+        "player_mail": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        },
+        "battle_record": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        },
+        "risk_event": {
+          "column_vindexes": [
+            { "column": "player_id", "name": "hash" }
+          ]
+        }
+      }
+    },
+    "global": {
+      "sharded": false,
+      "tables": {
+        "account": {},
+        "stage_config": {},
+        "stage_config_version": {},
+        "payment_order": {},
+        "payment_callback": {},
+        "outbox_event": {}
+      }
+    }
+  }
+}

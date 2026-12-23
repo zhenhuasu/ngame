@@ -12,6 +12,7 @@ mysql:
   max_open: 50
   max_idle: 10
   max_lifetime: 3600
+  auto_migrate: true
 redis:
   addr: "${REDIS_ADDR:-127.0.0.1:6379}"
   password: "${REDIS_PASSWORD:-}"

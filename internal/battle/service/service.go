@@ -29,13 +29,13 @@ import (
 	"ngame/internal/battle/repo"
 	"ngame/internal/battle/state"
 	"ngame/internal/battle/verify"
+	"ngame/pkg/broker"
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
 	"ngame/pkg/idgen"
 	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
-	"ngame/pkg/natsx"
 	"ngame/pkg/outbox"
 	"ngame/pkg/risk"
 )
@@ -47,7 +47,7 @@ type Service struct {
 	store     *state.Store
 	repo      *repo.Repository
 	configCli configv1.ConfigClient
-	natsCli   *natsx.Client
+	mq        broker.Broker
 	outbox    *outbox.Store
 	ids       *idgen.Snowflake
 	cfg       config.BattleConfig
@@ -62,7 +62,7 @@ func New(
 	store *state.Store,
 	r *repo.Repository,
 	configCli configv1.ConfigClient,
-	natsCli *natsx.Client,
+	mq broker.Broker,
 	outboxStore *outbox.Store,
 	ids *idgen.Snowflake,
 	cfg config.BattleConfig,
@@ -72,7 +72,7 @@ func New(
 		store:     store,
 		repo:      r,
 		configCli: configCli,
-		natsCli:   natsCli,
+		mq:        mq,
 		outbox:    outboxStore,
 		ids:       ids,
 		cfg:       cfg,
@@ -304,26 +304,34 @@ func (s *Service) publishSettled(ctx context.Context, evt event.BattleSettled) {
 		s.logger.Error("marshal battle.settled", zap.String("battle_id", evt.BattleID), zap.Error(err))
 		return
 	}
+	s.enqueueEvent(ctx, event.SubjectBattleSettled, strconv.FormatInt(evt.PlayerID, 10), payload)
+}
+
+// enqueueEvent 优先写入本地消息表，由 relay 至少一次投递到 broker；
+// outbox 不可用或未启用时退回直接发布，避免事件完全丢失。
+func (s *Service) enqueueEvent(ctx context.Context, subject, key string, payload []byte) {
 	if s.outbox != nil {
+		now := time.Now()
 		oevt := &outbox.Event{
-			ID:          s.ids.Next(),
-			Subject:     event.SubjectBattleSettled,
-			Payload:     payload,
-			Status:      outbox.StatusPending,
-			CreatedAt:   time.Now(),
-			NextRetryAt: time.Now(),
+			ID:           s.ids.Next(),
+			Subject:      subject,
+			PartitionKey: key,
+			Payload:      payload,
+			Status:       outbox.StatusPending,
+			CreatedAt:    now,
+			NextRetryAt:  now,
 		}
 		if err := s.outbox.Add(ctx, oevt); err == nil {
 			return
 		} else {
-			s.logger.Error("enqueue battle.settled outbox", zap.String("battle_id", evt.BattleID), zap.Error(err))
+			s.logger.Error("enqueue outbox", zap.String("subject", subject), zap.Error(err))
 		}
 	}
-	if s.natsCli == nil {
+	if s.mq == nil {
 		return
 	}
-	if err := s.natsCli.Publish(ctx, event.SubjectBattleSettled, payload); err != nil {
-		s.logger.Error("publish battle.settled", zap.String("battle_id", evt.BattleID), zap.Error(err))
+	if err := s.mq.Publish(ctx, subject, key, payload); err != nil {
+		s.logger.Error("publish event", zap.String("subject", subject), zap.Error(err))
 	}
 }
 
@@ -475,10 +483,8 @@ func (s *Service) recordRisk(ctx context.Context, st *state.BattleState, eventTy
 		zap.Int64("player_id", st.PlayerID),
 		zap.String("battle_id", st.BattleID),
 	)
-	if s.natsCli == nil {
-		return
-	}
 	payload, _ := json.Marshal(event.RiskEvent{
+		ID:        evt.ID,
 		EventType: eventType,
 		PlayerID:  st.PlayerID,
 		BattleID:  st.BattleID,
@@ -486,15 +492,14 @@ func (s *Service) recordRisk(ctx context.Context, st *state.BattleState, eventTy
 		Detail:    string(dj),
 		CreatedAt: evt.CreatedAt.Unix(),
 	})
-	if err := s.natsCli.Publish(ctx, event.SubjectRiskEvent, payload); err != nil {
-		s.logger.Error("publish risk.event", zap.Error(err))
-	}
+	s.enqueueEvent(ctx, event.SubjectRiskEvent, strconv.FormatInt(st.PlayerID, 10), payload)
 }
 
 // saveRecord 同步落库战斗记录。写库失败只记录日志，不阻断结算主流程。
 func (s *Service) saveRecord(ctx context.Context, st *state.BattleState, actions []engine.Action, result engine.Result, verified bool, mode string) {
 	aj, _ := json.Marshal(actions)
 	rj, _ := json.Marshal(result)
+	now := time.Now()
 	rec := &model.BattleRecord{
 		ID:          s.ids.Next(),
 		BattleID:    st.BattleID,
@@ -505,10 +510,30 @@ func (s *Service) saveRecord(ctx context.Context, st *state.BattleState, actions
 		ResultJSON:  string(rj),
 		Verified:    verified,
 		VerifyMode:  mode,
+		CreatedAt:   now,
 	}
 	if err := s.repo.Create(ctx, rec); err != nil {
 		s.logger.Error("save battle record", zap.String("battle_id", st.BattleID), zap.Error(err))
 	}
+	// 同步发布 battle.recorded 给 analytics 写入 ClickHouse；走 outbox/broker 异步链路，
+	// 分析库不可用不会阻塞结算主流程。
+	recorded, err := json.Marshal(event.BattleRecorded{
+		ID:          rec.ID,
+		BattleID:    rec.BattleID,
+		PlayerID:    rec.PlayerID,
+		StageID:     rec.StageID,
+		Seed:        rec.Seed,
+		ActionsJSON: rec.ActionsJSON,
+		ResultJSON:  rec.ResultJSON,
+		Verified:    rec.Verified,
+		VerifyMode:  rec.VerifyMode,
+		CreatedAt:   rec.CreatedAt.Unix(),
+	})
+	if err != nil {
+		s.logger.Error("marshal battle.recorded", zap.String("battle_id", st.BattleID), zap.Error(err))
+		return
+	}
+	s.enqueueEvent(ctx, event.SubjectBattleRecorded, strconv.FormatInt(st.PlayerID, 10), recorded)
 }
 
 func (s *Service) battleTTL() time.Duration {

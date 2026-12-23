@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"time"
@@ -18,8 +19,10 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/mail/model"
 	"ngame/internal/mail/repo"
+	"ngame/pkg/broker"
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
+	"ngame/pkg/event"
 )
 
 // Service 实现 mail.v1.Mail 服务。
@@ -35,6 +38,8 @@ type Service struct {
 	player    playerv1.PlayerClient
 	inventory inventoryv1.InventoryClient
 	wallet    walletv1.WalletClient
+	mq        broker.Broker
+	asyncItem bool
 	logger    *zap.Logger
 	mailCache *cache.Loader
 }
@@ -45,8 +50,10 @@ func New(
 	player playerv1.PlayerClient,
 	inventory inventoryv1.InventoryClient,
 	wallet walletv1.WalletClient,
+	mq broker.Broker,
 	rdb redis.UniversalClient,
 	cacheCfg config.CacheConfig,
+	mailCfg config.MailConfig,
 	logger *zap.Logger,
 ) *Service {
 	ttl := time.Duration(cacheCfg.MailTTLSeconds) * time.Second
@@ -63,6 +70,8 @@ func New(
 		player:    player,
 		inventory: inventory,
 		wallet:    wallet,
+		mq:        mq,
+		asyncItem: mailCfg.AsyncItemGrant,
 		logger:    logger,
 		mailCache: cache.NewLoader(local, rdb, "mail:list:", ttl),
 	}
@@ -185,17 +194,35 @@ func (s *Service) ClaimMail(ctx context.Context, req *mailv1.ClaimMailRequest) (
 	}
 
 	if m.ItemID > 0 && m.ItemCount > 0 {
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		_, err := s.inventory.AddItem(callCtx, &inventoryv1.AddItemRequest{
-			PlayerId: playerID,
-			ItemId:   m.ItemID,
-			Count:    m.ItemCount,
-			BizId:    bizID,
-		})
-		cancel()
-		if err != nil {
-			s.logger.Error("grant mail item", zap.Int64("mail_id", m.ID), zap.Error(err))
-			return nil, status.Error(codes.Unavailable, "grant item failed")
+		if s.asyncItem && s.mq != nil {
+			// 最终一致写链路：发送道具发放事件，由 inventory 消费端按 biz_id 幂等落库。
+			// 发布失败时保留 gold_granted 状态，玩家重试会重新发布且不会重复发放。
+			payload, err := json.Marshal(event.InventoryGrantRequested{
+				PlayerID: playerID,
+				ItemID:   m.ItemID,
+				Count:    m.ItemCount,
+				BizID:    bizID,
+			})
+			if err != nil {
+				return nil, status.Error(codes.Internal, "encode item grant failed")
+			}
+			if err := s.mq.Publish(ctx, event.SubjectInventoryGrantRequested, strconv.FormatInt(playerID, 10), payload); err != nil {
+				s.logger.Error("request async mail item grant", zap.Int64("mail_id", m.ID), zap.Error(err))
+				return nil, status.Error(codes.Unavailable, "request item grant failed")
+			}
+		} else {
+			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			_, err := s.inventory.AddItem(callCtx, &inventoryv1.AddItemRequest{
+				PlayerId: playerID,
+				ItemId:   m.ItemID,
+				Count:    m.ItemCount,
+				BizId:    bizID,
+			})
+			cancel()
+			if err != nil {
+				s.logger.Error("grant mail item", zap.Int64("mail_id", m.ID), zap.Error(err))
+				return nil, status.Error(codes.Unavailable, "grant item failed")
+			}
 		}
 	}
 

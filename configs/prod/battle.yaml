@@ -10,6 +10,10 @@ mysql:
   dsn: "${MYSQL_DSN:-ngame:ngame@tcp(mysql:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local}"
   # read_dsn 非空时非事务读路由到只读副本，事务/强一致写仍走主库
   read_dsn: "${MYSQL_READ_DSN:-}"
+  # Vitess/生产由 SQL 迁移管理 schema，服务启动不再执行 AutoMigrate
+  auto_migrate: false
+  # outbox 表名；Vitess 单连接以 player_sharded 为默认库时设为 global.outbox_event
+  outbox_table: "${MYSQL_OUTBOX_TABLE:-outbox_event}"
   max_open: 100
   max_idle: 20
   max_lifetime: 3600
@@ -60,3 +64,24 @@ risk:
 outbox:
   poll_interval_ms: 200
   batch_size: 50
+
+# 消息中间件：生产默认 Kafka，设置 MQ_DRIVER=nats 可临时回退 NATS
+mq:
+  driver: "${MQ_DRIVER:-kafka}"
+  brokers:
+    - "${KAFKA_BROKER:-kafka:9092}"
+  topic_prefix: "ngame."
+  group_prefix: "ngame-"
+kafka:
+  required_acks: "all"
+  compression: "snappy"
+  sasl_username: "${KAFKA_SASL_USERNAME:-}"
+  sasl_password: "${KAFKA_SASL_PASSWORD:-}"
+  tls_enabled: ${KAFKA_TLS_ENABLED:-false}
+
+# 大表分批清理：0 表示不清理；outbox 已投递记录默认保留 24 小时
+retention:
+  outbox_published_hours: 24
+  battle_record_days: 0
+  risk_event_days: 0
+  payment_callback_days: 0

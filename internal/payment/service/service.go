@@ -16,9 +16,9 @@ import (
 	"ngame/internal/payment/channel"
 	"ngame/internal/payment/model"
 	"ngame/internal/payment/repo"
+	"ngame/pkg/broker"
 	"ngame/pkg/event"
 	"ngame/pkg/idgen"
-	"ngame/pkg/natsx"
 )
 
 // product 是商品配置：金额（分）、到账金币与附赠道具。
@@ -42,15 +42,15 @@ type Service struct {
 
 	repo    *repo.Repository
 	channel channel.Channel
-	natsCli *natsx.Client
+	mq      broker.Broker
 	wallet  walletv1.WalletClient
 	ids     *idgen.Snowflake
 	logger  *zap.Logger
 }
 
 // New 构造 payment 服务。wallet 用于支付成功后直接入账金币（以订单号为幂等键）。
-func New(r *repo.Repository, ch channel.Channel, natsCli *natsx.Client, ids *idgen.Snowflake, wallet walletv1.WalletClient, logger *zap.Logger) *Service {
-	return &Service{repo: r, channel: ch, natsCli: natsCli, wallet: wallet, ids: ids, logger: logger}
+func New(r *repo.Repository, ch channel.Channel, mq broker.Broker, ids *idgen.Snowflake, wallet walletv1.WalletClient, logger *zap.Logger) *Service {
+	return &Service{repo: r, channel: ch, mq: mq, wallet: wallet, ids: ids, logger: logger}
 }
 
 // CreateOrder 创建充值订单，初始状态 created。
@@ -250,7 +250,7 @@ func (s *Service) creditGold(ctx context.Context, o *model.Order) error {
 
 // publishSucceeded 发布支付成功事件，由 mail 服务消费发放附赠道具邮件（金币已直接入账钱包）。
 func (s *Service) publishSucceeded(ctx context.Context, o *model.Order) error {
-	if s.natsCli == nil {
+	if s.mq == nil {
 		return nil
 	}
 	payload, err := json.Marshal(event.PaymentSucceeded{
@@ -266,7 +266,7 @@ func (s *Service) publishSucceeded(ctx context.Context, o *model.Order) error {
 	if err != nil {
 		return err
 	}
-	return s.natsCli.Publish(ctx, event.SubjectPaymentSuccess, payload)
+	return s.mq.Publish(ctx, event.SubjectPaymentSuccess, strconv.FormatInt(o.PlayerID, 10), payload)
 }
 
 func toPB(o *model.Order) *paymentv1.OrderReply {

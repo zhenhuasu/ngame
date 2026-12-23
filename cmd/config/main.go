@@ -47,8 +47,11 @@ func main() {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
 	r := repo.New(db)
-	if err := r.AutoMigrate(); err != nil {
-		logger.Fatal("migrate", zap.Error(err))
+	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
+	if cfg.MySQL.AutoMigrateEnabled() {
+		if err := r.AutoMigrate(); err != nil {
+			logger.Fatal("migrate", zap.Error(err))
+		}
 	}
 	if err := r.SeedDefault(ctx); err != nil {
 		logger.Fatal("seed default stage", zap.Error(err))

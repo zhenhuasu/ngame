@@ -16,13 +16,13 @@ import (
 	"ngame/internal/player/repo"
 	"ngame/internal/player/service"
 	"ngame/pkg/app"
+	"ngame/pkg/broker"
 	"ngame/pkg/circuitbreaker"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
 	"ngame/pkg/grpcx"
 	zlog "ngame/pkg/log"
 	"ngame/pkg/mysql"
-	"ngame/pkg/natsx"
 	"ngame/pkg/redis"
 	"ngame/pkg/registry"
 )
@@ -54,8 +54,11 @@ func main() {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
 	r := repo.New(db)
-	if err := r.AutoMigrate(); err != nil {
-		logger.Fatal("migrate", zap.Error(err))
+	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
+	if cfg.MySQL.AutoMigrateEnabled() {
+		if err := r.AutoMigrate(); err != nil {
+			logger.Fatal("migrate", zap.Error(err))
+		}
 	}
 	rdb, err := redis.Open(cfg.Redis)
 	if err != nil {
@@ -78,13 +81,13 @@ func main() {
 
 	svc := service.New(r, rdb, walletv1.NewWalletClient(walletConn), cfg.Cache, logger)
 
-	// NATS：消费战斗结算事件，按 battle_id 去重保证幂等
-	natsCli, err := natsx.Connect(ctx, cfg.NATS.URL, cfg.NATS.Stream)
+	// 消息队列：消费战斗结算事件，按 battle_id 去重保证幂等
+	mq, err := broker.Open(ctx, cfg, logger)
 	if err != nil {
-		logger.Fatal("connect nats", zap.Error(err))
+		logger.Fatal("open broker", zap.Error(err))
 	}
-	defer natsCli.Close()
-	if err := natsCli.Subscribe(ctx, event.SubjectBattleSettled, "player-settled", func(c context.Context, data []byte) error {
+	defer mq.Close()
+	if err := mq.Subscribe(ctx, event.SubjectBattleSettled, "player-settled", func(c context.Context, data []byte) error {
 		var evt event.BattleSettled
 		if err := json.Unmarshal(data, &evt); err != nil {
 			logger.Error("decode battle.settled", zap.Error(err))
@@ -108,7 +111,7 @@ func main() {
 		}
 		return nil
 	}); err != nil {
-		logger.Fatal("subscribe nats", zap.Error(err))
+		logger.Fatal("subscribe battle.settled", zap.Error(err))
 	}
 
 	reg, err := registry.Register(etcdCli, cfg.Env, "player", cfg.GRPCAddr, cfg.Etcd.TTL)

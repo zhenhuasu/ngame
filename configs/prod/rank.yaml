@@ -10,6 +10,8 @@ mysql:
   dsn: "${MYSQL_DSN:-ngame:ngame@tcp(mysql:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local}"
   # read_dsn 非空时非事务读路由到只读副本，事务/强一致写仍走主库
   read_dsn: "${MYSQL_READ_DSN:-}"
+  # Vitess/生产由 SQL 迁移管理 schema，服务启动不再执行 AutoMigrate
+  auto_migrate: false
   max_open: 100
   max_idle: 20
   max_lifetime: 3600
@@ -47,3 +49,17 @@ circuitbreaker:
   timeout_seconds: 10
   failure_ratio: 0.5
   min_requests: 10
+
+# 消息中间件：生产默认 Kafka，设置 MQ_DRIVER=nats 可临时回退 NATS
+mq:
+  driver: "${MQ_DRIVER:-kafka}"
+  brokers:
+    - "${KAFKA_BROKER:-kafka:9092}"
+  topic_prefix: "ngame."
+  group_prefix: "ngame-"
+kafka:
+  required_acks: "all"
+  compression: "snappy"
+  sasl_username: "${KAFKA_SASL_USERNAME:-}"
+  sasl_password: "${KAFKA_SASL_PASSWORD:-}"
+  tls_enabled: ${KAFKA_TLS_ENABLED:-false}

@@ -1,9 +1,9 @@
 // smoke 是端到端冒烟客户端：模拟真实客户端走完
-// 游客登录 → 玩家资料 → 开局 → 本地引擎模拟 → 结算校验 → outbox/NATS 异步发奖/排行 →
+// 游客登录 → 玩家资料 → 开局 → 本地引擎模拟 → 结算校验 → outbox/broker 异步发奖/排行 →
 // 篡改被拒 + 风控事件 → 下单 → Mock 支付回调 → wallet 金币直充 → 到账邮件（仅道具）→
 // 领取奖励 → 背包/防御塔到账。
 //
-// 用法（需先启动中间件与十个服务）：
+// 用法（需先启动中间件与服务，详见 README）：
 //
 //	go run ./cmd/smoke -gateway http://127.0.0.1:8080
 package main
@@ -161,17 +161,23 @@ func run(c *client, device string) error {
 	}
 	fmt.Println("5. settle verified ok")
 
-	// 6. 等待 NATS 异步发奖与更新排行
-	time.Sleep(1500 * time.Millisecond)
+	// 6. 等待消息队列异步发奖与更新排行（NATS 通常 1s 内完成，Kafka 首次消费需等待 rebalance）
 	var profile2 struct {
 		Gold int64 `json:"gold"`
 	}
-	resp, err = c.do(http.MethodGet, "/api/v1/player/profile", nil, &profile2)
-	if err != nil {
-		return err
-	}
-	if resp.Code != 0 {
-		return fmt.Errorf("get profile after settle: code=%d msg=%s", resp.Code, resp.Msg)
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		resp, err = c.do(http.MethodGet, "/api/v1/player/profile", nil, &profile2)
+		if err != nil {
+			return err
+		}
+		if resp.Code != 0 {
+			return fmt.Errorf("get profile after settle: code=%d msg=%s", resp.Code, resp.Msg)
+		}
+		if profile2.Gold > profile.Gold || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 	if profile2.Gold <= profile.Gold {
 		return fmt.Errorf("reward not credited: before=%d after=%d", profile.Gold, profile2.Gold)
@@ -311,8 +317,7 @@ func run(c *client, device string) error {
 			wallet.Balance, wallet2.Balance, resp.Code, resp.Msg)
 	}
 
-	// 12. 等待 NATS 消费 payment.succeeded 发放到账邮件（只含附赠道具，金币已直接入账）
-	time.Sleep(1500 * time.Millisecond)
+	// 12. 等待消费 payment.succeeded 发放到账邮件（只含附赠道具，金币已直接入账）
 	var mails struct {
 		Mails []struct {
 			ID      int64  `json:"id"`
@@ -322,20 +327,27 @@ func run(c *client, device string) error {
 			Claimed bool   `json:"claimed"`
 		} `json:"mails"`
 	}
-	resp, err = c.do(http.MethodGet, "/api/v1/mails", nil, &mails)
-	if err != nil {
-		return err
-	}
-	if resp.Code != 0 {
-		return fmt.Errorf("list mails: code=%d msg=%s", resp.Code, resp.Msg)
-	}
 	var mailID, mailGold int64
-	for _, m := range mails.Mails {
-		if !m.Claimed && m.Title == "充值到账" {
-			mailID = m.ID
-			mailGold = m.Gold
+	deadline = time.Now().Add(8 * time.Second)
+	for {
+		resp, err = c.do(http.MethodGet, "/api/v1/mails", nil, &mails)
+		if err != nil {
+			return err
+		}
+		if resp.Code != 0 {
+			return fmt.Errorf("list mails: code=%d msg=%s", resp.Code, resp.Msg)
+		}
+		for _, m := range mails.Mails {
+			if !m.Claimed && m.Title == "充值到账" {
+				mailID = m.ID
+				mailGold = m.Gold
+				break
+			}
+		}
+		if mailID != 0 || time.Now().After(deadline) {
 			break
 		}
+		time.Sleep(200 * time.Millisecond)
 	}
 	if mailID == 0 {
 		return fmt.Errorf("payment mail not delivered: %+v", mails.Mails)
@@ -388,19 +400,28 @@ func run(c *client, device string) error {
 			Count  int64 `json:"count"`
 		} `json:"items"`
 	}
-	resp, err = c.do(http.MethodGet, "/api/v1/inventory", nil, &inv)
-	if err != nil {
-		return err
-	}
-	if resp.Code != 0 {
-		return fmt.Errorf("get inventory: code=%d msg=%s", resp.Code, resp.Msg)
-	}
+	// 邮件道具可能是异步最终一致发放（mail.async_item_grant=true 时通过 inventory.grant_requested
+	// 事件由 inventory 消费落库），因此这里短轮询等待到账，兼容同步/异步两种配置。
 	foundItem := false
-	for _, it := range inv.Items {
-		if it.ItemID == claim.ItemID && it.Count >= claim.ItemCount {
-			foundItem = true
+	deadline = time.Now().Add(6 * time.Second)
+	for {
+		resp, err = c.do(http.MethodGet, "/api/v1/inventory", nil, &inv)
+		if err != nil {
+			return err
+		}
+		if resp.Code != 0 {
+			return fmt.Errorf("get inventory: code=%d msg=%s", resp.Code, resp.Msg)
+		}
+		for _, it := range inv.Items {
+			if it.ItemID == claim.ItemID && it.Count >= claim.ItemCount {
+				foundItem = true
+				break
+			}
+		}
+		if foundItem || time.Now().After(deadline) {
 			break
 		}
+		time.Sleep(200 * time.Millisecond)
 	}
 	if !foundItem {
 		return fmt.Errorf("mail item not credited into inventory: %+v", inv.Items)

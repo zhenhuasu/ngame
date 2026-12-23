@@ -1,0 +1,154 @@
+-- Vitess 玩家分片 keyspace：所有表均以 player_id（player 表为 id）作为 hash vindex，
+-- 同一玩家的金币账本、背包、邮件、进度、战斗记录落同一分片，单玩家事务不跨分片。
+--
+-- 注意：
+-- 1. 分片内 AUTO_INCREMENT 表在 Vitess 中需配置 sequence 或由应用层雪花 ID 替代；
+-- 2. gold_ledger 仅保留幂等唯一索引，避免高频写入放大；
+-- 3. 生产由 SQL 迁移执行建表，服务配置 mysql.auto_migrate=false。
+
+CREATE TABLE IF NOT EXISTS player (
+    id         BIGINT      NOT NULL,
+    account_id BIGINT      NOT NULL DEFAULT 0,
+    nickname   VARCHAR(64) NOT NULL DEFAULT '',
+    level      INT         NOT NULL DEFAULT 1,
+    exp        BIGINT      NOT NULL DEFAULT 0,
+    gold       BIGINT      NOT NULL DEFAULT 0,
+    diamond    BIGINT      NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NULL,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS stage_progress (
+    player_id  BIGINT      NOT NULL,
+    stage_id   INT         NOT NULL,
+    stars      INT         NOT NULL DEFAULT 0,
+    best_ticks INT         NOT NULL DEFAULT 0,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (player_id, stage_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS reward_ledger (
+    id         BIGINT      NOT NULL AUTO_INCREMENT,
+    player_id  BIGINT      NOT NULL,
+    biz_id     VARCHAR(64) NOT NULL,
+    gold       BIGINT      NOT NULL DEFAULT 0,
+    diamond    BIGINT      NOT NULL DEFAULT 0,
+    exp        BIGINT      NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_reward_biz (player_id, biz_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_item (
+    player_id  BIGINT      NOT NULL,
+    item_id    INT         NOT NULL,
+    `count`    BIGINT      NOT NULL DEFAULT 0,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (player_id, item_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_tower (
+    player_id  BIGINT      NOT NULL,
+    tower_id   INT         NOT NULL,
+    level      INT         NOT NULL DEFAULT 1,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (player_id, tower_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS inventory_ledger (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
+    player_id  BIGINT       NOT NULL,
+    biz_id     VARCHAR(128) NOT NULL,
+    item_id    INT          NOT NULL DEFAULT 0,
+    `count`    BIGINT       NOT NULL DEFAULT 0,
+    created_at DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_inventory_biz (player_id, biz_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS gold_account (
+    player_id  BIGINT      NOT NULL,
+    balance    BIGINT      NOT NULL DEFAULT 0,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (player_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS gold_ledger (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    player_id     BIGINT       NOT NULL,
+    biz_type      VARCHAR(32)  NOT NULL,
+    biz_id        VARCHAR(128) NOT NULL,
+    amount        BIGINT       NOT NULL DEFAULT 0,
+    balance_after BIGINT       NOT NULL DEFAULT 0,
+    created_at    DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_gold_biz (player_id, biz_type, biz_id),
+    KEY idx_gold_ledger_created_at (created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS mail (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
+    title      VARCHAR(128) NOT NULL DEFAULT '',
+    player_id  BIGINT       NOT NULL,
+    content    TEXT         NULL,
+    gold       BIGINT       NOT NULL DEFAULT 0,
+    diamond    BIGINT       NOT NULL DEFAULT 0,
+    item_id    INT          NOT NULL DEFAULT 0,
+    item_count BIGINT       NOT NULL DEFAULT 0,
+    expire_at  BIGINT       NOT NULL DEFAULT 0,
+    biz_id     VARCHAR(128) NULL,
+    created_at DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_mail_biz (player_id, biz_id),
+    KEY idx_mail_player_id (player_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_mail (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
+    mail_id    BIGINT       NOT NULL,
+    player_id  BIGINT       NOT NULL,
+    is_read    TINYINT(1)   NOT NULL DEFAULT 0,
+    claimed    TINYINT(1)   NOT NULL DEFAULT 0,
+    status     VARCHAR(16)  NOT NULL DEFAULT 'unclaimed',
+    updated_at DATETIME(3)  NULL,
+    created_at DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_player_mail (player_id, mail_id),
+    KEY idx_player_mail_player_id (player_id),
+    KEY idx_player_mail_status (status)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS battle_record (
+    id           BIGINT       NOT NULL,
+    battle_id    VARCHAR(64)  NOT NULL,
+    player_id    BIGINT       NOT NULL,
+    stage_id     INT          NOT NULL DEFAULT 0,
+    seed         BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    actions_json TEXT         NULL,
+    result_json  TEXT         NULL,
+    verified     TINYINT(1)   NOT NULL DEFAULT 0,
+    verify_mode  VARCHAR(16)  NOT NULL DEFAULT '',
+    created_at   DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_battle_player (player_id, battle_id),
+    KEY idx_battle_record_created_at (created_at),
+    KEY idx_battle_player_created (player_id, created_at),
+    KEY idx_battle_stage_created (stage_id, created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS risk_event (
+    id         BIGINT      NOT NULL,
+    event_type VARCHAR(32) NOT NULL DEFAULT '',
+    player_id  BIGINT      NOT NULL DEFAULT 0,
+    battle_id  VARCHAR(64) NOT NULL DEFAULT '',
+    severity   VARCHAR(16) NOT NULL DEFAULT '',
+    detail     TEXT        NULL,
+    created_at DATETIME(3) NULL,
+    PRIMARY KEY (id),
+    KEY idx_risk_event_event_type (event_type),
+    KEY idx_risk_event_player_id (player_id),
+    KEY idx_risk_event_battle_id (battle_id),
+    KEY idx_risk_player_created (player_id, created_at),
+    KEY idx_risk_type_created (event_type, created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

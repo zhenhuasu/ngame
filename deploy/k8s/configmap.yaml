@@ -10,6 +10,15 @@ data:
   REDIS_ADDR: "redis:6379"
   REDIS_PASSWORD: ""
   NATS_URL: "nats://nats:4222"
+  # 阶段二：生产消息切换到 Kafka（acks=all，Broker 侧 min.insync.replicas=2）
+  MQ_DRIVER: "kafka"
+  KAFKA_BROKER: "kafka:9092"
+  # 阶段二：analytics 消费事件批量写入 ClickHouse
+  CLICKHOUSE_ENABLED: "true"
+  CLICKHOUSE_ADDR_1: "clickhouse:9000"
+  CLICKHOUSE_ADDR_2: ""
+  CLICKHOUSE_DB: "ngame"
+  CLICKHOUSE_USER: "default"
   # 链路追踪：OTLP gRPC 指向 Tempo
   TRACING_ENABLED: "true"
   OTLP_ENDPOINT: "tempo:4317"

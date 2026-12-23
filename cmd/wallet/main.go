@@ -6,6 +6,7 @@ import (
 	"flag"
 	"log"
 	"net"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -16,6 +17,7 @@ import (
 	"ngame/pkg/config"
 	"ngame/pkg/grpcx"
 	zlog "ngame/pkg/log"
+	"ngame/pkg/maintenance"
 	"ngame/pkg/mysql"
 	"ngame/pkg/registry"
 )
@@ -47,12 +49,28 @@ func main() {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
 	r := repo.New(db)
-	if err := r.AutoMigrate(); err != nil {
-		logger.Fatal("migrate", zap.Error(err))
+	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
+	if cfg.MySQL.AutoMigrateEnabled() {
+		if err := r.AutoMigrate(); err != nil {
+			logger.Fatal("migrate", zap.Error(err))
+		}
 	}
 
 	// node 编号 7 分配给 wallet 服务，避免与其他服务生成相同雪花 ID
 	svc := service.New(r, logger)
+
+	// 金币流水保留策略：默认 0 不清理。账本是幂等去重依据，启用前必须先归档并
+	// 确认保留时长大于业务幂等窗口，否则历史 biz_id 重放可能重复入账。
+	maintenance.Run(ctx, db, []maintenance.Task{
+		{
+			Name:       "gold_ledger",
+			Table:      "gold_ledger",
+			TimeColumn: "created_at",
+			OlderThan:  time.Duration(cfg.Retention.LedgerDays) * 24 * time.Hour,
+			BatchSize:  1000,
+			Pause:      100 * time.Millisecond,
+		},
+	}, logger)
 
 	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
 	if err != nil {

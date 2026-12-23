@@ -13,11 +13,11 @@ import (
 	rankv1 "ngame/api/gen/go/rank/v1"
 	"ngame/internal/rank/service"
 	"ngame/pkg/app"
+	"ngame/pkg/broker"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
 	"ngame/pkg/grpcx"
 	zlog "ngame/pkg/log"
-	"ngame/pkg/natsx"
 	"ngame/pkg/redis"
 	"ngame/pkg/registry"
 )
@@ -50,12 +50,12 @@ func main() {
 	}
 	svc := service.New(rdb, logger)
 
-	natsCli, err := natsx.Connect(ctx, cfg.NATS.URL, cfg.NATS.Stream)
+	mq, err := broker.Open(ctx, cfg, logger)
 	if err != nil {
-		logger.Fatal("connect nats", zap.Error(err))
+		logger.Fatal("open broker", zap.Error(err))
 	}
-	defer natsCli.Close()
-	if err := natsCli.Subscribe(ctx, event.SubjectBattleSettled, "rank-settled", func(c context.Context, data []byte) error {
+	defer mq.Close()
+	if err := mq.Subscribe(ctx, event.SubjectBattleSettled, "rank-settled", func(c context.Context, data []byte) error {
 		var evt event.BattleSettled
 		if err := json.Unmarshal(data, &evt); err != nil {
 			logger.Error("decode battle.settled", zap.Error(err))
@@ -63,7 +63,7 @@ func main() {
 		}
 		return svc.HandleSettled(c, evt)
 	}); err != nil {
-		logger.Fatal("subscribe nats", zap.Error(err))
+		logger.Fatal("subscribe battle.settled", zap.Error(err))
 	}
 
 	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)

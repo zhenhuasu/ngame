@@ -22,9 +22,10 @@ import (
 	"ngame/pkg/idgen"
 	"ngame/pkg/registry"
 
+	"ngame/pkg/broker"
 	zlog "ngame/pkg/log"
+	"ngame/pkg/maintenance"
 	"ngame/pkg/mysql"
-	"ngame/pkg/natsx"
 	"ngame/pkg/outbox"
 	"ngame/pkg/redis"
 )
@@ -56,8 +57,11 @@ func main() {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
 	r := repo.New(db)
-	if err := r.AutoMigrate(); err != nil {
-		logger.Fatal("migrate", zap.Error(err))
+	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
+	if cfg.MySQL.AutoMigrateEnabled() {
+		if err := r.AutoMigrate(); err != nil {
+			logger.Fatal("migrate", zap.Error(err))
+		}
 	}
 
 	rdb, err := redis.Open(cfg.Redis)
@@ -80,25 +84,57 @@ func main() {
 	defer cfgConn.Close()
 	configCli := configv1.NewConfigClient(cfgConn)
 
-	natsCli, err := natsx.Connect(ctx, cfg.NATS.URL, cfg.NATS.Stream)
+	mq, err := broker.Open(ctx, cfg, logger)
 	if err != nil {
-		logger.Fatal("connect nats", zap.Error(err))
+		logger.Fatal("open broker", zap.Error(err))
 	}
-	defer natsCli.Close()
+	defer mq.Close()
 
 	// 本地消息表：战斗结算状态确认后先落 outbox，再由 relay 至少一次投递，
 	// 避免结算成功但奖励事件丢失；消费端按 battle_id 幂等。
-	outboxStore := outbox.NewStore(db)
-	if err := outboxStore.AutoMigrate(); err != nil {
-		logger.Fatal("migrate outbox", zap.Error(err))
+	outboxStore := outbox.NewStoreWithTable(db, cfg.MySQL.OutboxTable)
+	if cfg.MySQL.AutoMigrateEnabled() {
+		if err := outboxStore.AutoMigrate(); err != nil {
+			logger.Fatal("migrate outbox", zap.Error(err))
+		}
 	}
-	svc := service.New(state.NewStore(rdb), r, configCli, natsCli, outboxStore,
+	svc := service.New(state.NewStore(rdb), r, configCli, mq, outboxStore,
 		idgen.NewSnowflake(idgen.NodeFromHost(3)), cfg.Battle, logger)
 
-	// 后台 relay：轮询 outbox 并投递到 NATS，多副本间通过 SKIP LOCKED 抢占
-	outbox.Run(ctx, outboxStore, func(c context.Context, subject string, payload []byte) error {
-		return natsCli.Publish(c, subject, payload)
+	// 后台 relay：轮询 outbox 并投递到配置的 broker（本地 NATS / 生产 Kafka），
+	// 多副本间通过 SKIP LOCKED 抢占。
+	outbox.Run(ctx, outboxStore, func(c context.Context, subject, key string, payload []byte) error {
+		return mq.Publish(c, subject, key, payload)
 	}, time.Duration(cfg.Outbox.PollIntervalMs)*time.Millisecond, cfg.Outbox.BatchSize, logger)
+
+	// 大表分批清理：已发布 outbox、过期战斗记录与风控事件（0 表示禁用对应任务）
+	maintenance.Run(ctx, db, []maintenance.Task{
+		{
+			Name:       "outbox_published",
+			Table:      "outbox_event",
+			TimeColumn: "published_at",
+			ExtraWhere: "status = 'published' AND published_at IS NOT NULL",
+			OlderThan:  time.Duration(cfg.Retention.OutboxPublishedHours) * time.Hour,
+			BatchSize:  1000,
+			Pause:      100 * time.Millisecond,
+		},
+		{
+			Name:       "battle_record",
+			Table:      "battle_record",
+			TimeColumn: "created_at",
+			OlderThan:  time.Duration(cfg.Retention.BattleRecordDays) * 24 * time.Hour,
+			BatchSize:  1000,
+			Pause:      100 * time.Millisecond,
+		},
+		{
+			Name:       "risk_event",
+			Table:      "risk_event",
+			TimeColumn: "created_at",
+			OlderThan:  time.Duration(cfg.Retention.RiskEventDays) * 24 * time.Hour,
+			BatchSize:  1000,
+			Pause:      100 * time.Millisecond,
+		},
+	}, logger)
 
 	reg, err := registry.Register(etcdCli, cfg.Env, "battle", cfg.GRPCAddr, cfg.Etcd.TTL)
 	if err != nil {

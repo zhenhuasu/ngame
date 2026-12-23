@@ -1,0 +1,82 @@
+# VitessCluster 示例（需要集群安装 Vitess Operator，CRD 为 planetscale.com/v2）。
+# 该文件为部署模板，镜像版本、存储类、副本数与 Region/cell 名称请按实际环境调整。
+# 生产建议：
+#   - player_sharded 至少 4 个 hash 分片，global 1 个分片；
+#   - durabilityPolicy 使用 semi_sync，保证单 Region 故障 RPO=0；
+#   - tabletPools 至少包含 replica + rdonly，配合 read_dsn 做读写分离。
+apiVersion: planetscale.com/v2
+kind: VitessCluster
+metadata:
+  name: ngame-vitess
+  namespace: ngame
+spec:
+  images:
+    vtgate: vitess/lite:v20.0.1
+    vttablet: vitess/lite:v20.0.1
+    vtctld: vitess/lite:v20.0.1
+  cells:
+    - name: region1
+      gateway:
+        replicas: 2
+        service:
+          type: ClusterIP
+      mysql:
+        init:
+          resources: {}
+  keyspaces:
+    - name: global
+      durabilityPolicy: semi_sync
+      turndownPolicy: Immediate
+      partitionings:
+        - equal:
+            parts: 1
+            shardTemplate:
+              databaseInitScriptSecret:
+                name: ngame-vitess-schema-global
+                key: schema.sql
+              tabletPools:
+                - cell: region1
+                  type: replica
+                  replicas: 2
+                  dataVolumeClaimTemplate:
+                    accessModes: ["ReadWriteOnce"]
+                    resources:
+                      requests:
+                        storage: 20Gi
+                - cell: region1
+                  type: rdonly
+                  replicas: 1
+                  dataVolumeClaimTemplate:
+                    accessModes: ["ReadWriteOnce"]
+                    resources:
+                      requests:
+                        storage: 20Gi
+    - name: player_sharded
+      durabilityPolicy: semi_sync
+      turndownPolicy: Immediate
+      partitionings:
+        - equal:
+            parts: 4
+            shardTemplate:
+              databaseInitScriptSecret:
+                name: ngame-vitess-schema-sharded
+                key: schema.sql
+              tabletPools:
+                - cell: region1
+                  type: replica
+                  replicas: 2
+                  dataVolumeClaimTemplate:
+                    accessModes: ["ReadWriteOnce"]
+                    resources:
+                      requests:
+                        storage: 50Gi
+                - cell: region1
+                  type: rdonly
+                  replicas: 1
+                  dataVolumeClaimTemplate:
+                    accessModes: ["ReadWriteOnce"]
+                    resources:
+                      requests:
+                        storage: 50Gi
+  topologyReconciliation:
+    pruneKeyspaces: false

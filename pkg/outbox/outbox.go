@@ -26,15 +26,17 @@ const (
 
 // Event 是待投递的本地消息表记录。
 type Event struct {
-	ID          int64     `gorm:"primaryKey;autoIncrement:false"`
-	Subject     string    `gorm:"column:subject;size:128;index"`
-	Payload     []byte    `gorm:"column:payload;type:longblob"`
-	Status      string    `gorm:"column:status;size:16;index"`
-	RetryCount  int       `gorm:"column:retry_count"`
-	NextRetryAt time.Time `gorm:"column:next_retry_at;index"`
-	CreatedAt   time.Time `gorm:"column:created_at"`
+	ID      int64  `gorm:"primaryKey;autoIncrement:false"`
+	Subject string `gorm:"column:subject;size:128;index"`
+	// PartitionKey 是 Kafka 分区键（通常为 player_id），保证单玩家事件顺序。
+	PartitionKey string    `gorm:"column:partition_key;size:64"`
+	Payload      []byte    `gorm:"column:payload;type:longblob"`
+	Status       string    `gorm:"column:status;size:16;index:idx_outbox_status_retry,priority:1"`
+	RetryCount   int       `gorm:"column:retry_count"`
+	NextRetryAt  time.Time `gorm:"column:next_retry_at;index:idx_outbox_status_retry,priority:2"`
+	CreatedAt    time.Time `gorm:"column:created_at"`
 	// PublishedAt 使用指针，未发布时为 NULL；time.Time 零值在 MySQL 严格模式下会被拒绝。
-	PublishedAt *time.Time `gorm:"column:published_at"`
+	PublishedAt *time.Time `gorm:"column:published_at;index:idx_outbox_published_at"`
 }
 
 // TableName 指定表名。
@@ -42,16 +44,32 @@ func (Event) TableName() string { return "outbox_event" }
 
 // Store 封装 outbox 表操作。
 type Store struct {
-	db *gorm.DB
+	db    *gorm.DB
+	table string
 }
 
-// NewStore 创建 Store。
+// NewStore 创建 Store，使用默认表名 outbox_event。
 func NewStore(db *gorm.DB) *Store {
-	return &Store{db: db}
+	return NewStoreWithTable(db, "")
+}
+
+// NewStoreWithTable 创建使用指定表名的 Store；table 为空时回退到 outbox_event。
+// table 可以是 Vitess 限定表名（如 "global.outbox_event"），GORM 会按库名.表名生成 SQL。
+func NewStoreWithTable(db *gorm.DB, table string) *Store {
+	if table == "" {
+		table = "outbox_event"
+	}
+	return &Store{db: db, table: table}
 }
 
 // AutoMigrate 自动迁移 outbox 表。
+//
+// 自定义表名（例如 Vitess 跨 keyspace 的 global.outbox_event）由 SQL 迁移管理，
+// 这里不执行 AutoMigrate，避免在错误的默认库中建表。
 func (s *Store) AutoMigrate() error {
+	if s.table != "outbox_event" {
+		return nil
+	}
 	return s.db.AutoMigrate(&Event{})
 }
 
@@ -66,14 +84,14 @@ func (s *Store) Add(ctx context.Context, evt *Event) error {
 	if evt.NextRetryAt.IsZero() {
 		evt.NextRetryAt = evt.CreatedAt
 	}
-	return s.db.WithContext(ctx).Create(evt).Error
+	return s.db.WithContext(ctx).Table(s.table).Create(evt).Error
 }
 
 // RelayOnce 拉取一批到期事件并投递。
 //
-// publish 返回错误时事件保留 pending 并按指数退避延后重试；
+// publish(subject, partitionKey, payload) 返回错误时事件保留 pending 并按指数退避延后重试；
 // 返回 nil 时标记 published。返回值为本轮成功投递条数。
-func (s *Store) RelayOnce(ctx context.Context, publish func(context.Context, string, []byte) error, limit int) (int, error) {
+func (s *Store) RelayOnce(ctx context.Context, publish func(context.Context, string, string, []byte) error, limit int) (int, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -81,7 +99,8 @@ func (s *Store) RelayOnce(ctx context.Context, publish func(context.Context, str
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var events []Event
 		now := time.Now()
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+		err := tx.Table(s.table).
+			Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 			Where("status = ? AND next_retry_at <= ?", StatusPending, now).
 			Order("id ASC").
 			Limit(limit).
@@ -91,13 +110,13 @@ func (s *Store) RelayOnce(ctx context.Context, publish func(context.Context, str
 		}
 		for i := range events {
 			evt := &events[i]
-			if err := publish(ctx, evt.Subject, evt.Payload); err != nil {
+			if err := publish(ctx, evt.Subject, evt.PartitionKey, evt.Payload); err != nil {
 				// 指数退避：1s、2s、4s... 上限 60s，避免下游故障时高频空转
 				backoff := time.Duration(1<<min(evt.RetryCount, 6)) * time.Second
 				if backoff > 60*time.Second {
 					backoff = 60 * time.Second
 				}
-				if uerr := tx.Model(&Event{}).
+				if uerr := tx.Table(s.table).
 					Where("id = ?", evt.ID).
 					Updates(map[string]any{
 						"retry_count":   gorm.Expr("retry_count + 1"),
@@ -107,7 +126,7 @@ func (s *Store) RelayOnce(ctx context.Context, publish func(context.Context, str
 				}
 				continue
 			}
-			if uerr := tx.Model(&Event{}).
+			if uerr := tx.Table(s.table).
 				Where("id = ?", evt.ID).
 				Updates(map[string]any{
 					"status":       StatusPublished,
@@ -127,7 +146,7 @@ func (s *Store) RelayOnce(ctx context.Context, publish func(context.Context, str
 
 // Run 启动后台 relay 循环，直到 ctx 结束。
 // interval<=0 时默认 200ms，batch<=0 时默认 50。
-func Run(ctx context.Context, store *Store, publish func(context.Context, string, []byte) error, interval time.Duration, batch int, logger *zap.Logger) {
+func Run(ctx context.Context, store *Store, publish func(context.Context, string, string, []byte) error, interval time.Duration, batch int, logger *zap.Logger) {
 	if interval <= 0 {
 		interval = 200 * time.Millisecond
 	}

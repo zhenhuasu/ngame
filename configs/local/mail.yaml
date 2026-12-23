@@ -11,6 +11,7 @@ mysql:
   max_open: 50
   max_idle: 10
   max_lifetime: 3600
+  auto_migrate: true
 redis:
   addr: "${REDIS_ADDR:-127.0.0.1:6379}"
   password: "${REDIS_PASSWORD:-}"
@@ -44,3 +45,21 @@ cache:
   profile_ttl_seconds: 2
   mail_ttl_seconds: 2
   local_ttl_seconds: 1
+
+# 消息中间件：本地默认 NATS，设置 MQ_DRIVER=kafka 可切换到 Kafka
+mq:
+  driver: "${MQ_DRIVER:-nats}"
+  brokers:
+    - "${KAFKA_BROKER:-127.0.0.1:9092}"
+  topic_prefix: "ngame."
+  group_prefix: "ngame-"
+kafka:
+  required_acks: "all"
+  compression: "snappy"
+  sasl_username: ""
+  sasl_password: ""
+  tls_enabled: false
+
+# 邮件道具发放策略
+mail:
+  async_item_grant: ${MAIL_ASYNC_ITEM_GRANT:-false}
