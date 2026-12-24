@@ -81,6 +81,7 @@ type startData struct {
 	BattleID      string `json:"battle_id"`
 	Seed          uint64 `json:"seed"`
 	ConfigVersion int32  `json:"config_version"`
+	EngineVersion int32  `json:"engine_version"`
 	ConfigJSON    string `json:"config_json"`
 }
 
@@ -182,11 +183,15 @@ func run(c *client, device string) error {
 	fmt.Printf("2. profile ok: player_id=%d gold=%d\n", profile.PlayerID, profile.Gold)
 
 	// 3. 开局，拿 seed 与关卡配置
-	start, err := startBattle(c)
+	start, err := startBattleStage(c, 1)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("3. battle start ok: battle_id=%s config_version=%d\n", start.BattleID, start.ConfigVersion)
+	if start.EngineVersion != engine.EngineVersionLegacy {
+		return fmt.Errorf("legacy stage engine_version=%d, want %d", start.EngineVersion, engine.EngineVersionLegacy)
+	}
+	fmt.Printf("3. battle start ok: battle_id=%s config_version=%d engine_version=%d\n",
+		start.BattleID, start.ConfigVersion, start.EngineVersion)
 
 	// 4. 本地引擎模拟
 	var cfg engine.Config
@@ -1066,7 +1071,7 @@ func run(c *client, device string) error {
 	if p1 == nil || p2 == nil || p3 == nil || !p1.Unlocked || p2.Unlocked || p3.Unlocked {
 		return fmt.Errorf("new player stage unlock unexpected: p1=%+v p2=%+v p3=%+v", p1, p2, p3)
 	}
-	fmt.Printf("27.1 new player stage catalog ok: only stage 1 unlocked\n")
+	fmt.Printf("27.1 new player stage catalog ok: stage 1 unlocked, stage 2/3 locked\n")
 
 	resp, err = poorClient.do(http.MethodPost, "/api/v1/towers/1/upgrade", map[string]any{
 		"biz_id": "smoke-poor-unlock",
@@ -1088,12 +1093,80 @@ func run(c *client, device string) error {
 	}
 	fmt.Printf("28. tower insufficient balance rejected as expected: code=%d msg=%s\n", resp.Code, resp.Msg)
 
+	// 29. 阶段二新机制关卡（关卡 4）：多攻击模式/元素伤害/飞行/分裂/Boss/技能/波次奖励与提前召唤
+	// 本地引擎模拟通关后诚实上报，服务端按开局 engine_version=2 重放校验应通过
+	start4, err := startBattleStage(c, 4)
+	if err != nil {
+		return err
+	}
+	var cfg4 engine.Config
+	if err := json.Unmarshal([]byte(start4.ConfigJSON), &cfg4); err != nil {
+		return fmt.Errorf("parse phase2 stage config: %w", err)
+	}
+	if start4.EngineVersion != engine.EngineVersionMechanics || cfg4.EngineVersion != engine.EngineVersionMechanics {
+		return fmt.Errorf("phase2 stage engine_version mismatch: reply=%d config=%d",
+			start4.EngineVersion, cfg4.EngineVersion)
+	}
+	if cfg4.Mode != engine.ModeChallenge || len(cfg4.Skills) == 0 {
+		return fmt.Errorf("phase2 stage missing mechanics: mode=%s skills=%d", cfg4.Mode, len(cfg4.Skills))
+	}
+	actions4 := phase2Actions()
+	result4 := engine.Run(start4.Seed, cfg4, actions4)
+	if !result4.Won || result4.Leaked != 0 || result4.Killed != 10 {
+		return fmt.Errorf("phase2 stage local simulation unexpected: %+v", result4)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	resp, err = c.do(http.MethodPost, "/api/v1/battle/settle", map[string]any{
+		"battle_id":      start4.BattleID,
+		"actions":        actions4,
+		"claimed_result": result4,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("phase2 settle honest: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	fmt.Printf("29. phase2 mechanics stage ok: battle_id=%s stars=%d killed=%d ticks=%d gold=%d\n",
+		start4.BattleID, result4.Stars, result4.Killed, result4.Ticks, result4.Gold)
+
+	// 30. 新机制关卡篡改结算结果（修改 tick/金币）应被重放校验拒绝
+	start5, err := startBattleStage(c, 4)
+	if err != nil {
+		return err
+	}
+	var cfg5 engine.Config
+	if err := json.Unmarshal([]byte(start5.ConfigJSON), &cfg5); err != nil {
+		return fmt.Errorf("parse phase2 stage config: %w", err)
+	}
+	result5 := engine.Run(start5.Seed, cfg5, actions4)
+	tampered5 := result5
+	tampered5.Ticks += 777
+	tampered5.Gold += 500
+	time.Sleep(1100 * time.Millisecond)
+	resp, err = c.do(http.MethodPost, "/api/v1/battle/settle", map[string]any{
+		"battle_id":      start5.BattleID,
+		"actions":        actions4,
+		"claimed_result": tampered5,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("phase2 tampered result was accepted")
+	}
+	fmt.Printf("30. phase2 tampered settle rejected as expected: code=%d msg=%s\n", resp.Code, resp.Msg)
+
 	return nil
 }
 
 func startBattle(c *client) (*startData, error) {
+	return startBattleStage(c, 1)
+}
+
+func startBattleStage(c *client, stageID int32) (*startData, error) {
 	var start startData
-	resp, err := c.do(http.MethodPost, "/api/v1/battle/start", map[string]any{"stage_id": 1}, &start)
+	resp, err := c.do(http.MethodPost, "/api/v1/battle/start", map[string]any{"stage_id": stageID}, &start)
 	if err != nil {
 		return nil, err
 	}
@@ -1104,6 +1177,20 @@ func startBattle(c *client) (*startData, error) {
 		return nil, fmt.Errorf("battle start returned empty data")
 	}
 	return &start, nil
+}
+
+// phase2Actions 构造关卡 4 的通关操作序列：
+// 先在三个塔位建造连锁魔法塔/范围炮塔/连锁魔法塔，提前召唤飞行波，
+// 再在敌人密集路段释放两次陨石技能。
+func phase2Actions() []engine.Action {
+	return []engine.Action{
+		{Tick: 0, Type: engine.ActionBuild, SlotID: 1, Param: 2},
+		{Tick: 5, Type: engine.ActionBuild, SlotID: 0, Param: 1},
+		{Tick: 10, Type: engine.ActionBuild, SlotID: 2, Param: 2},
+		{Tick: 40, Type: engine.ActionCallWave, Param: 1},
+		{Tick: 55, Type: engine.ActionSkill, Param: 1, TargetX: 800 * engine.Scale, TargetY: 500 * engine.Scale},
+		{Tick: 110, Type: engine.ActionSkill, Param: 1, TargetX: 1000 * engine.Scale, TargetY: 500 * engine.Scale},
+	}
 }
 
 // sampleActions 构造一段对默认关卡合法的操作序列：造两座塔并升级第一座。

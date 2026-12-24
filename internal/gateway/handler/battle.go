@@ -31,6 +31,7 @@ func (h *Handlers) StartBattle(c *gin.Context) {
 		"battle_id":      resp.GetBattleId(),
 		"seed":           resp.GetSeed(),
 		"config_version": resp.GetConfigVersion(),
+		"engine_version": resp.GetEngineVersion(),
 		"config_json":    resp.GetConfigJson(),
 	})
 }
@@ -40,6 +41,9 @@ type settleAction struct {
 	Type   int32 `json:"type" binding:"required"`
 	SlotID int32 `json:"slot_id"`
 	Param  int32 `json:"param"`
+	// 技能指向类操作的目标定点坐标，旧客户端不传按 0 处理。
+	TargetX int64 `json:"target_x"`
+	TargetY int64 `json:"target_y"`
 }
 
 type settleResult struct {
@@ -68,10 +72,12 @@ func (h *Handlers) SettleBattle(c *gin.Context) {
 	actions := make([]*battlev1.Action, 0, len(req.Actions))
 	for _, a := range req.Actions {
 		actions = append(actions, &battlev1.Action{
-			Tick:   a.Tick,
-			Type:   a.Type,
-			SlotId: a.SlotID,
-			Param:  a.Param,
+			Tick:    a.Tick,
+			Type:    a.Type,
+			SlotId:  a.SlotID,
+			Param:   a.Param,
+			TargetX: a.TargetX,
+			TargetY: a.TargetY,
 		})
 	}
 	resp, err := h.Battle.Settle(c.Request.Context(), &battlev1.SettleRequest{

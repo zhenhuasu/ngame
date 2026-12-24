@@ -4,12 +4,34 @@ package engine
 type Enemy struct {
 	ID       int32
 	ConfigID int32
+	WaveIdx  int32
+	PathIdx  int32
 	HP       int64
+	MaxHP    int64
 	Dist     int64 // 已沿路径行进的距离（定点）
 	Speed    int64
 	Damage   int64
 	Reward   int64
 	Alive    bool
+
+	// 阶段二机制运行时字段；零值等价于阶段一行为。
+	Armor         int64
+	MagicResist   int64
+	Shield        int64
+	Flying        bool
+	Boss          bool
+	HealPerTick   int64
+	ImmuneToSlow  bool
+	EnragePercent int32
+	Enraged       bool
+	SplitEnemyID  int32
+	SplitCount    int32
+
+	// 控制状态：减速按最强效果覆盖，眩晕与冰冻期间停止移动。
+	SlowPercent   int32
+	SlowRemaining int32
+	StunRemaining int32
+	FreezeRemain  int32
 }
 
 // Tower 是运行时的防御塔实例。
@@ -23,10 +45,28 @@ type Tower struct {
 	Alive    bool
 }
 
+// runtimeWave 是波次的运行时状态，同时承载静态 WaveConfig 与生成/结算进度。
+//
+// 无尽模式的波次在运行时按确定性公式生成，因此统一用 runtimeWave 管理，
+// 旧模式由 cfg.Waves 初始化，逻辑与阶段一保持一致。
+type runtimeWave struct {
+	WaveConfig
+	startTick     int32
+	spawned       int32
+	alive         int32
+	timer         int32
+	rewarded      bool
+	hpScaleBP     int64
+	speedScaleBP  int64
+	rewardScaleBP int64
+	damageScaleBP int64
+}
+
 // Simulation 持有单局战斗的完整状态。
 type Simulation struct {
 	cfg  Config
 	rng  *Rand
+	seed uint64
 	tick int32
 
 	gold   int64
@@ -35,8 +75,8 @@ type Simulation struct {
 	enemies []*Enemy
 	towers  []*Tower
 
-	segLen   []int64 // 每段路径长度，预计算避免重复开方
-	totalLen int64   // 路径总长度
+	// paths 预计算每条路径的分段长度与总长度，避免重复开方。
+	paths []pathData
 
 	nextEnemyID int32
 	nextTowerID int32
@@ -44,8 +84,13 @@ type Simulation struct {
 	killed int32
 	leaked int32
 
-	waveSpawned []int32
-	waveTimer   []int32
+	waves []runtimeWave
+
+	skillReady []int32
+	skillIndex map[int32]int
+
+	nextEndlessWave  int32
+	nextEndlessStart int32
 
 	actions   []Action
 	actionIdx int
@@ -57,17 +102,26 @@ type Simulation struct {
 // New 构造一局模拟。配置应已通过 Validate。
 func New(seed uint64, cfg Config) *Simulation {
 	s := &Simulation{
-		cfg:         cfg,
-		rng:         NewRand(seed),
-		gold:        cfg.StartGold,
-		baseHP:      cfg.BaseHP,
-		waveSpawned: make([]int32, len(cfg.Waves)),
-		waveTimer:   make([]int32, len(cfg.Waves)),
+		cfg:        cfg,
+		rng:        NewRand(seed),
+		seed:       seed,
+		gold:       cfg.StartGold,
+		baseHP:     cfg.BaseHP,
+		skillReady: make([]int32, len(cfg.Skills)),
+		skillIndex: make(map[int32]int, len(cfg.Skills)),
 	}
-	for i := 0; i+1 < len(cfg.Path); i++ {
-		l := isqrt(distSq(cfg.Path[i], cfg.Path[i+1]))
-		s.segLen = append(s.segLen, l)
-		s.totalLen += l
+	for i := range cfg.Skills {
+		s.skillIndex[cfg.Skills[i].ID] = i
+	}
+	s.paths = buildPaths(cfg.effectivePaths())
+	if normalizeMode(cfg.Mode) == ModeEndless {
+		// 无尽模式波次在运行时生成，忽略静态 Waves。
+		s.waves = make([]runtimeWave, 0, 8)
+	} else {
+		s.waves = make([]runtimeWave, len(cfg.Waves))
+		for i, w := range cfg.Waves {
+			s.waves[i] = runtimeWave{WaveConfig: w, startTick: w.StartTick}
+		}
 	}
 	return s
 }
@@ -114,6 +168,10 @@ func (s *Simulation) applyAction(a Action) {
 		s.upgrade(a.SlotID)
 	case ActionSell:
 		s.sell(a.SlotID)
+	case ActionSkill:
+		s.applySkill(a)
+	case ActionCallWave:
+		s.callWave(a.Param)
 	}
 }
 
@@ -185,122 +243,6 @@ func (s *Simulation) towerAtSlot(slotID int32) *Tower {
 	return nil
 }
 
-// spawnWaves 按波次配置刷怪。
-func (s *Simulation) spawnWaves() {
-	for i := range s.cfg.Waves {
-		w := s.cfg.Waves[i]
-		if s.tick < w.StartTick || s.waveSpawned[i] >= w.Count {
-			continue
-		}
-		if s.waveTimer[i] > 0 {
-			s.waveTimer[i]--
-			continue
-		}
-		ec, ok := s.cfg.findEnemy(w.EnemyID)
-		if !ok {
-			continue
-		}
-		s.nextEnemyID++
-		s.enemies = append(s.enemies, &Enemy{
-			ID:       s.nextEnemyID,
-			ConfigID: w.EnemyID,
-			HP:       ec.HP,
-			Speed:    ec.Speed,
-			Damage:   ec.Damage,
-			Reward:   ec.Reward,
-			Alive:    true,
-		})
-		s.waveSpawned[i]++
-		s.waveTimer[i] = w.IntervalTicks
-	}
-}
-
-// moveEnemies 推进敌人位置；到达终点则对基地造成伤害并计为漏怪。
-func (s *Simulation) moveEnemies() {
-	for _, e := range s.enemies {
-		if !e.Alive {
-			continue
-		}
-		e.Dist += e.Speed
-		if e.Dist >= s.totalLen {
-			s.baseHP -= e.Damage
-			if s.baseHP < 0 {
-				s.baseHP = 0
-			}
-			e.Alive = false
-			s.leaked++
-		}
-	}
-}
-
-// towerAttack 让所有塔攻击。目标选择规则固定：射程内行进距离最远者，
-// 距离相同取 ID 较小者，保证重放一致。
-func (s *Simulation) towerAttack() {
-	for _, t := range s.towers {
-		if !t.Alive {
-			continue
-		}
-		tc, ok := s.cfg.findTower(t.ConfigID)
-		if !ok {
-			continue
-		}
-		if t.Cooldown > 0 {
-			t.Cooldown--
-			continue
-		}
-		r2 := tc.Range * tc.Range
-		var target *Enemy
-		for _, e := range s.enemies {
-			if !e.Alive {
-				continue
-			}
-			if distSq(s.posAt(e.Dist), Point{X: t.X, Y: t.Y}) > r2 {
-				continue
-			}
-			if target == nil || e.Dist > target.Dist || (e.Dist == target.Dist && e.ID < target.ID) {
-				target = e
-			}
-		}
-		if target == nil {
-			continue
-		}
-		target.HP -= tc.Damage * int64(t.Level)
-		if target.HP <= 0 {
-			target.Alive = false
-			s.killed++
-			s.gold += target.Reward
-		}
-		t.Cooldown = tc.IntervalTicks
-	}
-}
-
-// posAt 返回沿路径行进 dist 后的定点坐标。
-func (s *Simulation) posAt(dist int64) Point {
-	if len(s.cfg.Path) == 0 {
-		return Point{}
-	}
-	if dist <= 0 {
-		return s.cfg.Path[0]
-	}
-	remain := dist
-	for i := 0; i < len(s.segLen); i++ {
-		if remain <= s.segLen[i] {
-			from := s.cfg.Path[i]
-			to := s.cfg.Path[i+1]
-			l := s.segLen[i]
-			if l == 0 {
-				return to
-			}
-			return Point{
-				X: from.X + (to.X-from.X)*remain/l,
-				Y: from.Y + (to.Y-from.Y)*remain/l,
-			}
-		}
-		remain -= s.segLen[i]
-	}
-	return s.cfg.Path[len(s.cfg.Path)-1]
-}
-
 // compactEnemies 原地压缩，移除已死亡敌人，保持原有顺序。
 func (s *Simulation) compactEnemies() {
 	alive := s.enemies[:0]
@@ -318,9 +260,16 @@ func (s *Simulation) checkEnd() {
 		s.done, s.won = true, false
 		return
 	}
+	if normalizeMode(s.cfg.Mode) == ModeEndless {
+		// 无尽模式没有“全部波次刷完”这一终点，坚持到 MaxTick 且基地存活即视为通关。
+		if s.tick >= s.cfg.MaxTick {
+			s.done, s.won = true, true
+		}
+		return
+	}
 	allSpawned := true
-	for i := range s.cfg.Waves {
-		if s.waveSpawned[i] < s.cfg.Waves[i].Count {
+	for i := range s.waves {
+		if s.waves[i].spawned < s.waves[i].Count {
 			allSpawned = false
 			break
 		}

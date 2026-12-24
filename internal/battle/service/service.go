@@ -147,7 +147,10 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 	}
 
 	towerLevels := s.loadTowerLevels(ctx, req.GetPlayerId())
+	engineVersion := engine.NormalizeEngineVersion(base.EngineVersion)
+	base.EngineVersion = engineVersion
 	effective := s.buildEffectiveConfig(ctx, base, towerLevels)
+	effective.EngineVersion = engineVersion
 	if err := effective.Validate(); err != nil {
 		s.logger.Error("invalid effective stage config",
 			zap.Int32("stage_id", req.GetStageId()), zap.Error(err))
@@ -171,6 +174,7 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 		StageID:           req.GetStageId(),
 		Seed:              seed,
 		ConfigVersion:     stage.GetVersion(),
+		EngineVersion:     engineVersion,
 		BaseConfigVersion: stage.GetVersion(),
 		TowerLevels:       towerLevels,
 		Status:            state.StatusPending,
@@ -186,6 +190,7 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 		Seed:          seed,
 		ConfigVersion: stage.GetVersion(),
 		ConfigJson:    string(effectiveJSON),
+		EngineVersion: engineVersion,
 	}, nil
 }
 
@@ -354,15 +359,32 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 	if err := json.Unmarshal([]byte(stage.GetConfigJson()), &ec); err != nil {
 		return nil, status.Error(codes.Internal, "invalid battle config")
 	}
+	// 按战斗态快照锁定引擎规则版本：旧战斗态无该字段时回退到配置自身版本（零值=1）。
+	engineVersion, err := resolveEngineVersion(st.EngineVersion, ec.EngineVersion)
+	if err != nil {
+		s.logger.Error("unsupported battle engine version",
+			zap.String("battle_id", st.BattleID),
+			zap.Int32("engine_version", st.EngineVersion),
+			zap.Error(err))
+		return nil, status.Error(codes.Internal, "unsupported engine version")
+	}
+	ec.EngineVersion = engineVersion
 	ec = s.buildEffectiveConfig(ctx, ec, st.TowerLevels)
+	if err := ec.Validate(); err != nil {
+		s.logger.Error("invalid battle effective config",
+			zap.String("battle_id", st.BattleID), zap.Error(err))
+		return nil, status.Error(codes.Internal, "invalid battle config")
+	}
 
 	actions := make([]engine.Action, 0, len(req.GetActions()))
 	for _, a := range req.GetActions() {
 		actions = append(actions, engine.Action{
-			Tick:   a.GetTick(),
-			Type:   a.GetType(),
-			SlotID: a.GetSlotId(),
-			Param:  a.GetParam(),
+			Tick:    a.GetTick(),
+			Type:    a.GetType(),
+			SlotID:  a.GetSlotId(),
+			Param:   a.GetParam(),
+			TargetX: a.GetTargetX(),
+			TargetY: a.GetTargetY(),
 		})
 	}
 
@@ -639,16 +661,17 @@ func (s *Service) saveRecord(ctx context.Context, st *state.BattleState, actions
 	rj, _ := json.Marshal(result)
 	now := time.Now()
 	rec := &model.BattleRecord{
-		ID:          s.ids.Next(),
-		BattleID:    st.BattleID,
-		PlayerID:    st.PlayerID,
-		StageID:     st.StageID,
-		Seed:        st.Seed,
-		ActionsJSON: string(aj),
-		ResultJSON:  string(rj),
-		Verified:    verified,
-		VerifyMode:  mode,
-		CreatedAt:   now,
+		ID:            s.ids.Next(),
+		BattleID:      st.BattleID,
+		PlayerID:      st.PlayerID,
+		StageID:       st.StageID,
+		EngineVersion: engine.NormalizeEngineVersion(st.EngineVersion),
+		Seed:          st.Seed,
+		ActionsJSON:   string(aj),
+		ResultJSON:    string(rj),
+		Verified:      verified,
+		VerifyMode:    mode,
+		CreatedAt:     now,
 	}
 	if err := s.repo.Create(ctx, rec); err != nil {
 		s.logger.Error("save battle record", zap.String("battle_id", st.BattleID), zap.Error(err))
@@ -672,6 +695,22 @@ func (s *Service) saveRecord(ctx context.Context, st *state.BattleState, actions
 		return
 	}
 	s.enqueueEvent(ctx, event.SubjectBattleRecorded, strconv.FormatInt(st.PlayerID, 10), recorded)
+}
+
+// resolveEngineVersion 确定本场结算使用的引擎规则版本。
+//
+// 开局战斗态保存的 EngineVersion 优先，保证配置后续升级规则版本也不影响在途战斗；
+// 阶段一遗留战斗态没有该字段（<=0）时回退到基础配置自身版本（零值按 1）。
+// 超过当前引擎支持版本时返回错误，由调用方拒绝结算而非用新规则误重放。
+func resolveEngineVersion(stateVersion, configVersion int32) (int32, error) {
+	v := stateVersion
+	if v <= 0 {
+		v = engine.NormalizeEngineVersion(configVersion)
+	}
+	if v > engine.CurrentEngineVersion {
+		return 0, fmt.Errorf("unsupported engine version %d (max %d)", v, engine.CurrentEngineVersion)
+	}
+	return v, nil
 }
 
 func (s *Service) battleTTL() time.Duration {

@@ -79,6 +79,8 @@ type StartReply struct {
 	Seed          uint64                 `protobuf:"varint,2,opt,name=seed,proto3" json:"seed,omitempty"`
 	ConfigVersion int32                  `protobuf:"varint,3,opt,name=config_version,json=configVersion,proto3" json:"config_version,omitempty"`
 	ConfigJson    string                 `protobuf:"bytes,4,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
+	// EngineVersion 是开局锁定的引擎规则版本（零值归一为 1），与 config_json 中一致。
+	EngineVersion int32 `protobuf:"varint,5,opt,name=engine_version,json=engineVersion,proto3" json:"engine_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -141,13 +143,23 @@ func (x *StartReply) GetConfigJson() string {
 	return ""
 }
 
+func (x *StartReply) GetEngineVersion() int32 {
+	if x != nil {
+		return x.EngineVersion
+	}
+	return 0
+}
+
 // Action 是客户端上报的一次操作，与 engine.Action 字段一一对应。
 type Action struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tick          int32                  `protobuf:"varint,1,opt,name=tick,proto3" json:"tick,omitempty"`
-	Type          int32                  `protobuf:"varint,2,opt,name=type,proto3" json:"type,omitempty"`
-	SlotId        int32                  `protobuf:"varint,3,opt,name=slot_id,json=slotId,proto3" json:"slot_id,omitempty"`
-	Param         int32                  `protobuf:"varint,4,opt,name=param,proto3" json:"param,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Tick   int32                  `protobuf:"varint,1,opt,name=tick,proto3" json:"tick,omitempty"`
+	Type   int32                  `protobuf:"varint,2,opt,name=type,proto3" json:"type,omitempty"`
+	SlotId int32                  `protobuf:"varint,3,opt,name=slot_id,json=slotId,proto3" json:"slot_id,omitempty"`
+	Param  int32                  `protobuf:"varint,4,opt,name=param,proto3" json:"param,omitempty"`
+	// 技能指向类操作的目标定点坐标；阶段一旧操作留空即可。
+	TargetX       int64 `protobuf:"varint,5,opt,name=target_x,json=targetX,proto3" json:"target_x,omitempty"`
+	TargetY       int64 `protobuf:"varint,6,opt,name=target_y,json=targetY,proto3" json:"target_y,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -206,6 +218,20 @@ func (x *Action) GetSlotId() int32 {
 func (x *Action) GetParam() int32 {
 	if x != nil {
 		return x.Param
+	}
+	return 0
+}
+
+func (x *Action) GetTargetX() int64 {
+	if x != nil {
+		return x.TargetX
+	}
+	return 0
+}
+
+func (x *Action) GetTargetY() int64 {
+	if x != nil {
+		return x.TargetY
 	}
 	return 0
 }
@@ -714,19 +740,22 @@ const file_battle_v1_battle_proto_rawDesc = "" +
 	"\x16battle/v1/battle.proto\x12\tbattle.v1\"F\n" +
 	"\fStartRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
-	"\bstage_id\x18\x02 \x01(\x05R\astageId\"\x85\x01\n" +
+	"\bstage_id\x18\x02 \x01(\x05R\astageId\"\xac\x01\n" +
 	"\n" +
 	"StartReply\x12\x1b\n" +
 	"\tbattle_id\x18\x01 \x01(\tR\bbattleId\x12\x12\n" +
 	"\x04seed\x18\x02 \x01(\x04R\x04seed\x12%\n" +
 	"\x0econfig_version\x18\x03 \x01(\x05R\rconfigVersion\x12\x1f\n" +
 	"\vconfig_json\x18\x04 \x01(\tR\n" +
-	"configJson\"_\n" +
+	"configJson\x12%\n" +
+	"\x0eengine_version\x18\x05 \x01(\x05R\rengineVersion\"\x95\x01\n" +
 	"\x06Action\x12\x12\n" +
 	"\x04tick\x18\x01 \x01(\x05R\x04tick\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\x05R\x04type\x12\x17\n" +
 	"\aslot_id\x18\x03 \x01(\x05R\x06slotId\x12\x14\n" +
-	"\x05param\x18\x04 \x01(\x05R\x05param\"\xa3\x01\n" +
+	"\x05param\x18\x04 \x01(\x05R\x05param\x12\x19\n" +
+	"\btarget_x\x18\x05 \x01(\x03R\atargetX\x12\x19\n" +
+	"\btarget_y\x18\x06 \x01(\x03R\atargetY\"\xa3\x01\n" +
 	"\x06Result\x12\x10\n" +
 	"\x03won\x18\x01 \x01(\bR\x03won\x12\x14\n" +
 	"\x05stars\x18\x02 \x01(\x05R\x05stars\x12\x16\n" +

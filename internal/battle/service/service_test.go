@@ -159,4 +159,51 @@ func TestLoadTowerLevelsAndEffectiveConfig(t *testing.T) {
 	if plain.Towers[0].Damage != 50 {
 		t.Fatalf("empty levels should keep base stats: %+v", plain.Towers[0])
 	}
+
+	// 阶段二字段（引擎版本、技能、多路径等）必须随有效配置原样保留
+	phase2 := engine.DefaultStage()
+	phase2.EngineVersion = engine.EngineVersionMechanics
+	phase2.Mode = engine.ModeChallenge
+	phase2.Paths = [][]engine.Point{phase2.Path, phase2.Path}
+	phase2.Skills = []engine.SkillConfig{{ID: 1, Damage: 100, Radius: 500 * engine.Scale}}
+	phase2.Towers[0].AttackMode = engine.AttackModeAOE
+	phase2.Towers[0].SplashRadius = 100 * engine.Scale
+	eff2 := engine.ApplyTowerLevels(phase2, []engine.TowerGrowth{{TowerID: 1, DamageGrowthBP: 2000}}, map[int32]int32{1: 2})
+	if eff2.EngineVersion != engine.EngineVersionMechanics || eff2.Mode != engine.ModeChallenge ||
+		len(eff2.Paths) != 2 || len(eff2.Skills) != 1 ||
+		eff2.Towers[0].AttackMode != engine.AttackModeAOE || eff2.Towers[0].SplashRadius != 100*engine.Scale {
+		t.Fatalf("effective config lost phase2 fields: %+v", eff2)
+	}
+}
+
+// TestResolveEngineVersion 验证结算引擎版本的快照优先、旧战斗态回退与版本上限校验。
+func TestResolveEngineVersion(t *testing.T) {
+	cases := []struct {
+		name         string
+		stateVersion int32
+		configVer    int32
+		want         int32
+		wantErr      bool
+	}{
+		{"snapshot wins", engine.EngineVersionMechanics, engine.EngineVersionLegacy, engine.EngineVersionMechanics, false},
+		{"legacy snapshot zero falls back to config", 0, engine.EngineVersionMechanics, engine.EngineVersionMechanics, false},
+		{"legacy snapshot zero and config zero normalize 1", 0, 0, engine.EngineVersionLegacy, false},
+		{"negative snapshot falls back", -1, engine.EngineVersionMechanics, engine.EngineVersionMechanics, false},
+		{"unsupported snapshot rejects", engine.CurrentEngineVersion + 1, engine.EngineVersionLegacy, 0, true},
+		{"unsupported config rejects", 0, engine.CurrentEngineVersion + 1, 0, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := resolveEngineVersion(tc.stateVersion, tc.configVer)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got version %d", got)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("got version=%d err=%v, want %d", got, err, tc.want)
+			}
+		})
+	}
 }

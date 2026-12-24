@@ -28,6 +28,9 @@ type BattleState struct {
 	StageID       int32  `json:"stage_id"`
 	Seed          uint64 `json:"seed"`
 	ConfigVersion int32  `json:"config_version"`
+	// EngineVersion 是开局时基础配置携带的引擎规则版本（零值归一为 1），
+	// 阶段二新机制需要按版本审计与后续兼容校验，因此随战斗态一并快照。
+	EngineVersion int32 `json:"engine_version,omitempty"`
 	// BaseConfigVersion 是基础关卡配置版本（与 ConfigVersion 相同）。
 	// 有效配置（叠加塔等级后）不单独落版本，结算按 base 版本 + 塔等级快照重建，
 	// 既保证重放一致，又避免把数 KB 的 effective config 写进每个在线战斗态。

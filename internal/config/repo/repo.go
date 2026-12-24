@@ -52,6 +52,8 @@ func stageTemplate(stageID int32) engine.Config {
 			{StartTick: 200, EnemyID: 1, Count: 6, IntervalTicks: 10},
 		}
 		return cfg
+	case 4:
+		return phase2StageTemplate(cfg)
 	default:
 		cfg.BaseHP = 1200
 		cfg.StartGold = 500
@@ -64,12 +66,65 @@ func stageTemplate(stageID int32) engine.Config {
 	}
 }
 
+// phase2StageTemplate 构造阶段二新机制演示关卡（多攻击模式/元素伤害/飞行/分裂/Boss/主动技能/
+// 波次奖励与提前召唤），用于本地冒烟验证引擎扩展可通关且重放一致。
+func phase2StageTemplate(cfg engine.Config) engine.Config {
+	cfg.EngineVersion = engine.EngineVersionMechanics
+	cfg.Mode = engine.ModeChallenge
+	cfg.BaseHP = 1000
+	cfg.StartGold = 500
+	cfg.Towers = []engine.TowerConfig{
+		{
+			ID: 1, Cost: 100, Range: 420 * engine.Scale, Damage: 70, IntervalTicks: 10,
+			UpgradeCost: 50, MaxLevel: 3,
+			DamageType: engine.DamageTypePhysical, AttackMode: engine.AttackModeAOE,
+			SplashRadius: 140 * engine.Scale, MaxTargets: 5,
+		},
+		{
+			ID: 2, Cost: 120, Range: 460 * engine.Scale, Damage: 55, IntervalTicks: 12,
+			UpgradeCost: 60, MaxLevel: 3,
+			DamageType: engine.DamageTypeMagic, AttackMode: engine.AttackModeChain,
+			SplashRadius: 220 * engine.Scale, ChainCount: 3, MaxTargets: 3,
+			SlowPercent: 25, SlowTicks: 15,
+			CritChanceBP: 2000, CritMultiplierBP: 18000,
+			CanTargetAir: true,
+		},
+	}
+	cfg.Enemies = []engine.EnemyConfig{
+		{ID: 1, HP: 120, Speed: 20 * engine.Scale, Reward: 12, Damage: 8, Armor: 1000},
+		{ID: 2, HP: 70, Speed: 26 * engine.Scale, Reward: 15, Damage: 8, Flying: true, MagicResist: 1500},
+		{
+			ID: 3, HP: 420, Speed: 12 * engine.Scale, Reward: 50, Damage: 20,
+			Armor: 2500, Shield: 80, Boss: true,
+			SplitEnemyID: 4, SplitCount: 2, EnragePercent: 30,
+		},
+		{ID: 4, HP: 60, Speed: 24 * engine.Scale, Reward: 8, Damage: 4},
+	}
+	cfg.Waves = []engine.WaveConfig{
+		{StartTick: 0, EnemyID: 1, Count: 4, IntervalTicks: 14, Name: "armored", RewardGold: 40},
+		{StartTick: 70, EnemyID: 2, Count: 3, IntervalTicks: 18, Name: "flying", RewardGold: 50, EarlyCallReward: 80},
+		{StartTick: 150, EnemyID: 3, Count: 1, IntervalTicks: 10, Name: "boss", IsBoss: true, RewardGold: 120},
+	}
+	cfg.Skills = []engine.SkillConfig{
+		{
+			ID: 1, Name: "meteor", GoldCost: 30, CooldownTicks: 50,
+			Damage: 120, Radius: 220 * engine.Scale, FreezeTicks: 15,
+			TargetMode: engine.SkillTargetPoint,
+		},
+		{
+			ID: 2, Name: "repair", BaseHeal: 150, CooldownTicks: 120,
+			TargetMode: engine.SkillTargetSelf,
+		},
+	}
+	return cfg
+}
+
 // SeedDefault 在表为空时写入引擎内置示例关卡、关卡目录与养成/商店/道具配置，
 // 便于本地骨架冒烟；同时把当前所有配置回填到版本快照表，兼容升级前已存在的数据库。
 func (r *Repository) SeedDefault(ctx context.Context) error {
 	now := time.Now()
 	// 1. 关卡配置：逐个模板补齐缺失 stage_id，已有配置不覆盖，避免冲掉运营修改
-	for _, id := range []int32{1, 2, 3} {
+	for _, id := range []int32{1, 2, 3, 4} {
 		var count int64
 		if err := r.db.WithContext(ctx).Model(&model.StageConfig{}).
 			Where("stage_id = ?", id).Count(&count).Error; err != nil {
@@ -141,6 +196,14 @@ func (r *Repository) SeedDefault(ctx context.Context) error {
 			ChapterOrder: 2, StageOrder: 1, UnlockPrevStageID: 2, UnlockPrevStars: 2,
 			FirstClearRewardJSON: `{"gold":400,"diamond":20,"exp":100,"items":[{"item_id":2,"count":1}]}`,
 			StarRewardsJSON:      `{"stars_3":{"gold":200,"diamond":10}}`,
+			Enabled:              true, UpdatedAt: now,
+		},
+		{
+			// 机制试炼关不设前置，便于任意新玩家直接体验阶段二机制（本地冒烟使用）。
+			StageID: 4, Name: "机制试炼", ChapterID: 2, ChapterName: "第二章 熔岩边境",
+			ChapterOrder: 2, StageOrder: 2, UnlockPrevStageID: 0, UnlockPrevStars: 0,
+			FirstClearRewardJSON: `{"gold":500,"diamond":20,"exp":100}`,
+			StarRewardsJSON:      `{"stars_3":{"gold":100,"diamond":5}}`,
 			Enabled:              true, UpdatedAt: now,
 		},
 	}

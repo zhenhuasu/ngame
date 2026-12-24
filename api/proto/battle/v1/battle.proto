@@ -23,6 +23,8 @@ message StartReply {
   uint64 seed = 2;
   int32 config_version = 3;
   string config_json = 4;
+  // EngineVersion 是开局锁定的引擎规则版本（零值归一为 1），与 config_json 中一致。
+  int32 engine_version = 5;
 }
 
 // Action 是客户端上报的一次操作，与 engine.Action 字段一一对应。
@@ -31,6 +33,9 @@ message Action {
   int32 type = 2;
   int32 slot_id = 3;
   int32 param = 4;
+  // 技能指向类操作的目标定点坐标；阶段一旧操作留空即可。
+  int64 target_x = 5;
+  int64 target_y = 6;
 }
 
 // Result 是客户端声称的结算结果，与 engine.Result 字段一一对应。
