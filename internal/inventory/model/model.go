@@ -39,3 +39,35 @@ type InventoryLedger struct {
 
 // TableName 指定表名。
 func (InventoryLedger) TableName() string { return "inventory_ledger" }
+
+// TowerUpgradeLedger 是防御塔解锁/升级流水，唯一索引 (player_id, biz_id) 保证重试不重复扣费/升级。
+type TowerUpgradeLedger struct {
+	ID        int64     `gorm:"primaryKey;autoIncrement:true"`
+	PlayerID  int64     `gorm:"column:player_id;uniqueIndex:idx_tower_upgrade_biz"`
+	BizID     string    `gorm:"column:biz_id;size:64;uniqueIndex:idx_tower_upgrade_biz"`
+	TowerID   int32     `gorm:"column:tower_id"`
+	FromLevel int32     `gorm:"column:from_level"`
+	ToLevel   int32     `gorm:"column:to_level"`
+	Cost      int64     `gorm:"column:cost"`
+	Currency  string    `gorm:"column:currency;size:32"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+}
+
+// TableName 指定表名。
+func (TowerUpgradeLedger) TableName() string { return "tower_upgrade_ledger" }
+
+// ItemUseLedger 记录道具消耗（使用/升塔材料）的业务幂等键。
+//
+// 与 inventory_ledger 分开：发放流水只增不减，消耗需要先占位再扣减，
+// 同一事务内扣减失败时回滚占位，保证“数量不足不落流水、重试不重复扣”。
+type ItemUseLedger struct {
+	ID        int64     `gorm:"primaryKey;autoIncrement:true"`
+	PlayerID  int64     `gorm:"column:player_id;uniqueIndex:idx_item_use_biz"`
+	BizID     string    `gorm:"column:biz_id;size:128;uniqueIndex:idx_item_use_biz"`
+	ItemID    int32     `gorm:"column:item_id"`
+	Count     int64     `gorm:"column:count"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+}
+
+// TableName 指定表名。
+func (ItemUseLedger) TableName() string { return "item_use_ledger" }

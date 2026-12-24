@@ -14,7 +14,7 @@
 - 稳定性：混合限流（普通接口本地令牌桶、登录/支付 Redis 滑动窗口）+ `sony/gobreaker` gRPC 熔断 + 本地消息表 outbox + 两级缓存
 - 风控：`full / sample / rule` 三档校验 + Redis 动态热切换 + `risk_event` 留痕与 `risk.event` 事件
 - 支付：可插拔 `Channel` 接口 + Mock 渠道（HMAC-SHA256 验签）
-- 高并发架构：金币强一致账本 wallet、邮件领取状态机、幂等流水、配置版本快照、多 Region 预留（JWT Region）、Vitess 分片兼容 schema、大表分批清理、只读一致性对账、在线人数统计与 Prometheus 告警，详见 `doc/high-scale-architecture.md`
+- 高并发架构：多币种（金币/钻石）强一致账本 wallet、阶段一可玩闭环（章节关卡/解锁/进度与奖励、防御塔局外升级与 effective config、虚拟商店 shop 与订单补偿、道具使用）、邮件领取状态机、幂等流水、配置版本快照、多 Region 预留（JWT Region）、Vitess 分片兼容 schema、大表分批清理、只读一致性对账、在线人数统计与 Prometheus 告警，详见 `doc/high-scale-architecture.md`
 - 可复用基础库：`pkg/`（app/config/log/mysql/redis/natsx/kafka/broker/clickhouse/grpcx/httpx/registry/lock/idgen/auth/errcode/metrics/tracing/ratelimit/circuitbreaker/risk/event/cache/outbox/maintenance）
 
 ## 服务与端口
@@ -23,17 +23,18 @@
 |---|---|---|---|
 | gateway | HTTP 入口、JWT 鉴权、限流、熔断、协议转换 | HTTP 8080 | 9200 |
 | account | 游客/账号登录注册、JWT 签发 | gRPC 9101 | 9201 |
-| player | 玩家资料、经验/钻石奖励、关卡进度（金币入 wallet） | gRPC 9102 | 9202 |
-| config | 关卡/塔/怪/波次配置下发 | gRPC 9103 | 9203 |
-| battle | 开局 seed、结算校验（重放/抽样/规则）、风控事件 | gRPC 9104 | 9204 |
+| player | 玩家资料、奖励、关卡进度/解锁校验、首通与星级奖励领取（货币入 wallet） | gRPC 9102 | 9202 |
+| config | 关卡/塔/怪/波次配置、关卡目录与奖励元数据、塔升级/商品/道具配置下发 | gRPC 9103 | 9203 |
+| battle | 开局解锁校验与 effective config 下发、结算校验（重放/抽样/规则）、风控事件 | gRPC 9104 | 9204 |
 | rank | 排行榜（ZSet，消费结算事件） | gRPC 9105 | 9205 |
 | presence | 在线心跳、全服/Region 在线人数与峰值统计（Redis 分片 ZSET） | gRPC 9110 | 9212 |
-| inventory | 背包道具与防御塔解锁（Redis 缓存） | gRPC 9106 | 9206 |
+| inventory | 背包道具使用、防御塔解锁与局外升级（Redis 缓存、幂等流水） | gRPC 9106 | 9206 |
 | mail | 邮件列表/已读/领取状态机、消费支付事件发附赠道具邮件 | gRPC 9107 | 9207 |
 | payment | 充值订单、渠道回调验签与幂等、金币直充 wallet | gRPC 9108 | 9208 |
-| wallet | 金币强一致账本（幂等入账/扣减/余额查询） | gRPC 9109 | 9209 |
+| shop | 虚拟商店：商品配置化、金币/钻石扣款、限购、订单状态机与后台补偿 | gRPC 9111 | 9213 |
+| wallet | 金币/钻石多币种强一致账本（幂等入账/扣减/余额查询） | gRPC 9109 | 9209 |
 | analytics | 消费战斗记录/风控事件，批量写入 ClickHouse | 无 | 9210 |
-| reconcile | 只读数据一致性对账（余额/支付/邮件金币），可 `-once` 或常驻 | 无 | 9211 |
+| reconcile | 只读数据一致性对账（金币/钻石余额、支付/邮件金币、商店已发货未扣款），可 `-once` 或常驻 | 无 | 9211 |
 
 ## 目录
 
@@ -41,10 +42,11 @@
 api/             protobuf 定义与生成代码
 cmd/             各服务入口 + smoke 冒烟客户端
 engine/          确定性塔防引擎（独立 go module，双端共用）
-internal/        各服务业务实现（gateway/account/player/config/battle/rank/presence/inventory/mail/payment/wallet）
+internal/        各服务业务实现（gateway/account/player/config/battle/rank/presence/inventory/mail/payment/shop/wallet）
 cmd/analytics     分析链路消费服务（ClickHouse 批量写入）
 cmd/presence     在线心跳与在线人数统计服务
-cmd/reconcile     只读对账任务（金币余额/支付/邮件金币，支持 CronJob -once）
+cmd/shop         虚拟商店服务（商品/限购/订单状态机/补偿）
+cmd/reconcile     只读对账任务（金币/钻石余额、支付/邮件金币、商店发货，支持 CronJob -once）
 pkg/             基础库
 configs/         local / prod 配置
 deploy/          docker-compose、Dockerfile、k8s manifests、observability 配置、SQL
@@ -78,6 +80,7 @@ make run-presence
 make run-wallet
 make run-payment
 make run-mail
+make run-shop
 make run-analytics
 make run-gateway
 # 可选：只读对账（-once 单次执行）
@@ -90,7 +93,7 @@ go run ./cmd/reconcile -config configs/local/reconcile.yaml -once
 make up             # compose 全量业务栈
 ```
 
-> 顺序建议：config / account / inventory / wallet 先起，player / battle / rank / presence / payment / mail 后起，最后 gateway。gRPC 为懒连接，但服务首次处理请求前应完成 etcd 注册。
+> 顺序建议：config / account / inventory / wallet 先起，player / battle / rank / presence / payment / mail / shop 后起，最后 gateway。gRPC 为懒连接，但服务首次处理请求前应完成 etcd 注册。
 
 阶段二可选中间件（Kafka + ClickHouse，本地默认不启用）：
 
@@ -134,7 +137,8 @@ make smoke    # 或 go run ./cmd/smoke -gateway http://127.0.0.1:8080
 3. 篡改结果被拒绝，并生成 `result_mismatch` 风控事件；
 4. 管理端 `GET /api/v1/admin/risk-events`（带 `X-Admin-Token`）能查到该事件；
 5. 创建充值订单 → Mock 支付 → `/wallet/balance` 金币直充到账 → 重复支付幂等（保持 `delivered` 且金币不重复入账）；
-6. 等待 `payment.succeeded` 消费生成「充值到账」邮件（仅附赠道具）→ 领取邮件 → 背包道具到账、钱包余额不变、重复领取被拒、防御塔接口可用。
+6. 等待 `payment.succeeded` 消费生成「充值到账」邮件（仅附赠道具）→ 领取邮件 → 背包道具到账、钱包余额不变、重复领取被拒、防御塔接口可用；
+7. 阶段一可玩闭环：`GET /api/v1/stages` 目录与解锁状态（新玩家仅第 1 关解锁）→ 进度查询 → 未解锁关卡开局被拒 → 首通/3 星奖励领取与幂等 → 第 1 关进度达标后解锁第 2 关 → 防御塔解锁/升级并校验 effective config（伤害 50→60）重放通过 → 商店购买（金币/钻石）、每日限购拒绝、订单查询、重复 `biz_id` 幂等 → 道具使用与幂等 → 新玩家金币不足升级被拒。
 
 ## 战斗与业务闭环简述
 
@@ -161,6 +165,7 @@ make proto    # 重新生成 protobuf 代码
 - `doc/observability.md`：指标清单、链路追踪埋点、Prometheus/Tempo/Grafana 与 K8s 监控
 - `doc/stability.md`：两级限流、熔断状态机、异步容错与故障演练
 - `doc/risk.md`：抽样降级模式、动态配置、规则校验与风控事件
-- `doc/services.md`：inventory / mail / payment 接口、状态机、幂等与已知边界
+- `doc/services.md`：inventory / mail / payment / shop / wallet / presence 接口、状态机、幂等与阶段一玩法扩展（关卡/奖励/塔升级/道具）
+- `doc/feature-roadmap.md`：阶段一可玩闭环（P0）实施与验收标记、后续阶段规划
 - `doc/roadmap.md`：里程碑、阶段三/四已完成/未完成项与验收标准
 - `deploy/vitess/README.md`：Vitess 分片、vschema、SQL schema 与存量迁移说明

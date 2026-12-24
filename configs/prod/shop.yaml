@@ -1,0 +1,47 @@
+# shop 服务生产配置：虚拟商品购买（金币/钻石消费）、限购与订单补偿。
+env: prod
+service: shop
+grpc_addr: ":9111"
+etcd:
+  endpoints:
+    - "${ETCD_ENDPOINT:-etcd:2379}"
+  ttl: 10
+mysql:
+  dsn: "${MYSQL_DSN:-ngame:ngame@tcp(mysql:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local}"
+  read_dsn: "${MYSQL_READ_DSN:-}"
+  max_open: 100
+  max_idle: 20
+  max_lifetime: 1800
+  # Vitess 生产库由 SQL 迁移管理 schema，关闭 AutoMigrate
+  auto_migrate: false
+redis:
+  addr: "${REDIS_ADDR:-redis:6379}"
+  password: "${REDIS_PASSWORD:-}"
+  db: 0
+log:
+  level: "info"
+  development: false
+  access_sample_rate: 0.01
+  slow_threshold_ms: 500
+metrics:
+  addr: ":9213"
+tracing:
+  enabled: ${TRACING_ENABLED:-true}
+  endpoint: "${OTLP_ENDPOINT:-tempo:4317}"
+  sample_ratio: 0.001
+  insecure: true
+circuitbreaker:
+  enabled: true
+  max_requests: 5
+  interval_seconds: 30
+  timeout_seconds: 10
+  failure_ratio: 0.5
+  min_requests: 10
+
+shop:
+  created_timeout_seconds: 300
+  charged_timeout_seconds: 30
+  compensate_interval_seconds: 10
+  compensate_batch_size: 100
+  compensate_max_retries: 5
+  limit_cache_seconds: 2

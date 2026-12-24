@@ -1,4 +1,4 @@
-// Package model 定义 wallet 金币账本服务的持久化模型。
+// Package model 定义 wallet 多币种强一致账本服务的持久化模型。
 package model
 
 import "time"
@@ -33,3 +33,31 @@ type GoldLedger struct {
 
 // TableName 指定表名。
 func (GoldLedger) TableName() string { return "gold_ledger" }
+
+// DiamondAccount 是玩家钻石余额账户。
+//
+// 与金币账户分开建表而不是共享一张表按 currency 区分：金币与钻石业务额度、
+// 对账口径和 retention 策略不同，独立表可让各自唯一键与索引更紧凑，
+// 也避免高并发的金币写入与钻石写入争用同一批数据页。
+type DiamondAccount struct {
+	PlayerID  int64     `gorm:"column:player_id;primaryKey;autoIncrement:false"`
+	Balance   int64     `gorm:"column:balance"`
+	UpdatedAt time.Time `gorm:"column:updated_at"`
+}
+
+// TableName 指定表名。
+func (DiamondAccount) TableName() string { return "diamond_account" }
+
+// DiamondLedger 是钻石变动流水，唯一键语义与金币流水一致。
+type DiamondLedger struct {
+	ID           int64     `gorm:"primaryKey;autoIncrement:true"`
+	PlayerID     int64     `gorm:"column:player_id;uniqueIndex:idx_diamond_biz"`
+	BizType      string    `gorm:"column:biz_type;size:32;uniqueIndex:idx_diamond_biz"`
+	BizID        string    `gorm:"column:biz_id;size:128;uniqueIndex:idx_diamond_biz"`
+	Amount       int64     `gorm:"column:amount"`
+	BalanceAfter int64     `gorm:"column:balance_after"`
+	CreatedAt    time.Time `gorm:"column:created_at;index"`
+}
+
+// TableName 指定表名。
+func (DiamondLedger) TableName() string { return "diamond_ledger" }

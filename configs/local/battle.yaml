@@ -37,6 +37,8 @@ battle:
   dynamic_key: "cfg:battle:verify"
   # 关卡配置本地缓存秒数，避免每场战斗都远程调用 config 服务
   config_cache_seconds: 60
+  # true=player 解锁校验异常时拒绝开局；默认 false（fail-open 并记录指标）
+  strict_unlock: false
 metrics:
   addr: ":9204"
 tracing:

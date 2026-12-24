@@ -24,19 +24,25 @@ const (
 	Inventory_ConsumeItem_FullMethodName  = "/inventory.v1.Inventory/ConsumeItem"
 	Inventory_UnlockTower_FullMethodName  = "/inventory.v1.Inventory/UnlockTower"
 	Inventory_GetTowers_FullMethodName    = "/inventory.v1.Inventory/GetTowers"
+	Inventory_UpgradeTower_FullMethodName = "/inventory.v1.Inventory/UpgradeTower"
+	Inventory_UseItem_FullMethodName      = "/inventory.v1.Inventory/UseItem"
 )
 
 // InventoryClient is the client API for Inventory service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Inventory 管理玩家道具背包与已解锁防御塔。
+// Inventory 管理玩家道具背包、已解锁防御塔、塔升级与道具使用。
 type InventoryClient interface {
 	GetInventory(ctx context.Context, in *GetInventoryRequest, opts ...grpc.CallOption) (*InventoryReply, error)
 	AddItem(ctx context.Context, in *AddItemRequest, opts ...grpc.CallOption) (*AddItemReply, error)
 	ConsumeItem(ctx context.Context, in *ConsumeItemRequest, opts ...grpc.CallOption) (*ConsumeItemReply, error)
 	UnlockTower(ctx context.Context, in *UnlockTowerRequest, opts ...grpc.CallOption) (*UnlockTowerReply, error)
 	GetTowers(ctx context.Context, in *GetTowersRequest, opts ...grpc.CallOption) (*GetTowersReply, error)
+	// UpgradeTower 升级（或首次解锁）防御塔，扣费走 wallet 强一致账本，biz_id 幂等。
+	UpgradeTower(ctx context.Context, in *UpgradeTowerRequest, opts ...grpc.CallOption) (*UpgradeTowerReply, error)
+	// UseItem 消耗道具并按配置发放效果奖励，biz_id 幂等。
+	UseItem(ctx context.Context, in *UseItemRequest, opts ...grpc.CallOption) (*UseItemReply, error)
 }
 
 type inventoryClient struct {
@@ -97,17 +103,41 @@ func (c *inventoryClient) GetTowers(ctx context.Context, in *GetTowersRequest, o
 	return out, nil
 }
 
+func (c *inventoryClient) UpgradeTower(ctx context.Context, in *UpgradeTowerRequest, opts ...grpc.CallOption) (*UpgradeTowerReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpgradeTowerReply)
+	err := c.cc.Invoke(ctx, Inventory_UpgradeTower_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *inventoryClient) UseItem(ctx context.Context, in *UseItemRequest, opts ...grpc.CallOption) (*UseItemReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UseItemReply)
+	err := c.cc.Invoke(ctx, Inventory_UseItem_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InventoryServer is the server API for Inventory service.
 // All implementations must embed UnimplementedInventoryServer
 // for forward compatibility.
 //
-// Inventory 管理玩家道具背包与已解锁防御塔。
+// Inventory 管理玩家道具背包、已解锁防御塔、塔升级与道具使用。
 type InventoryServer interface {
 	GetInventory(context.Context, *GetInventoryRequest) (*InventoryReply, error)
 	AddItem(context.Context, *AddItemRequest) (*AddItemReply, error)
 	ConsumeItem(context.Context, *ConsumeItemRequest) (*ConsumeItemReply, error)
 	UnlockTower(context.Context, *UnlockTowerRequest) (*UnlockTowerReply, error)
 	GetTowers(context.Context, *GetTowersRequest) (*GetTowersReply, error)
+	// UpgradeTower 升级（或首次解锁）防御塔，扣费走 wallet 强一致账本，biz_id 幂等。
+	UpgradeTower(context.Context, *UpgradeTowerRequest) (*UpgradeTowerReply, error)
+	// UseItem 消耗道具并按配置发放效果奖励，biz_id 幂等。
+	UseItem(context.Context, *UseItemRequest) (*UseItemReply, error)
 	mustEmbedUnimplementedInventoryServer()
 }
 
@@ -132,6 +162,12 @@ func (UnimplementedInventoryServer) UnlockTower(context.Context, *UnlockTowerReq
 }
 func (UnimplementedInventoryServer) GetTowers(context.Context, *GetTowersRequest) (*GetTowersReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetTowers not implemented")
+}
+func (UnimplementedInventoryServer) UpgradeTower(context.Context, *UpgradeTowerRequest) (*UpgradeTowerReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpgradeTower not implemented")
+}
+func (UnimplementedInventoryServer) UseItem(context.Context, *UseItemRequest) (*UseItemReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method UseItem not implemented")
 }
 func (UnimplementedInventoryServer) mustEmbedUnimplementedInventoryServer() {}
 func (UnimplementedInventoryServer) testEmbeddedByValue()                   {}
@@ -244,6 +280,42 @@ func _Inventory_GetTowers_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Inventory_UpgradeTower_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpgradeTowerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InventoryServer).UpgradeTower(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Inventory_UpgradeTower_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InventoryServer).UpgradeTower(ctx, req.(*UpgradeTowerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Inventory_UseItem_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UseItemRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InventoryServer).UseItem(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Inventory_UseItem_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InventoryServer).UseItem(ctx, req.(*UseItemRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Inventory_ServiceDesc is the grpc.ServiceDesc for Inventory service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -270,6 +342,14 @@ var Inventory_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetTowers",
 			Handler:    _Inventory_GetTowers_Handler,
+		},
+		{
+			MethodName: "UpgradeTower",
+			Handler:    _Inventory_UpgradeTower_Handler,
+		},
+		{
+			MethodName: "UseItem",
+			Handler:    _Inventory_UseItem_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

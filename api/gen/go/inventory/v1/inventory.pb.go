@@ -166,7 +166,7 @@ type AddItemRequest struct {
 	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
 	ItemId   int32                  `protobuf:"varint,2,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	Count    int64                  `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
-	// biz_id 非空时写入道具流水表做幂等去重，避免邮件/支付重试重复发道具。
+	// biz_id 非空时写入道具流水做幂等去重，避免邮件/支付重试重复发道具。
 	BizId         string `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -646,6 +646,310 @@ func (x *GetTowersReply) GetTowers() []*TowerInfo {
 	return nil
 }
 
+type UpgradeTowerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	TowerId       int32                  `protobuf:"varint,2,opt,name=tower_id,json=towerId,proto3" json:"tower_id,omitempty"`
+	BizId         string                 `protobuf:"bytes,3,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpgradeTowerRequest) Reset() {
+	*x = UpgradeTowerRequest{}
+	mi := &file_inventory_v1_inventory_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpgradeTowerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpgradeTowerRequest) ProtoMessage() {}
+
+func (x *UpgradeTowerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_v1_inventory_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpgradeTowerRequest.ProtoReflect.Descriptor instead.
+func (*UpgradeTowerRequest) Descriptor() ([]byte, []int) {
+	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *UpgradeTowerRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *UpgradeTowerRequest) GetTowerId() int32 {
+	if x != nil {
+		return x.TowerId
+	}
+	return 0
+}
+
+func (x *UpgradeTowerRequest) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+type UpgradeTowerReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	Level         int32                  `protobuf:"varint,3,opt,name=level,proto3" json:"level,omitempty"`
+	Cost          int64                  `protobuf:"varint,4,opt,name=cost,proto3" json:"cost,omitempty"`
+	Currency      string                 `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,6,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpgradeTowerReply) Reset() {
+	*x = UpgradeTowerReply{}
+	mi := &file_inventory_v1_inventory_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpgradeTowerReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpgradeTowerReply) ProtoMessage() {}
+
+func (x *UpgradeTowerReply) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_v1_inventory_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpgradeTowerReply.ProtoReflect.Descriptor instead.
+func (*UpgradeTowerReply) Descriptor() ([]byte, []int) {
+	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *UpgradeTowerReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *UpgradeTowerReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *UpgradeTowerReply) GetLevel() int32 {
+	if x != nil {
+		return x.Level
+	}
+	return 0
+}
+
+func (x *UpgradeTowerReply) GetCost() int64 {
+	if x != nil {
+		return x.Cost
+	}
+	return 0
+}
+
+func (x *UpgradeTowerReply) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *UpgradeTowerReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+type UseItemRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	ItemId        int32                  `protobuf:"varint,2,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Count         int64                  `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
+	BizId         string                 `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UseItemRequest) Reset() {
+	*x = UseItemRequest{}
+	mi := &file_inventory_v1_inventory_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UseItemRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UseItemRequest) ProtoMessage() {}
+
+func (x *UseItemRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_v1_inventory_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UseItemRequest.ProtoReflect.Descriptor instead.
+func (*UseItemRequest) Descriptor() ([]byte, []int) {
+	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *UseItemRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *UseItemRequest) GetItemId() int32 {
+	if x != nil {
+		return x.ItemId
+	}
+	return 0
+}
+
+func (x *UseItemRequest) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *UseItemRequest) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+type UseItemReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	Remaining     int64                  `protobuf:"varint,3,opt,name=remaining,proto3" json:"remaining,omitempty"`
+	Gold          int64                  `protobuf:"varint,4,opt,name=gold,proto3" json:"gold,omitempty"`
+	Diamond       int64                  `protobuf:"varint,5,opt,name=diamond,proto3" json:"diamond,omitempty"`
+	Items         []*ItemStack           `protobuf:"bytes,6,rep,name=items,proto3" json:"items,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,7,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UseItemReply) Reset() {
+	*x = UseItemReply{}
+	mi := &file_inventory_v1_inventory_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UseItemReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UseItemReply) ProtoMessage() {}
+
+func (x *UseItemReply) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_v1_inventory_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UseItemReply.ProtoReflect.Descriptor instead.
+func (*UseItemReply) Descriptor() ([]byte, []int) {
+	return file_inventory_v1_inventory_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *UseItemReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *UseItemReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *UseItemReply) GetRemaining() int64 {
+	if x != nil {
+		return x.Remaining
+	}
+	return 0
+}
+
+func (x *UseItemReply) GetGold() int64 {
+	if x != nil {
+		return x.Gold
+	}
+	return 0
+}
+
+func (x *UseItemReply) GetDiamond() int64 {
+	if x != nil {
+		return x.Diamond
+	}
+	return 0
+}
+
+func (x *UseItemReply) GetItems() []*ItemStack {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *UseItemReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
 var File_inventory_v1_inventory_proto protoreflect.FileDescriptor
 
 const file_inventory_v1_inventory_proto_rawDesc = "" +
@@ -686,13 +990,39 @@ const file_inventory_v1_inventory_proto_rawDesc = "" +
 	"\x10GetTowersRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"A\n" +
 	"\x0eGetTowersReply\x12/\n" +
-	"\x06towers\x18\x01 \x03(\v2\x17.inventory.v1.TowerInfoR\x06towers2\x8e\x03\n" +
+	"\x06towers\x18\x01 \x03(\v2\x17.inventory.v1.TowerInfoR\x06towers\"d\n" +
+	"\x13UpgradeTowerRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
+	"\btower_id\x18\x02 \x01(\x05R\atowerId\x12\x15\n" +
+	"\x06biz_id\x18\x03 \x01(\tR\x05bizId\"\x9f\x01\n" +
+	"\x11UpgradeTowerReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x14\n" +
+	"\x05level\x18\x03 \x01(\x05R\x05level\x12\x12\n" +
+	"\x04cost\x18\x04 \x01(\x03R\x04cost\x12\x1a\n" +
+	"\bcurrency\x18\x05 \x01(\tR\bcurrency\x12\x1c\n" +
+	"\tduplicate\x18\x06 \x01(\bR\tduplicate\"s\n" +
+	"\x0eUseItemRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x17\n" +
+	"\aitem_id\x18\x02 \x01(\x05R\x06itemId\x12\x14\n" +
+	"\x05count\x18\x03 \x01(\x03R\x05count\x12\x15\n" +
+	"\x06biz_id\x18\x04 \x01(\tR\x05bizId\"\xcf\x01\n" +
+	"\fUseItemReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1c\n" +
+	"\tremaining\x18\x03 \x01(\x03R\tremaining\x12\x12\n" +
+	"\x04gold\x18\x04 \x01(\x03R\x04gold\x12\x18\n" +
+	"\adiamond\x18\x05 \x01(\x03R\adiamond\x12-\n" +
+	"\x05items\x18\x06 \x03(\v2\x17.inventory.v1.ItemStackR\x05items\x12\x1c\n" +
+	"\tduplicate\x18\a \x01(\bR\tduplicate2\xa7\x04\n" +
 	"\tInventory\x12O\n" +
 	"\fGetInventory\x12!.inventory.v1.GetInventoryRequest\x1a\x1c.inventory.v1.InventoryReply\x12C\n" +
 	"\aAddItem\x12\x1c.inventory.v1.AddItemRequest\x1a\x1a.inventory.v1.AddItemReply\x12O\n" +
 	"\vConsumeItem\x12 .inventory.v1.ConsumeItemRequest\x1a\x1e.inventory.v1.ConsumeItemReply\x12O\n" +
 	"\vUnlockTower\x12 .inventory.v1.UnlockTowerRequest\x1a\x1e.inventory.v1.UnlockTowerReply\x12I\n" +
-	"\tGetTowers\x12\x1e.inventory.v1.GetTowersRequest\x1a\x1c.inventory.v1.GetTowersReplyB+Z)ngame/api/gen/go/inventory/v1;inventoryv1b\x06proto3"
+	"\tGetTowers\x12\x1e.inventory.v1.GetTowersRequest\x1a\x1c.inventory.v1.GetTowersReply\x12R\n" +
+	"\fUpgradeTower\x12!.inventory.v1.UpgradeTowerRequest\x1a\x1f.inventory.v1.UpgradeTowerReply\x12C\n" +
+	"\aUseItem\x12\x1c.inventory.v1.UseItemRequest\x1a\x1a.inventory.v1.UseItemReplyB+Z)ngame/api/gen/go/inventory/v1;inventoryv1b\x06proto3"
 
 var (
 	file_inventory_v1_inventory_proto_rawDescOnce sync.Once
@@ -706,7 +1036,7 @@ func file_inventory_v1_inventory_proto_rawDescGZIP() []byte {
 	return file_inventory_v1_inventory_proto_rawDescData
 }
 
-var file_inventory_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_inventory_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_inventory_v1_inventory_proto_goTypes = []any{
 	(*GetInventoryRequest)(nil), // 0: inventory.v1.GetInventoryRequest
 	(*ItemStack)(nil),           // 1: inventory.v1.ItemStack
@@ -720,25 +1050,34 @@ var file_inventory_v1_inventory_proto_goTypes = []any{
 	(*TowerInfo)(nil),           // 9: inventory.v1.TowerInfo
 	(*GetTowersRequest)(nil),    // 10: inventory.v1.GetTowersRequest
 	(*GetTowersReply)(nil),      // 11: inventory.v1.GetTowersReply
+	(*UpgradeTowerRequest)(nil), // 12: inventory.v1.UpgradeTowerRequest
+	(*UpgradeTowerReply)(nil),   // 13: inventory.v1.UpgradeTowerReply
+	(*UseItemRequest)(nil),      // 14: inventory.v1.UseItemRequest
+	(*UseItemReply)(nil),        // 15: inventory.v1.UseItemReply
 }
 var file_inventory_v1_inventory_proto_depIdxs = []int32{
 	1,  // 0: inventory.v1.InventoryReply.items:type_name -> inventory.v1.ItemStack
 	9,  // 1: inventory.v1.GetTowersReply.towers:type_name -> inventory.v1.TowerInfo
-	0,  // 2: inventory.v1.Inventory.GetInventory:input_type -> inventory.v1.GetInventoryRequest
-	3,  // 3: inventory.v1.Inventory.AddItem:input_type -> inventory.v1.AddItemRequest
-	5,  // 4: inventory.v1.Inventory.ConsumeItem:input_type -> inventory.v1.ConsumeItemRequest
-	7,  // 5: inventory.v1.Inventory.UnlockTower:input_type -> inventory.v1.UnlockTowerRequest
-	10, // 6: inventory.v1.Inventory.GetTowers:input_type -> inventory.v1.GetTowersRequest
-	2,  // 7: inventory.v1.Inventory.GetInventory:output_type -> inventory.v1.InventoryReply
-	4,  // 8: inventory.v1.Inventory.AddItem:output_type -> inventory.v1.AddItemReply
-	6,  // 9: inventory.v1.Inventory.ConsumeItem:output_type -> inventory.v1.ConsumeItemReply
-	8,  // 10: inventory.v1.Inventory.UnlockTower:output_type -> inventory.v1.UnlockTowerReply
-	11, // 11: inventory.v1.Inventory.GetTowers:output_type -> inventory.v1.GetTowersReply
-	7,  // [7:12] is the sub-list for method output_type
-	2,  // [2:7] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	1,  // 2: inventory.v1.UseItemReply.items:type_name -> inventory.v1.ItemStack
+	0,  // 3: inventory.v1.Inventory.GetInventory:input_type -> inventory.v1.GetInventoryRequest
+	3,  // 4: inventory.v1.Inventory.AddItem:input_type -> inventory.v1.AddItemRequest
+	5,  // 5: inventory.v1.Inventory.ConsumeItem:input_type -> inventory.v1.ConsumeItemRequest
+	7,  // 6: inventory.v1.Inventory.UnlockTower:input_type -> inventory.v1.UnlockTowerRequest
+	10, // 7: inventory.v1.Inventory.GetTowers:input_type -> inventory.v1.GetTowersRequest
+	12, // 8: inventory.v1.Inventory.UpgradeTower:input_type -> inventory.v1.UpgradeTowerRequest
+	14, // 9: inventory.v1.Inventory.UseItem:input_type -> inventory.v1.UseItemRequest
+	2,  // 10: inventory.v1.Inventory.GetInventory:output_type -> inventory.v1.InventoryReply
+	4,  // 11: inventory.v1.Inventory.AddItem:output_type -> inventory.v1.AddItemReply
+	6,  // 12: inventory.v1.Inventory.ConsumeItem:output_type -> inventory.v1.ConsumeItemReply
+	8,  // 13: inventory.v1.Inventory.UnlockTower:output_type -> inventory.v1.UnlockTowerReply
+	11, // 14: inventory.v1.Inventory.GetTowers:output_type -> inventory.v1.GetTowersReply
+	13, // 15: inventory.v1.Inventory.UpgradeTower:output_type -> inventory.v1.UpgradeTowerReply
+	15, // 16: inventory.v1.Inventory.UseItem:output_type -> inventory.v1.UseItemReply
+	10, // [10:17] is the sub-list for method output_type
+	3,  // [3:10] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_inventory_v1_inventory_proto_init() }
@@ -752,7 +1091,7 @@ func file_inventory_v1_inventory_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_inventory_v1_inventory_proto_rawDesc), len(file_inventory_v1_inventory_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

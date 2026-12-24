@@ -28,8 +28,15 @@ type BattleState struct {
 	StageID       int32  `json:"stage_id"`
 	Seed          uint64 `json:"seed"`
 	ConfigVersion int32  `json:"config_version"`
-	Status        string `json:"status"`
-	StartAt       int64  `json:"start_at"` // 开局 Unix 秒，用于结算时间窗口校验
+	// BaseConfigVersion 是基础关卡配置版本（与 ConfigVersion 相同）。
+	// 有效配置（叠加塔等级后）不单独落版本，结算按 base 版本 + 塔等级快照重建，
+	// 既保证重放一致，又避免把数 KB 的 effective config 写进每个在线战斗态。
+	BaseConfigVersion int32 `json:"base_config_version,omitempty"`
+	// TowerLevels 是开局时的玩家塔等级快照；缺失（旧战斗态）按全部 1 级处理，
+	// 与基础配置等价，兼容上线期间的在途战斗。
+	TowerLevels map[int32]int32 `json:"tower_levels,omitempty"`
+	Status      string          `json:"status"`
+	StartAt     int64           `json:"start_at"` // 开局 Unix 秒，用于结算时间窗口校验
 }
 
 // Store 封装战斗态的 Redis 操作。

@@ -28,7 +28,9 @@ type CreditRequest struct {
 	// biz_type 标识业务类型：battle_reward / mail_claim / payment / consume。
 	BizType string `protobuf:"bytes,3,opt,name=biz_type,json=bizType,proto3" json:"biz_type,omitempty"`
 	// biz_id 是业务侧唯一流水号，用于幂等去重。
-	BizId         string `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	BizId string `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	// currency 为空或 gold 表示金币，diamond 表示钻石，两者各自独立账本。
+	Currency      string `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -91,12 +93,21 @@ func (x *CreditRequest) GetBizId() string {
 	return ""
 }
 
+func (x *CreditRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
 type DebitRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	Amount        int64                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`
-	BizType       string                 `protobuf:"bytes,3,opt,name=biz_type,json=bizType,proto3" json:"biz_type,omitempty"`
-	BizId         string                 `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Amount   int64                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`
+	BizType  string                 `protobuf:"bytes,3,opt,name=biz_type,json=bizType,proto3" json:"biz_type,omitempty"`
+	BizId    string                 `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	// currency 为空或 gold 表示金币，diamond 表示钻石。
+	Currency      string `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -159,9 +170,18 @@ func (x *DebitRequest) GetBizId() string {
 	return ""
 }
 
+func (x *DebitRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
 type GetBalanceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	// currency 为空或 gold 表示金币，diamond 表示钻石。
+	Currency      string `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -203,12 +223,20 @@ func (x *GetBalanceRequest) GetPlayerId() int64 {
 	return 0
 }
 
+func (x *GetBalanceRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
 type BalanceReply struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
 	Balance  int64                  `protobuf:"varint,2,opt,name=balance,proto3" json:"balance,omitempty"`
 	// duplicate 为 true 表示本次请求命中了已有流水，余额未再次变更。
-	Duplicate     bool `protobuf:"varint,3,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	Duplicate     bool   `protobuf:"varint,3,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	Currency      string `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -264,27 +292,38 @@ func (x *BalanceReply) GetDuplicate() bool {
 	return false
 }
 
+func (x *BalanceReply) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
 var File_wallet_v1_wallet_proto protoreflect.FileDescriptor
 
 const file_wallet_v1_wallet_proto_rawDesc = "" +
 	"\n" +
-	"\x16wallet/v1/wallet.proto\x12\twallet.v1\"v\n" +
+	"\x16wallet/v1/wallet.proto\x12\twallet.v1\"\x92\x01\n" +
 	"\rCreditRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x16\n" +
 	"\x06amount\x18\x02 \x01(\x03R\x06amount\x12\x19\n" +
 	"\bbiz_type\x18\x03 \x01(\tR\abizType\x12\x15\n" +
-	"\x06biz_id\x18\x04 \x01(\tR\x05bizId\"u\n" +
+	"\x06biz_id\x18\x04 \x01(\tR\x05bizId\x12\x1a\n" +
+	"\bcurrency\x18\x05 \x01(\tR\bcurrency\"\x91\x01\n" +
 	"\fDebitRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x16\n" +
 	"\x06amount\x18\x02 \x01(\x03R\x06amount\x12\x19\n" +
 	"\bbiz_type\x18\x03 \x01(\tR\abizType\x12\x15\n" +
-	"\x06biz_id\x18\x04 \x01(\tR\x05bizId\"0\n" +
+	"\x06biz_id\x18\x04 \x01(\tR\x05bizId\x12\x1a\n" +
+	"\bcurrency\x18\x05 \x01(\tR\bcurrency\"L\n" +
 	"\x11GetBalanceRequest\x12\x1b\n" +
-	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"c\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x1a\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\"\x7f\n" +
 	"\fBalanceReply\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x18\n" +
 	"\abalance\x18\x02 \x01(\x03R\abalance\x12\x1c\n" +
-	"\tduplicate\x18\x03 \x01(\bR\tduplicate2\xc5\x01\n" +
+	"\tduplicate\x18\x03 \x01(\bR\tduplicate\x12\x1a\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency2\xc5\x01\n" +
 	"\x06Wallet\x12;\n" +
 	"\x06Credit\x12\x18.wallet.v1.CreditRequest\x1a\x17.wallet.v1.BalanceReply\x129\n" +
 	"\x05Debit\x12\x17.wallet.v1.DebitRequest\x1a\x17.wallet.v1.BalanceReply\x12C\n" +

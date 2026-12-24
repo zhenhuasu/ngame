@@ -4,11 +4,17 @@ package player.v1;
 
 option go_package = "ngame/api/gen/go/player/v1;playerv1";
 
-// Player 管理玩家资料、资源与关卡进度。
+// Player 管理玩家资料、资源、关卡进度与关卡奖励领取。
 service Player {
   rpc GetProfile(GetProfileRequest) returns (PlayerProfile);
   rpc AddReward(AddRewardRequest) returns (PlayerProfile);
   rpc UpdateProgress(UpdateProgressRequest) returns (UpdateProgressReply);
+  // GetProgress 返回玩家全部关卡进度与奖励领取记录。
+  rpc GetProgress(GetProgressRequest) returns (GetProgressReply);
+  // CheckStageUnlock 校验关卡前置进度是否满足解锁条件。
+  rpc CheckStageUnlock(CheckStageUnlockRequest) returns (CheckStageUnlockReply);
+  // ClaimStageReward 领取首通/星级奖励，按 biz_id 幂等。
+  rpc ClaimStageReward(ClaimStageRewardRequest) returns (ClaimStageRewardReply);
 }
 
 message GetProfileRequest {
@@ -42,4 +48,59 @@ message UpdateProgressRequest {
 
 message UpdateProgressReply {
   bool ok = 1;
+}
+
+message GetProgressRequest {
+  int64 player_id = 1;
+}
+
+message StageProgressInfo {
+  int32 stage_id = 1;
+  int32 stars = 2;
+  int32 best_ticks = 3;
+}
+
+message StageRewardClaimInfo {
+  int32 stage_id = 1;
+  string claim_type = 2;
+}
+
+message GetProgressReply {
+  repeated StageProgressInfo progresses = 1;
+  repeated StageRewardClaimInfo claims = 2;
+}
+
+message CheckStageUnlockRequest {
+  int64 player_id = 1;
+  int32 stage_id = 2;
+}
+
+message CheckStageUnlockReply {
+  bool unlocked = 1;
+  int32 prev_stage_id = 2;
+  int32 prev_stars = 3;
+  int32 required_stars = 4;
+}
+
+message ItemReward {
+  int32 item_id = 1;
+  int64 count = 2;
+}
+
+message ClaimStageRewardRequest {
+  int64 player_id = 1;
+  int32 stage_id = 2;
+  // claim_type: first_clear / stars_3。
+  string claim_type = 3;
+}
+
+message ClaimStageRewardReply {
+  bool ok = 1;
+  string reason = 2;
+  int64 gold = 3;
+  int64 diamond = 4;
+  int64 exp = 5;
+  repeated ItemReward items = 6;
+  // duplicate=true 表示该奖励此前已领取，本次未重复发放。
+  bool duplicate = 7;
 }

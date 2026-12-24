@@ -47,6 +47,17 @@ spec:
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
+  name: shop
+  namespace: ngame
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: shop
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
   name: analytics
   namespace: ngame
 spec:

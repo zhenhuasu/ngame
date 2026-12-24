@@ -19,18 +19,33 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Config_GetStage_FullMethodName   = "/config.v1.Config/GetStage"
-	Config_GetVersion_FullMethodName = "/config.v1.Config/GetVersion"
+	Config_GetStage_FullMethodName        = "/config.v1.Config/GetStage"
+	Config_GetVersion_FullMethodName      = "/config.v1.Config/GetVersion"
+	Config_ListStages_FullMethodName      = "/config.v1.Config/ListStages"
+	Config_GetStageMeta_FullMethodName    = "/config.v1.Config/GetStageMeta"
+	Config_GetTowerLevels_FullMethodName  = "/config.v1.Config/GetTowerLevels"
+	Config_GetShopProducts_FullMethodName = "/config.v1.Config/GetShopProducts"
+	Config_GetItemConfig_FullMethodName   = "/config.v1.Config/GetItemConfig"
 )
 
 // ConfigClient is the client API for Config service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Config 下发关卡配置与版本。
+// Config 下发关卡配置、目录元数据与养成/商店配置。
 type ConfigClient interface {
 	GetStage(ctx context.Context, in *GetStageRequest, opts ...grpc.CallOption) (*StageReply, error)
 	GetVersion(ctx context.Context, in *GetVersionRequest, opts ...grpc.CallOption) (*VersionReply, error)
+	// ListStages 返回章节与关卡目录元数据（排序、解锁条件与奖励配置）。
+	ListStages(ctx context.Context, in *ListStagesRequest, opts ...grpc.CallOption) (*ListStagesReply, error)
+	// GetStageMeta 返回单个关卡的目录元数据，供解锁校验使用。
+	GetStageMeta(ctx context.Context, in *GetStageMetaRequest, opts ...grpc.CallOption) (*StageInfo, error)
+	// GetTowerLevels 返回防御塔局外升级配置。
+	GetTowerLevels(ctx context.Context, in *GetTowerLevelsRequest, opts ...grpc.CallOption) (*GetTowerLevelsReply, error)
+	// GetShopProducts 返回虚拟商店商品配置。
+	GetShopProducts(ctx context.Context, in *GetShopProductsRequest, opts ...grpc.CallOption) (*GetShopProductsReply, error)
+	// GetItemConfig 返回道具使用效果配置。
+	GetItemConfig(ctx context.Context, in *GetItemConfigRequest, opts ...grpc.CallOption) (*ItemConfigInfo, error)
 }
 
 type configClient struct {
@@ -61,14 +76,74 @@ func (c *configClient) GetVersion(ctx context.Context, in *GetVersionRequest, op
 	return out, nil
 }
 
+func (c *configClient) ListStages(ctx context.Context, in *ListStagesRequest, opts ...grpc.CallOption) (*ListStagesReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStagesReply)
+	err := c.cc.Invoke(ctx, Config_ListStages_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configClient) GetStageMeta(ctx context.Context, in *GetStageMetaRequest, opts ...grpc.CallOption) (*StageInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StageInfo)
+	err := c.cc.Invoke(ctx, Config_GetStageMeta_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configClient) GetTowerLevels(ctx context.Context, in *GetTowerLevelsRequest, opts ...grpc.CallOption) (*GetTowerLevelsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTowerLevelsReply)
+	err := c.cc.Invoke(ctx, Config_GetTowerLevels_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configClient) GetShopProducts(ctx context.Context, in *GetShopProductsRequest, opts ...grpc.CallOption) (*GetShopProductsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetShopProductsReply)
+	err := c.cc.Invoke(ctx, Config_GetShopProducts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configClient) GetItemConfig(ctx context.Context, in *GetItemConfigRequest, opts ...grpc.CallOption) (*ItemConfigInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ItemConfigInfo)
+	err := c.cc.Invoke(ctx, Config_GetItemConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConfigServer is the server API for Config service.
 // All implementations must embed UnimplementedConfigServer
 // for forward compatibility.
 //
-// Config 下发关卡配置与版本。
+// Config 下发关卡配置、目录元数据与养成/商店配置。
 type ConfigServer interface {
 	GetStage(context.Context, *GetStageRequest) (*StageReply, error)
 	GetVersion(context.Context, *GetVersionRequest) (*VersionReply, error)
+	// ListStages 返回章节与关卡目录元数据（排序、解锁条件与奖励配置）。
+	ListStages(context.Context, *ListStagesRequest) (*ListStagesReply, error)
+	// GetStageMeta 返回单个关卡的目录元数据，供解锁校验使用。
+	GetStageMeta(context.Context, *GetStageMetaRequest) (*StageInfo, error)
+	// GetTowerLevels 返回防御塔局外升级配置。
+	GetTowerLevels(context.Context, *GetTowerLevelsRequest) (*GetTowerLevelsReply, error)
+	// GetShopProducts 返回虚拟商店商品配置。
+	GetShopProducts(context.Context, *GetShopProductsRequest) (*GetShopProductsReply, error)
+	// GetItemConfig 返回道具使用效果配置。
+	GetItemConfig(context.Context, *GetItemConfigRequest) (*ItemConfigInfo, error)
 	mustEmbedUnimplementedConfigServer()
 }
 
@@ -84,6 +159,21 @@ func (UnimplementedConfigServer) GetStage(context.Context, *GetStageRequest) (*S
 }
 func (UnimplementedConfigServer) GetVersion(context.Context, *GetVersionRequest) (*VersionReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetVersion not implemented")
+}
+func (UnimplementedConfigServer) ListStages(context.Context, *ListStagesRequest) (*ListStagesReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListStages not implemented")
+}
+func (UnimplementedConfigServer) GetStageMeta(context.Context, *GetStageMetaRequest) (*StageInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetStageMeta not implemented")
+}
+func (UnimplementedConfigServer) GetTowerLevels(context.Context, *GetTowerLevelsRequest) (*GetTowerLevelsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetTowerLevels not implemented")
+}
+func (UnimplementedConfigServer) GetShopProducts(context.Context, *GetShopProductsRequest) (*GetShopProductsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetShopProducts not implemented")
+}
+func (UnimplementedConfigServer) GetItemConfig(context.Context, *GetItemConfigRequest) (*ItemConfigInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetItemConfig not implemented")
 }
 func (UnimplementedConfigServer) mustEmbedUnimplementedConfigServer() {}
 func (UnimplementedConfigServer) testEmbeddedByValue()                {}
@@ -142,6 +232,96 @@ func _Config_GetVersion_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Config_ListStages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStagesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).ListStages(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_ListStages_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).ListStages(ctx, req.(*ListStagesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Config_GetStageMeta_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStageMetaRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).GetStageMeta(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_GetStageMeta_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).GetStageMeta(ctx, req.(*GetStageMetaRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Config_GetTowerLevels_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTowerLevelsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).GetTowerLevels(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_GetTowerLevels_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).GetTowerLevels(ctx, req.(*GetTowerLevelsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Config_GetShopProducts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetShopProductsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).GetShopProducts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_GetShopProducts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).GetShopProducts(ctx, req.(*GetShopProductsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Config_GetItemConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetItemConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).GetItemConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_GetItemConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).GetItemConfig(ctx, req.(*GetItemConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Config_ServiceDesc is the grpc.ServiceDesc for Config service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -156,6 +336,26 @@ var Config_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetVersion",
 			Handler:    _Config_GetVersion_Handler,
+		},
+		{
+			MethodName: "ListStages",
+			Handler:    _Config_ListStages_Handler,
+		},
+		{
+			MethodName: "GetStageMeta",
+			Handler:    _Config_GetStageMeta_Handler,
+		},
+		{
+			MethodName: "GetTowerLevels",
+			Handler:    _Config_GetTowerLevels_Handler,
+		},
+		{
+			MethodName: "GetShopProducts",
+			Handler:    _Config_GetShopProducts_Handler,
+		},
+		{
+			MethodName: "GetItemConfig",
+			Handler:    _Config_GetItemConfig_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

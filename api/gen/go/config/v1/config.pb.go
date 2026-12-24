@@ -207,6 +207,787 @@ func (x *VersionReply) GetVersion() int32 {
 	return 0
 }
 
+type ListStagesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListStagesRequest) Reset() {
+	*x = ListStagesRequest{}
+	mi := &file_config_v1_config_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListStagesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListStagesRequest) ProtoMessage() {}
+
+func (x *ListStagesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListStagesRequest.ProtoReflect.Descriptor instead.
+func (*ListStagesRequest) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{4}
+}
+
+type StageInfo struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	StageId           int32                  `protobuf:"varint,1,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
+	Name              string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	ChapterId         int32                  `protobuf:"varint,3,opt,name=chapter_id,json=chapterId,proto3" json:"chapter_id,omitempty"`
+	ChapterName       string                 `protobuf:"bytes,4,opt,name=chapter_name,json=chapterName,proto3" json:"chapter_name,omitempty"`
+	ChapterOrder      int32                  `protobuf:"varint,5,opt,name=chapter_order,json=chapterOrder,proto3" json:"chapter_order,omitempty"`
+	StageOrder        int32                  `protobuf:"varint,6,opt,name=stage_order,json=stageOrder,proto3" json:"stage_order,omitempty"`
+	UnlockPrevStageId int32                  `protobuf:"varint,7,opt,name=unlock_prev_stage_id,json=unlockPrevStageId,proto3" json:"unlock_prev_stage_id,omitempty"`
+	UnlockPrevStars   int32                  `protobuf:"varint,8,opt,name=unlock_prev_stars,json=unlockPrevStars,proto3" json:"unlock_prev_stars,omitempty"`
+	// first_clear_reward_json 与 star_rewards_json 为奖励配置 JSON，
+	// 服务端按此权威发放，客户端只做展示。
+	FirstClearRewardJson string `protobuf:"bytes,9,opt,name=first_clear_reward_json,json=firstClearRewardJson,proto3" json:"first_clear_reward_json,omitempty"`
+	StarRewardsJson      string `protobuf:"bytes,10,opt,name=star_rewards_json,json=starRewardsJson,proto3" json:"star_rewards_json,omitempty"`
+	Enabled              bool   `protobuf:"varint,11,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *StageInfo) Reset() {
+	*x = StageInfo{}
+	mi := &file_config_v1_config_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StageInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StageInfo) ProtoMessage() {}
+
+func (x *StageInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StageInfo.ProtoReflect.Descriptor instead.
+func (*StageInfo) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *StageInfo) GetStageId() int32 {
+	if x != nil {
+		return x.StageId
+	}
+	return 0
+}
+
+func (x *StageInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *StageInfo) GetChapterId() int32 {
+	if x != nil {
+		return x.ChapterId
+	}
+	return 0
+}
+
+func (x *StageInfo) GetChapterName() string {
+	if x != nil {
+		return x.ChapterName
+	}
+	return ""
+}
+
+func (x *StageInfo) GetChapterOrder() int32 {
+	if x != nil {
+		return x.ChapterOrder
+	}
+	return 0
+}
+
+func (x *StageInfo) GetStageOrder() int32 {
+	if x != nil {
+		return x.StageOrder
+	}
+	return 0
+}
+
+func (x *StageInfo) GetUnlockPrevStageId() int32 {
+	if x != nil {
+		return x.UnlockPrevStageId
+	}
+	return 0
+}
+
+func (x *StageInfo) GetUnlockPrevStars() int32 {
+	if x != nil {
+		return x.UnlockPrevStars
+	}
+	return 0
+}
+
+func (x *StageInfo) GetFirstClearRewardJson() string {
+	if x != nil {
+		return x.FirstClearRewardJson
+	}
+	return ""
+}
+
+func (x *StageInfo) GetStarRewardsJson() string {
+	if x != nil {
+		return x.StarRewardsJson
+	}
+	return ""
+}
+
+func (x *StageInfo) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type ListStagesReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Stages        []*StageInfo           `protobuf:"bytes,1,rep,name=stages,proto3" json:"stages,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListStagesReply) Reset() {
+	*x = ListStagesReply{}
+	mi := &file_config_v1_config_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListStagesReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListStagesReply) ProtoMessage() {}
+
+func (x *ListStagesReply) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListStagesReply.ProtoReflect.Descriptor instead.
+func (*ListStagesReply) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ListStagesReply) GetStages() []*StageInfo {
+	if x != nil {
+		return x.Stages
+	}
+	return nil
+}
+
+type GetStageMetaRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StageId       int32                  `protobuf:"varint,1,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetStageMetaRequest) Reset() {
+	*x = GetStageMetaRequest{}
+	mi := &file_config_v1_config_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetStageMetaRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetStageMetaRequest) ProtoMessage() {}
+
+func (x *GetStageMetaRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetStageMetaRequest.ProtoReflect.Descriptor instead.
+func (*GetStageMetaRequest) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetStageMetaRequest) GetStageId() int32 {
+	if x != nil {
+		return x.StageId
+	}
+	return 0
+}
+
+type TowerLevelConfigInfo struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	TowerId         int32                  `protobuf:"varint,1,opt,name=tower_id,json=towerId,proto3" json:"tower_id,omitempty"`
+	MaxLevel        int32                  `protobuf:"varint,2,opt,name=max_level,json=maxLevel,proto3" json:"max_level,omitempty"`
+	UnlockCost      int64                  `protobuf:"varint,3,opt,name=unlock_cost,json=unlockCost,proto3" json:"unlock_cost,omitempty"`
+	UnlockCurrency  string                 `protobuf:"bytes,4,opt,name=unlock_currency,json=unlockCurrency,proto3" json:"unlock_currency,omitempty"`
+	UpgradeCostBase int64                  `protobuf:"varint,5,opt,name=upgrade_cost_base,json=upgradeCostBase,proto3" json:"upgrade_cost_base,omitempty"`
+	UpgradeCostStep int64                  `protobuf:"varint,6,opt,name=upgrade_cost_step,json=upgradeCostStep,proto3" json:"upgrade_cost_step,omitempty"`
+	UpgradeCurrency string                 `protobuf:"bytes,7,opt,name=upgrade_currency,json=upgradeCurrency,proto3" json:"upgrade_currency,omitempty"`
+	// 每级成长使用万分比整数，保持引擎定点确定性。
+	DamageGrowthBp         int64 `protobuf:"varint,8,opt,name=damage_growth_bp,json=damageGrowthBp,proto3" json:"damage_growth_bp,omitempty"`
+	RangeGrowthBp          int64 `protobuf:"varint,9,opt,name=range_growth_bp,json=rangeGrowthBp,proto3" json:"range_growth_bp,omitempty"`
+	IntervalReductionTicks int32 `protobuf:"varint,10,opt,name=interval_reduction_ticks,json=intervalReductionTicks,proto3" json:"interval_reduction_ticks,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *TowerLevelConfigInfo) Reset() {
+	*x = TowerLevelConfigInfo{}
+	mi := &file_config_v1_config_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TowerLevelConfigInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TowerLevelConfigInfo) ProtoMessage() {}
+
+func (x *TowerLevelConfigInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TowerLevelConfigInfo.ProtoReflect.Descriptor instead.
+func (*TowerLevelConfigInfo) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *TowerLevelConfigInfo) GetTowerId() int32 {
+	if x != nil {
+		return x.TowerId
+	}
+	return 0
+}
+
+func (x *TowerLevelConfigInfo) GetMaxLevel() int32 {
+	if x != nil {
+		return x.MaxLevel
+	}
+	return 0
+}
+
+func (x *TowerLevelConfigInfo) GetUnlockCost() int64 {
+	if x != nil {
+		return x.UnlockCost
+	}
+	return 0
+}
+
+func (x *TowerLevelConfigInfo) GetUnlockCurrency() string {
+	if x != nil {
+		return x.UnlockCurrency
+	}
+	return ""
+}
+
+func (x *TowerLevelConfigInfo) GetUpgradeCostBase() int64 {
+	if x != nil {
+		return x.UpgradeCostBase
+	}
+	return 0
+}
+
+func (x *TowerLevelConfigInfo) GetUpgradeCostStep() int64 {
+	if x != nil {
+		return x.UpgradeCostStep
+	}
+	return 0
+}
+
+func (x *TowerLevelConfigInfo) GetUpgradeCurrency() string {
+	if x != nil {
+		return x.UpgradeCurrency
+	}
+	return ""
+}
+
+func (x *TowerLevelConfigInfo) GetDamageGrowthBp() int64 {
+	if x != nil {
+		return x.DamageGrowthBp
+	}
+	return 0
+}
+
+func (x *TowerLevelConfigInfo) GetRangeGrowthBp() int64 {
+	if x != nil {
+		return x.RangeGrowthBp
+	}
+	return 0
+}
+
+func (x *TowerLevelConfigInfo) GetIntervalReductionTicks() int32 {
+	if x != nil {
+		return x.IntervalReductionTicks
+	}
+	return 0
+}
+
+type GetTowerLevelsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTowerLevelsRequest) Reset() {
+	*x = GetTowerLevelsRequest{}
+	mi := &file_config_v1_config_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTowerLevelsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTowerLevelsRequest) ProtoMessage() {}
+
+func (x *GetTowerLevelsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTowerLevelsRequest.ProtoReflect.Descriptor instead.
+func (*GetTowerLevelsRequest) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{9}
+}
+
+type GetTowerLevelsReply struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Towers        []*TowerLevelConfigInfo `protobuf:"bytes,1,rep,name=towers,proto3" json:"towers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTowerLevelsReply) Reset() {
+	*x = GetTowerLevelsReply{}
+	mi := &file_config_v1_config_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTowerLevelsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTowerLevelsReply) ProtoMessage() {}
+
+func (x *GetTowerLevelsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTowerLevelsReply.ProtoReflect.Descriptor instead.
+func (*GetTowerLevelsReply) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *GetTowerLevelsReply) GetTowers() []*TowerLevelConfigInfo {
+	if x != nil {
+		return x.Towers
+	}
+	return nil
+}
+
+type ShopProductInfo struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ProductId   string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	Name        string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	// currency 为 gold 或 diamond。
+	Currency   string `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	Price      int64  `protobuf:"varint,5,opt,name=price,proto3" json:"price,omitempty"`
+	RewardJson string `protobuf:"bytes,6,opt,name=reward_json,json=rewardJson,proto3" json:"reward_json,omitempty"`
+	// limit_type: none / daily / weekly / permanent。
+	LimitType     string `protobuf:"bytes,7,opt,name=limit_type,json=limitType,proto3" json:"limit_type,omitempty"`
+	LimitCount    int32  `protobuf:"varint,8,opt,name=limit_count,json=limitCount,proto3" json:"limit_count,omitempty"`
+	StartAt       int64  `protobuf:"varint,9,opt,name=start_at,json=startAt,proto3" json:"start_at,omitempty"`
+	EndAt         int64  `protobuf:"varint,10,opt,name=end_at,json=endAt,proto3" json:"end_at,omitempty"`
+	SortOrder     int32  `protobuf:"varint,11,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
+	Enabled       bool   `protobuf:"varint,12,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ShopProductInfo) Reset() {
+	*x = ShopProductInfo{}
+	mi := &file_config_v1_config_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ShopProductInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ShopProductInfo) ProtoMessage() {}
+
+func (x *ShopProductInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ShopProductInfo.ProtoReflect.Descriptor instead.
+func (*ShopProductInfo) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ShopProductInfo) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *ShopProductInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ShopProductInfo) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *ShopProductInfo) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *ShopProductInfo) GetPrice() int64 {
+	if x != nil {
+		return x.Price
+	}
+	return 0
+}
+
+func (x *ShopProductInfo) GetRewardJson() string {
+	if x != nil {
+		return x.RewardJson
+	}
+	return ""
+}
+
+func (x *ShopProductInfo) GetLimitType() string {
+	if x != nil {
+		return x.LimitType
+	}
+	return ""
+}
+
+func (x *ShopProductInfo) GetLimitCount() int32 {
+	if x != nil {
+		return x.LimitCount
+	}
+	return 0
+}
+
+func (x *ShopProductInfo) GetStartAt() int64 {
+	if x != nil {
+		return x.StartAt
+	}
+	return 0
+}
+
+func (x *ShopProductInfo) GetEndAt() int64 {
+	if x != nil {
+		return x.EndAt
+	}
+	return 0
+}
+
+func (x *ShopProductInfo) GetSortOrder() int32 {
+	if x != nil {
+		return x.SortOrder
+	}
+	return 0
+}
+
+func (x *ShopProductInfo) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type GetShopProductsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetShopProductsRequest) Reset() {
+	*x = GetShopProductsRequest{}
+	mi := &file_config_v1_config_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetShopProductsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetShopProductsRequest) ProtoMessage() {}
+
+func (x *GetShopProductsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetShopProductsRequest.ProtoReflect.Descriptor instead.
+func (*GetShopProductsRequest) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{12}
+}
+
+type GetShopProductsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Products      []*ShopProductInfo     `protobuf:"bytes,1,rep,name=products,proto3" json:"products,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetShopProductsReply) Reset() {
+	*x = GetShopProductsReply{}
+	mi := &file_config_v1_config_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetShopProductsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetShopProductsReply) ProtoMessage() {}
+
+func (x *GetShopProductsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetShopProductsReply.ProtoReflect.Descriptor instead.
+func (*GetShopProductsReply) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetShopProductsReply) GetProducts() []*ShopProductInfo {
+	if x != nil {
+		return x.Products
+	}
+	return nil
+}
+
+type ItemConfigInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemId        int32                  `protobuf:"varint,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	EffectJson    string                 `protobuf:"bytes,4,opt,name=effect_json,json=effectJson,proto3" json:"effect_json,omitempty"`
+	Enabled       bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ItemConfigInfo) Reset() {
+	*x = ItemConfigInfo{}
+	mi := &file_config_v1_config_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ItemConfigInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ItemConfigInfo) ProtoMessage() {}
+
+func (x *ItemConfigInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ItemConfigInfo.ProtoReflect.Descriptor instead.
+func (*ItemConfigInfo) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ItemConfigInfo) GetItemId() int32 {
+	if x != nil {
+		return x.ItemId
+	}
+	return 0
+}
+
+func (x *ItemConfigInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ItemConfigInfo) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *ItemConfigInfo) GetEffectJson() string {
+	if x != nil {
+		return x.EffectJson
+	}
+	return ""
+}
+
+func (x *ItemConfigInfo) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type GetItemConfigRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemId        int32                  `protobuf:"varint,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetItemConfigRequest) Reset() {
+	*x = GetItemConfigRequest{}
+	mi := &file_config_v1_config_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetItemConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetItemConfigRequest) ProtoMessage() {}
+
+func (x *GetItemConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetItemConfigRequest.ProtoReflect.Descriptor instead.
+func (*GetItemConfigRequest) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *GetItemConfigRequest) GetItemId() int32 {
+	if x != nil {
+		return x.ItemId
+	}
+	return 0
+}
+
 var File_config_v1_config_proto protoreflect.FileDescriptor
 
 const file_config_v1_config_proto_rawDesc = "" +
@@ -222,11 +1003,84 @@ const file_config_v1_config_proto_rawDesc = "" +
 	"configJson\"\x13\n" +
 	"\x11GetVersionRequest\"(\n" +
 	"\fVersionReply\x12\x18\n" +
-	"\aversion\x18\x01 \x01(\x05R\aversion2\x8c\x01\n" +
+	"\aversion\x18\x01 \x01(\x05R\aversion\"\x13\n" +
+	"\x11ListStagesRequest\"\x9c\x03\n" +
+	"\tStageInfo\x12\x19\n" +
+	"\bstage_id\x18\x01 \x01(\x05R\astageId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"chapter_id\x18\x03 \x01(\x05R\tchapterId\x12!\n" +
+	"\fchapter_name\x18\x04 \x01(\tR\vchapterName\x12#\n" +
+	"\rchapter_order\x18\x05 \x01(\x05R\fchapterOrder\x12\x1f\n" +
+	"\vstage_order\x18\x06 \x01(\x05R\n" +
+	"stageOrder\x12/\n" +
+	"\x14unlock_prev_stage_id\x18\a \x01(\x05R\x11unlockPrevStageId\x12*\n" +
+	"\x11unlock_prev_stars\x18\b \x01(\x05R\x0funlockPrevStars\x125\n" +
+	"\x17first_clear_reward_json\x18\t \x01(\tR\x14firstClearRewardJson\x12*\n" +
+	"\x11star_rewards_json\x18\n" +
+	" \x01(\tR\x0fstarRewardsJson\x12\x18\n" +
+	"\aenabled\x18\v \x01(\bR\aenabled\"?\n" +
+	"\x0fListStagesReply\x12,\n" +
+	"\x06stages\x18\x01 \x03(\v2\x14.config.v1.StageInfoR\x06stages\"0\n" +
+	"\x13GetStageMetaRequest\x12\x19\n" +
+	"\bstage_id\x18\x01 \x01(\x05R\astageId\"\xa7\x03\n" +
+	"\x14TowerLevelConfigInfo\x12\x19\n" +
+	"\btower_id\x18\x01 \x01(\x05R\atowerId\x12\x1b\n" +
+	"\tmax_level\x18\x02 \x01(\x05R\bmaxLevel\x12\x1f\n" +
+	"\vunlock_cost\x18\x03 \x01(\x03R\n" +
+	"unlockCost\x12'\n" +
+	"\x0funlock_currency\x18\x04 \x01(\tR\x0eunlockCurrency\x12*\n" +
+	"\x11upgrade_cost_base\x18\x05 \x01(\x03R\x0fupgradeCostBase\x12*\n" +
+	"\x11upgrade_cost_step\x18\x06 \x01(\x03R\x0fupgradeCostStep\x12)\n" +
+	"\x10upgrade_currency\x18\a \x01(\tR\x0fupgradeCurrency\x12(\n" +
+	"\x10damage_growth_bp\x18\b \x01(\x03R\x0edamageGrowthBp\x12&\n" +
+	"\x0frange_growth_bp\x18\t \x01(\x03R\rrangeGrowthBp\x128\n" +
+	"\x18interval_reduction_ticks\x18\n" +
+	" \x01(\x05R\x16intervalReductionTicks\"\x17\n" +
+	"\x15GetTowerLevelsRequest\"N\n" +
+	"\x13GetTowerLevelsReply\x127\n" +
+	"\x06towers\x18\x01 \x03(\v2\x1f.config.v1.TowerLevelConfigInfoR\x06towers\"\xe4\x02\n" +
+	"\x0fShopProductInfo\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x01 \x01(\tR\tproductId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x1a\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x12\x14\n" +
+	"\x05price\x18\x05 \x01(\x03R\x05price\x12\x1f\n" +
+	"\vreward_json\x18\x06 \x01(\tR\n" +
+	"rewardJson\x12\x1d\n" +
+	"\n" +
+	"limit_type\x18\a \x01(\tR\tlimitType\x12\x1f\n" +
+	"\vlimit_count\x18\b \x01(\x05R\n" +
+	"limitCount\x12\x19\n" +
+	"\bstart_at\x18\t \x01(\x03R\astartAt\x12\x15\n" +
+	"\x06end_at\x18\n" +
+	" \x01(\x03R\x05endAt\x12\x1d\n" +
+	"\n" +
+	"sort_order\x18\v \x01(\x05R\tsortOrder\x12\x18\n" +
+	"\aenabled\x18\f \x01(\bR\aenabled\"\x18\n" +
+	"\x16GetShopProductsRequest\"N\n" +
+	"\x14GetShopProductsReply\x126\n" +
+	"\bproducts\x18\x01 \x03(\v2\x1a.config.v1.ShopProductInfoR\bproducts\"\x9a\x01\n" +
+	"\x0eItemConfigInfo\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\x05R\x06itemId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x1f\n" +
+	"\veffect_json\x18\x04 \x01(\tR\n" +
+	"effectJson\x12\x18\n" +
+	"\aenabled\x18\x05 \x01(\bR\aenabled\"/\n" +
+	"\x14GetItemConfigRequest\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\x05R\x06itemId2\x92\x04\n" +
 	"\x06Config\x12=\n" +
 	"\bGetStage\x12\x1a.config.v1.GetStageRequest\x1a\x15.config.v1.StageReply\x12C\n" +
 	"\n" +
-	"GetVersion\x12\x1c.config.v1.GetVersionRequest\x1a\x17.config.v1.VersionReplyB%Z#ngame/api/gen/go/config/v1;configv1b\x06proto3"
+	"GetVersion\x12\x1c.config.v1.GetVersionRequest\x1a\x17.config.v1.VersionReply\x12F\n" +
+	"\n" +
+	"ListStages\x12\x1c.config.v1.ListStagesRequest\x1a\x1a.config.v1.ListStagesReply\x12D\n" +
+	"\fGetStageMeta\x12\x1e.config.v1.GetStageMetaRequest\x1a\x14.config.v1.StageInfo\x12R\n" +
+	"\x0eGetTowerLevels\x12 .config.v1.GetTowerLevelsRequest\x1a\x1e.config.v1.GetTowerLevelsReply\x12U\n" +
+	"\x0fGetShopProducts\x12!.config.v1.GetShopProductsRequest\x1a\x1f.config.v1.GetShopProductsReply\x12K\n" +
+	"\rGetItemConfig\x12\x1f.config.v1.GetItemConfigRequest\x1a\x19.config.v1.ItemConfigInfoB%Z#ngame/api/gen/go/config/v1;configv1b\x06proto3"
 
 var (
 	file_config_v1_config_proto_rawDescOnce sync.Once
@@ -240,23 +1094,48 @@ func file_config_v1_config_proto_rawDescGZIP() []byte {
 	return file_config_v1_config_proto_rawDescData
 }
 
-var file_config_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_config_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_config_v1_config_proto_goTypes = []any{
-	(*GetStageRequest)(nil),   // 0: config.v1.GetStageRequest
-	(*StageReply)(nil),        // 1: config.v1.StageReply
-	(*GetVersionRequest)(nil), // 2: config.v1.GetVersionRequest
-	(*VersionReply)(nil),      // 3: config.v1.VersionReply
+	(*GetStageRequest)(nil),        // 0: config.v1.GetStageRequest
+	(*StageReply)(nil),             // 1: config.v1.StageReply
+	(*GetVersionRequest)(nil),      // 2: config.v1.GetVersionRequest
+	(*VersionReply)(nil),           // 3: config.v1.VersionReply
+	(*ListStagesRequest)(nil),      // 4: config.v1.ListStagesRequest
+	(*StageInfo)(nil),              // 5: config.v1.StageInfo
+	(*ListStagesReply)(nil),        // 6: config.v1.ListStagesReply
+	(*GetStageMetaRequest)(nil),    // 7: config.v1.GetStageMetaRequest
+	(*TowerLevelConfigInfo)(nil),   // 8: config.v1.TowerLevelConfigInfo
+	(*GetTowerLevelsRequest)(nil),  // 9: config.v1.GetTowerLevelsRequest
+	(*GetTowerLevelsReply)(nil),    // 10: config.v1.GetTowerLevelsReply
+	(*ShopProductInfo)(nil),        // 11: config.v1.ShopProductInfo
+	(*GetShopProductsRequest)(nil), // 12: config.v1.GetShopProductsRequest
+	(*GetShopProductsReply)(nil),   // 13: config.v1.GetShopProductsReply
+	(*ItemConfigInfo)(nil),         // 14: config.v1.ItemConfigInfo
+	(*GetItemConfigRequest)(nil),   // 15: config.v1.GetItemConfigRequest
 }
 var file_config_v1_config_proto_depIdxs = []int32{
-	0, // 0: config.v1.Config.GetStage:input_type -> config.v1.GetStageRequest
-	2, // 1: config.v1.Config.GetVersion:input_type -> config.v1.GetVersionRequest
-	1, // 2: config.v1.Config.GetStage:output_type -> config.v1.StageReply
-	3, // 3: config.v1.Config.GetVersion:output_type -> config.v1.VersionReply
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	5,  // 0: config.v1.ListStagesReply.stages:type_name -> config.v1.StageInfo
+	8,  // 1: config.v1.GetTowerLevelsReply.towers:type_name -> config.v1.TowerLevelConfigInfo
+	11, // 2: config.v1.GetShopProductsReply.products:type_name -> config.v1.ShopProductInfo
+	0,  // 3: config.v1.Config.GetStage:input_type -> config.v1.GetStageRequest
+	2,  // 4: config.v1.Config.GetVersion:input_type -> config.v1.GetVersionRequest
+	4,  // 5: config.v1.Config.ListStages:input_type -> config.v1.ListStagesRequest
+	7,  // 6: config.v1.Config.GetStageMeta:input_type -> config.v1.GetStageMetaRequest
+	9,  // 7: config.v1.Config.GetTowerLevels:input_type -> config.v1.GetTowerLevelsRequest
+	12, // 8: config.v1.Config.GetShopProducts:input_type -> config.v1.GetShopProductsRequest
+	15, // 9: config.v1.Config.GetItemConfig:input_type -> config.v1.GetItemConfigRequest
+	1,  // 10: config.v1.Config.GetStage:output_type -> config.v1.StageReply
+	3,  // 11: config.v1.Config.GetVersion:output_type -> config.v1.VersionReply
+	6,  // 12: config.v1.Config.ListStages:output_type -> config.v1.ListStagesReply
+	5,  // 13: config.v1.Config.GetStageMeta:output_type -> config.v1.StageInfo
+	10, // 14: config.v1.Config.GetTowerLevels:output_type -> config.v1.GetTowerLevelsReply
+	13, // 15: config.v1.Config.GetShopProducts:output_type -> config.v1.GetShopProductsReply
+	14, // 16: config.v1.Config.GetItemConfig:output_type -> config.v1.ItemConfigInfo
+	10, // [10:17] is the sub-list for method output_type
+	3,  // [3:10] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_config_v1_config_proto_init() }
@@ -270,7 +1149,7 @@ func file_config_v1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_config_v1_config_proto_rawDesc), len(file_config_v1_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -643,3 +643,57 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  namespace: ngame
+  labels:
+    app: shop
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: shop
+  template:
+    metadata:
+      labels:
+        app: shop
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9213"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: shop
+          image: ngame/shop:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/shop.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: grpc
+              containerPort: 9111
+            - name: metrics
+              containerPort: 9213
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi

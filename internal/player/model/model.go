@@ -47,3 +47,20 @@ type RewardLedger struct {
 
 // TableName 指定表名。
 func (RewardLedger) TableName() string { return "reward_ledger" }
+
+// StageRewardClaim 记录关卡奖励领取，唯一索引 (player_id, biz_id) 是第一道幂等。
+//
+// 奖励内容由 config 的 stage_meta 权威决定；claim 记录只负责“是否已领取”，
+// 真正发放仍通过 wallet/inventory/reward_ledger 的 biz_id 幂等兜底，
+// 因此首次发放中途失败时玩家重试可以安全补齐未完成步骤。
+type StageRewardClaim struct {
+	ID        int64     `gorm:"primaryKey;autoIncrement:true"`
+	PlayerID  int64     `gorm:"column:player_id;uniqueIndex:idx_stage_reward_biz"`
+	StageID   int32     `gorm:"column:stage_id;index:idx_stage_reward_stage"`
+	ClaimType string    `gorm:"column:claim_type;size:32;uniqueIndex:idx_stage_reward_biz"`
+	BizID     string    `gorm:"column:biz_id;size:128;uniqueIndex:idx_stage_reward_biz"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+}
+
+// TableName 指定表名。
+func (StageRewardClaim) TableName() string { return "stage_reward_claim" }

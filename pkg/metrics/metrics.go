@@ -188,6 +188,41 @@ var (
 		Name: "risk_events_total",
 		Help: "Total risk events by type.",
 	}, []string{"type"})
+
+	// BattleUnlockChecksTotal 统计开局关卡解锁校验结果：
+	// ok=已解锁，locked=未解锁拒绝，degraded=player 服务异常时按 fail-open 降级放行。
+	BattleUnlockChecksTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "battle_unlock_checks_total",
+		Help: "Total battle stage unlock checks by result (ok|locked|degraded).",
+	}, []string{"result"})
+
+	// StageRewardClaimTotal 统计关卡奖励领取结果：
+	// ok=首次发放成功，duplicate=重复领取幂等返回，rejected=条件不满足，failed=下游发放失败。
+	StageRewardClaimTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "stage_reward_claim_total",
+		Help: "Total stage reward claims by result (ok|duplicate|rejected|failed).",
+	}, []string{"result"})
+
+	// ShopPurchaseTotal 统计虚拟商店购买结果：
+	// ok=下单并发货成功，duplicate=幂等重放，rejected=限购/余额不足等业务拒绝，failed=依赖异常。
+	ShopPurchaseTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "shop_purchase_total",
+		Help: "Total shop purchases by result (ok|duplicate|rejected|failed).",
+	}, []string{"result"})
+
+	// ShopCompensateTotal 统计后台订单补偿动作：
+	// retry_deliver=重试已扣款未发货订单，close_created=关闭超时未扣款订单，failed=补偿失败。
+	ShopCompensateTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "shop_compensate_total",
+		Help: "Total shop order compensation actions (retry_deliver|close_created|failed).",
+	}, []string{"action"})
+
+	// InventoryUseItemTotal 统计道具使用结果：
+	// ok=成功，duplicate=幂等重放，rejected=数量不足/配置禁用等业务拒绝，failed=依赖异常。
+	InventoryUseItemTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "inventory_use_item_total",
+		Help: "Total inventory item use attempts by result (ok|duplicate|rejected|failed).",
+	}, []string{"result"})
 )
 
 // Handler 返回 Prometheus 抓取处理器。

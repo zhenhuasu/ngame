@@ -24,6 +24,8 @@ import (
 
 	battlev1 "ngame/api/gen/go/battle/v1"
 	configv1 "ngame/api/gen/go/config/v1"
+	inventoryv1 "ngame/api/gen/go/inventory/v1"
+	playerv1 "ngame/api/gen/go/player/v1"
 	"ngame/engine"
 	"ngame/internal/battle/model"
 	"ngame/internal/battle/repo"
@@ -47,6 +49,8 @@ type Service struct {
 	store     *state.Store
 	repo      *repo.Repository
 	configCli configv1.ConfigClient
+	player    playerv1.PlayerClient
+	inventory inventoryv1.InventoryClient
 	mq        broker.Broker
 	outbox    *outbox.Store
 	ids       *idgen.Snowflake
@@ -55,6 +59,8 @@ type Service struct {
 	logger    *zap.Logger
 	// cfgCache 缓存关卡配置（按 stageID+version），避免每场战斗都调用 config 服务。
 	cfgCache *cache.Local
+	// growthCache 缓存防御塔成长配置；变化频率极低，本地缓存减少开局/结算 RPC。
+	growthCache *cache.Local
 }
 
 // New 构造 battle 服务。
@@ -62,6 +68,8 @@ func New(
 	store *state.Store,
 	r *repo.Repository,
 	configCli configv1.ConfigClient,
+	playerCli playerv1.PlayerClient,
+	inventoryCli inventoryv1.InventoryClient,
 	mq broker.Broker,
 	outboxStore *outbox.Store,
 	ids *idgen.Snowflake,
@@ -72,6 +80,8 @@ func New(
 		store:     store,
 		repo:      r,
 		configCli: configCli,
+		player:    playerCli,
+		inventory: inventoryCli,
 		mq:        mq,
 		outbox:    outboxStore,
 		ids:       ids,
@@ -87,13 +97,36 @@ func New(
 		ttl = 60 * time.Second
 	}
 	svc.cfgCache = cache.NewLocal(4096, ttl)
+	svc.growthCache = cache.NewLocal(16, 5*time.Minute)
 	return svc
 }
 
-// Start 开局：锁定配置版本、生成 seed 与战斗态。
+// Start 开局：校验关卡解锁、按玩家塔等级生成有效配置、锁定版本快照并生成战斗态。
+//
+// 有效配置 = 基础关卡配置 + 塔等级成长。服务端把同一份有效配置返回给客户端，
+// 并在战斗态保存塔等级快照，结算时按 base 版本 + 快照重建，保证双端重放一致。
 func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battlev1.StartReply, error) {
 	if req.GetPlayerId() <= 0 || req.GetStageId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "player_id and stage_id required")
+	}
+
+	// 解锁校验：strict_unlock=false 时 player 服务异常降级放行，避免进度服务抖动阻断玩法。
+	unlocked, unlockErr := s.checkUnlock(ctx, req.GetPlayerId(), req.GetStageId())
+	if unlockErr != nil {
+		metrics.BattleUnlockChecksTotal.WithLabelValues("degraded").Inc()
+		s.logger.Warn("stage unlock check failed",
+			zap.Int64("player_id", req.GetPlayerId()),
+			zap.Int32("stage_id", req.GetStageId()),
+			zap.Bool("strict_unlock", s.cfg.StrictUnlock),
+			zap.Error(unlockErr))
+		if s.cfg.StrictUnlock {
+			return nil, status.Error(codes.Unavailable, "unlock check unavailable")
+		}
+	} else if !unlocked {
+		metrics.BattleUnlockChecksTotal.WithLabelValues("locked").Inc()
+		return nil, status.Error(codes.FailedPrecondition, "stage locked")
+	} else {
+		metrics.BattleUnlockChecksTotal.WithLabelValues("ok").Inc()
 	}
 
 	stage, err := s.getStageConfig(ctx, req.GetStageId(), 0)
@@ -105,12 +138,24 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 	}
 
 	// 开局即校验配置合法性，避免非法配置流入战斗态
-	var ec engine.Config
-	if err := json.Unmarshal([]byte(stage.GetConfigJson()), &ec); err != nil {
+	var base engine.Config
+	if err := json.Unmarshal([]byte(stage.GetConfigJson()), &base); err != nil {
 		return nil, status.Error(codes.Internal, "invalid stage config")
 	}
-	if err := ec.Validate(); err != nil {
+	if err := base.Validate(); err != nil {
 		return nil, status.Error(codes.Internal, "invalid stage config")
+	}
+
+	towerLevels := s.loadTowerLevels(ctx, req.GetPlayerId())
+	effective := s.buildEffectiveConfig(ctx, base, towerLevels)
+	if err := effective.Validate(); err != nil {
+		s.logger.Error("invalid effective stage config",
+			zap.Int32("stage_id", req.GetStageId()), zap.Error(err))
+		return nil, status.Error(codes.Internal, "invalid effective stage config")
+	}
+	effectiveJSON, err := json.Marshal(effective)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "marshal effective config failed")
 	}
 
 	seed, err := randomSeed()
@@ -121,13 +166,15 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 	ttl := s.battleTTL()
 
 	st := &state.BattleState{
-		BattleID:      battleID,
-		PlayerID:      req.GetPlayerId(),
-		StageID:       req.GetStageId(),
-		Seed:          seed,
-		ConfigVersion: stage.GetVersion(),
-		Status:        state.StatusPending,
-		StartAt:       time.Now().Unix(),
+		BattleID:          battleID,
+		PlayerID:          req.GetPlayerId(),
+		StageID:           req.GetStageId(),
+		Seed:              seed,
+		ConfigVersion:     stage.GetVersion(),
+		BaseConfigVersion: stage.GetVersion(),
+		TowerLevels:       towerLevels,
+		Status:            state.StatusPending,
+		StartAt:           time.Now().Unix(),
 	}
 	if err := s.store.Save(ctx, st, ttl); err != nil {
 		s.logger.Error("save battle state", zap.Error(err))
@@ -138,8 +185,94 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 		BattleId:      battleID,
 		Seed:          seed,
 		ConfigVersion: stage.GetVersion(),
-		ConfigJson:    stage.GetConfigJson(),
+		ConfigJson:    string(effectiveJSON),
 	}, nil
+}
+
+// checkUnlock 调用 player 服务校验关卡是否解锁。
+// player 客户端为空（单测场景）时直接放行；调用失败由 Start 按 strict_unlock 决定是否降级。
+func (s *Service) checkUnlock(ctx context.Context, playerID int64, stageID int32) (bool, error) {
+	if s.player == nil {
+		return true, nil
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	reply, err := s.player.CheckStageUnlock(callCtx, &playerv1.CheckStageUnlockRequest{
+		PlayerId: playerID,
+		StageId:  stageID,
+	})
+	if err != nil {
+		return false, err
+	}
+	return reply.GetUnlocked(), nil
+}
+
+// loadTowerLevels 读取玩家已解锁防御塔等级；inventory 异常时降级为全 1 级，
+// 仅影响本局成长加成，不阻断开局。
+func (s *Service) loadTowerLevels(ctx context.Context, playerID int64) map[int32]int32 {
+	if s.inventory == nil {
+		return nil
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	reply, err := s.inventory.GetTowers(callCtx, &inventoryv1.GetTowersRequest{PlayerId: playerID})
+	if err != nil {
+		s.logger.Warn("load player towers failed, fallback to base config",
+			zap.Int64("player_id", playerID), zap.Error(err))
+		return nil
+	}
+	levels := make(map[int32]int32, len(reply.GetTowers()))
+	for _, t := range reply.GetTowers() {
+		if t.GetTowerId() > 0 && t.GetLevel() > 0 {
+			levels[t.GetTowerId()] = t.GetLevel()
+		}
+	}
+	return levels
+}
+
+// buildEffectiveConfig 按塔等级与成长配置生成有效关卡配置。
+// 成长配置读取失败时保持基础配置不变，避免结算/开局出现不一致。
+func (s *Service) buildEffectiveConfig(ctx context.Context, base engine.Config, levels map[int32]int32) engine.Config {
+	if len(levels) == 0 {
+		return base
+	}
+	growths, err := s.loadTowerGrowths(ctx)
+	if err != nil {
+		s.logger.Warn("load tower growth config failed, keep base config", zap.Error(err))
+		return base
+	}
+	return engine.ApplyTowerLevels(base, growths, levels)
+}
+
+// loadTowerGrowths 读取防御塔成长配置（本地缓存 5 分钟）。
+func (s *Service) loadTowerGrowths(ctx context.Context) ([]engine.TowerGrowth, error) {
+	if raw, ok := s.growthCache.Get("all"); ok {
+		var cached []engine.TowerGrowth
+		if err := json.Unmarshal(raw, &cached); err == nil {
+			return cached, nil
+		}
+		s.growthCache.Delete("all")
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	reply, err := s.configCli.GetTowerLevels(callCtx, &configv1.GetTowerLevelsRequest{})
+	if err != nil {
+		return nil, err
+	}
+	growths := make([]engine.TowerGrowth, 0, len(reply.GetTowers()))
+	for _, t := range reply.GetTowers() {
+		growths = append(growths, engine.TowerGrowth{
+			TowerID:                t.GetTowerId(),
+			MaxLevel:               t.GetMaxLevel(),
+			DamageGrowthBP:         t.GetDamageGrowthBp(),
+			RangeGrowthBP:          t.GetRangeGrowthBp(),
+			IntervalReductionTicks: t.GetIntervalReductionTicks(),
+		})
+	}
+	if raw, err := json.Marshal(growths); err == nil {
+		s.growthCache.Set("all", raw)
+	}
+	return growths, nil
 }
 
 // Settle 结算：按当前校验模式执行重放比对或规则校验。
@@ -204,12 +337,16 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 			map[string]any{"elapsed_seconds": elapsed, "min": minDur, "max": maxDur})
 	}
 
-	// 按开局锁定的版本读取配置，避免配置热更新导致重放结果不一致
-	stage, err := s.getStageConfig(ctx, st.StageID, st.ConfigVersion)
+	// 按开局锁定的基础版本 + 塔等级快照重建有效配置，避免配置热更新导致重放结果不一致
+	baseVersion := st.BaseConfigVersion
+	if baseVersion <= 0 {
+		baseVersion = st.ConfigVersion
+	}
+	stage, err := s.getStageConfig(ctx, st.StageID, baseVersion)
 	if err != nil {
 		s.logger.Error("load stage config for settle",
 			zap.Int32("stage_id", st.StageID),
-			zap.Int32("version", st.ConfigVersion),
+			zap.Int32("version", baseVersion),
 			zap.Error(err))
 		return nil, status.Error(codes.Internal, "load battle config failed")
 	}
@@ -217,6 +354,7 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 	if err := json.Unmarshal([]byte(stage.GetConfigJson()), &ec); err != nil {
 		return nil, status.Error(codes.Internal, "invalid battle config")
 	}
+	ec = s.buildEffectiveConfig(ctx, ec, st.TowerLevels)
 
 	actions := make([]engine.Action, 0, len(req.GetActions()))
 	for _, a := range req.GetActions() {

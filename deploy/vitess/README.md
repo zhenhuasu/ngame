@@ -32,10 +32,12 @@
      --vschema-file deploy/vitess/vschema.json player_sharded
    ```
    将 `player_sharded` 的 VSchema 应用后，再对 `global` keyspace 应用其表定义。
-3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`；新库直接使用 `schema/*.sql`。
+3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`、`0003_phase1_playable.sql`；新库直接使用 `schema/*.sql`。
 4. 修改服务配置：DSN 的 database 段按服务指向对应 keyspace，`auto_migrate: false`：
-   - `player_sharded`：`player`、`battle`、`inventory`、`mail`、`wallet`；
+   - `player_sharded`：`player`、`battle`、`inventory`、`mail`、`wallet`、`shop`、`reconcile`；
    - `global`：`account`、`config`、`payment`。
+
+   阶段一新增表路由：`player_sharded` 包含 `stage_reward_claim`、`tower_upgrade_ledger`、`item_use_ledger`、`diamond_account`、`diamond_ledger`、`shop_order`、`shop_purchase_limit`；`global` 包含 `stage_meta`、`tower_level_config`、`shop_product`、`item_config`（`vschema.json` 已更新）。
 
    ```yaml
    # 以玩家维度服务为例
@@ -57,8 +59,9 @@
 ## 查询约束与注意事项
 
 - **所有分片表业务查询必须带 `player_id` 条件**；`battle_record`、`risk_event` 的管理端全表查询会 scatter 到所有分片，仅限低频后台接口。
-- **金币账本**：`gold_ledger` 仅保留 `(player_id, biz_type, biz_id)` 唯一索引；清理任务默认关闭，
+- **金币/钻石账本**：`gold_ledger` / `diamond_ledger` 均仅保留 `(player_id, biz_type, biz_id)` 唯一索引；清理任务默认关闭，
   开启 `retention.ledger_days` 前必须归档并确保保留窗口大于业务幂等窗口。
+- **商店**：`shop_order` 唯一键 `(player_id, biz_id)`、`shop_purchase_limit` 主键 `(player_id, product_id, period_key)` 均以 `player_id` 为第一列；订单按 `(player_id, order_id)` 查询路由单分片，不用跨分片 lookup vindex。
 - **邮件**：`mail` 表已增加 `player_id` 并作为幂等唯一键 `(player_id, biz_id)` 的第一列；
   `player_mail` 唯一键为 `(player_id, mail_id)`，与分片键一致。
 - **自增主键**：`reward_ledger`、`inventory_ledger`、`gold_ledger`、`mail`、`player_mail` 仍使用自增 ID，

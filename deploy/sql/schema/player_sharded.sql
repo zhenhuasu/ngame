@@ -152,3 +152,90 @@ CREATE TABLE IF NOT EXISTS risk_event (
     KEY idx_risk_player_created (player_id, created_at),
     KEY idx_risk_type_created (event_type, created_at)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- 阶段一：钻石账本（与金币账本分表，语义一致，唯一键保证幂等）
+CREATE TABLE IF NOT EXISTS diamond_account (
+    player_id  BIGINT      NOT NULL,
+    balance    BIGINT      NOT NULL DEFAULT 0,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (player_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS diamond_ledger (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    player_id     BIGINT       NOT NULL,
+    biz_type      VARCHAR(32)  NOT NULL,
+    biz_id        VARCHAR(128) NOT NULL,
+    amount        BIGINT       NOT NULL DEFAULT 0,
+    balance_after BIGINT       NOT NULL DEFAULT 0,
+    created_at    DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_diamond_biz (player_id, biz_type, biz_id),
+    KEY idx_diamond_ledger_created_at (created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS stage_reward_claim (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
+    player_id  BIGINT       NOT NULL,
+    stage_id   INT          NOT NULL DEFAULT 0,
+    claim_type VARCHAR(32)  NOT NULL DEFAULT '',
+    biz_id     VARCHAR(128) NOT NULL DEFAULT '',
+    created_at DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_stage_reward_biz (player_id, biz_id),
+    KEY idx_stage_reward_stage (stage_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS tower_upgrade_ledger (
+    id         BIGINT      NOT NULL AUTO_INCREMENT,
+    player_id  BIGINT      NOT NULL,
+    biz_id     VARCHAR(64) NOT NULL,
+    tower_id   INT         NOT NULL DEFAULT 0,
+    from_level INT         NOT NULL DEFAULT 0,
+    to_level   INT         NOT NULL DEFAULT 0,
+    cost       BIGINT      NOT NULL DEFAULT 0,
+    currency   VARCHAR(32) NOT NULL DEFAULT 'gold',
+    created_at DATETIME(3) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_tower_upgrade_biz (player_id, biz_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS item_use_ledger (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
+    player_id  BIGINT       NOT NULL,
+    biz_id     VARCHAR(128) NOT NULL,
+    item_id    INT          NOT NULL DEFAULT 0,
+    `count`    BIGINT       NOT NULL DEFAULT 0,
+    created_at DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_item_use_biz (player_id, biz_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS shop_order (
+    id           VARCHAR(64)  NOT NULL,
+    player_id    BIGINT       NOT NULL,
+    biz_id       VARCHAR(64)  NOT NULL,
+    product_id   VARCHAR(64)  NOT NULL,
+    currency     VARCHAR(16)  NOT NULL DEFAULT 'gold',
+    price        BIGINT       NOT NULL DEFAULT 0,
+    reward_json  TEXT         NULL,
+    status       VARCHAR(16)  NOT NULL DEFAULT 'created',
+    reason       VARCHAR(128) NOT NULL DEFAULT '',
+    retry_count  INT          NOT NULL DEFAULT 0,
+    limit_period VARCHAR(32)  NOT NULL DEFAULT '',
+    created_at   DATETIME(3)  NULL,
+    updated_at   DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_shop_order_biz (player_id, biz_id),
+    KEY idx_shop_order_player_product (player_id, product_id),
+    KEY idx_shop_order_status_updated (status, updated_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS shop_purchase_limit (
+    player_id  BIGINT      NOT NULL,
+    product_id VARCHAR(64) NOT NULL,
+    period_key VARCHAR(32) NOT NULL,
+    used       INT         NOT NULL DEFAULT 0,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (player_id, product_id, period_key)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

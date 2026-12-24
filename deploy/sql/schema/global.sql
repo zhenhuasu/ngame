@@ -79,3 +79,64 @@ CREATE TABLE IF NOT EXISTS outbox_event (
     KEY idx_outbox_status_retry (status, next_retry_at),
     KEY idx_outbox_published_at (published_at)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- 阶段一：关卡目录、塔养成、虚拟商店与道具效果配置（global keyspace）
+CREATE TABLE IF NOT EXISTS stage_meta (
+    stage_id                 INT          NOT NULL,
+    name                     VARCHAR(128) NOT NULL DEFAULT '',
+    chapter_id               INT          NOT NULL DEFAULT 0,
+    chapter_name             VARCHAR(128) NOT NULL DEFAULT '',
+    chapter_order            INT          NOT NULL DEFAULT 0,
+    stage_order              INT          NOT NULL DEFAULT 0,
+    unlock_prev_stage_id     INT          NOT NULL DEFAULT 0,
+    unlock_prev_stars        INT          NOT NULL DEFAULT 0,
+    first_clear_reward_json  TEXT         NULL,
+    star_rewards_json        TEXT         NULL,
+    enabled                  TINYINT(1)   NOT NULL DEFAULT 1,
+    updated_at               DATETIME(3)  NULL,
+    PRIMARY KEY (stage_id),
+    KEY idx_stage_meta_order (chapter_order, stage_order)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS tower_level_config (
+    tower_id                  INT          NOT NULL,
+    max_level                 INT          NOT NULL DEFAULT 1,
+    unlock_cost               BIGINT       NOT NULL DEFAULT 0,
+    unlock_currency           VARCHAR(32)  NOT NULL DEFAULT 'gold',
+    upgrade_cost_base         BIGINT       NOT NULL DEFAULT 0,
+    upgrade_cost_step         BIGINT       NOT NULL DEFAULT 0,
+    upgrade_currency          VARCHAR(32)  NOT NULL DEFAULT 'gold',
+    damage_growth_bp          BIGINT       NOT NULL DEFAULT 0,
+    range_growth_bp           BIGINT       NOT NULL DEFAULT 0,
+    interval_reduction_ticks  INT          NOT NULL DEFAULT 0,
+    updated_at                DATETIME(3)  NULL,
+    PRIMARY KEY (tower_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS shop_product (
+    product_id   VARCHAR(64)  NOT NULL,
+    name         VARCHAR(128) NOT NULL DEFAULT '',
+    description  VARCHAR(255) NOT NULL DEFAULT '',
+    currency     VARCHAR(16)  NOT NULL DEFAULT 'gold',
+    price        BIGINT       NOT NULL DEFAULT 0,
+    reward_json  TEXT         NULL,
+    limit_type   VARCHAR(16)  NOT NULL DEFAULT 'none',
+    limit_count  INT          NOT NULL DEFAULT 0,
+    start_at     BIGINT       NOT NULL DEFAULT 0,
+    end_at       BIGINT       NOT NULL DEFAULT 0,
+    sort_order   INT          NOT NULL DEFAULT 0,
+    enabled      TINYINT(1)   NOT NULL DEFAULT 1,
+    updated_at   DATETIME(3)  NULL,
+    PRIMARY KEY (product_id),
+    KEY idx_shop_product_order (sort_order)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS item_config (
+    item_id      INT          NOT NULL,
+    name         VARCHAR(128) NOT NULL DEFAULT '',
+    description  VARCHAR(255) NOT NULL DEFAULT '',
+    effect_json  TEXT         NULL,
+    enabled      TINYINT(1)   NOT NULL DEFAULT 1,
+    updated_at   DATETIME(3)  NULL,
+    PRIMARY KEY (item_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

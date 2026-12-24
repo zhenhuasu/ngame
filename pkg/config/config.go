@@ -144,6 +144,9 @@ type BattleConfig struct {
 	// ConfigCacheSeconds 是 battle 服务本地缓存关卡配置的秒数，
 	// 避免每场开局/结算都远程调用 config 服务。
 	ConfigCacheSeconds int `yaml:"config_cache_seconds"`
+	// StrictUnlock 为 true 时，player 服务不可用将拒绝开局（fail-closed）；
+	// 默认 false（fail-open 并记录指标），避免玩家进度服务抖动导致核心玩法不可用。
+	StrictUnlock bool `yaml:"strict_unlock"`
 }
 
 // MetricsConfig Prometheus 指标端点配置。
@@ -194,6 +197,19 @@ type CacheConfig struct {
 type OutboxConfig struct {
 	PollIntervalMs int `yaml:"poll_interval_ms"`
 	BatchSize      int `yaml:"batch_size"`
+}
+
+// ShopConfig 控制虚拟商店订单补偿与限购缓存。
+//
+// 订单补偿由各 shop 副本后台循环扫描：created 超时未扣款关闭，charged 超时未发货重试发货；
+// 多副本通过 SKIP LOCKED 或条件更新抢占，不会重复发货（发货接口本身也按 biz_id 幂等）。
+type ShopConfig struct {
+	CreatedTimeoutSeconds int `yaml:"created_timeout_seconds"`     // 未支付订单关闭超时，默认 300s
+	ChargedTimeoutSeconds int `yaml:"charged_timeout_seconds"`     // 已扣款未发货补偿阈值，默认 30s
+	CompensateIntervalSec int `yaml:"compensate_interval_seconds"` // 补偿扫描间隔，默认 10s
+	CompensateBatchSize   int `yaml:"compensate_batch_size"`       // 单次扫描条数，默认 100
+	CompensateMaxRetries  int `yaml:"compensate_max_retries"`      // 最大补偿次数，默认 5
+	LimitCacheSeconds     int `yaml:"limit_cache_seconds"`         // 剩余限购本地缓存秒数，默认 2s
 }
 
 // PresenceConfig 控制在线心跳与统计聚合。
@@ -272,6 +288,7 @@ type Config struct {
 	Outbox         OutboxConfig         `yaml:"outbox"`
 	Reconcile      ReconcileConfig      `yaml:"reconcile"`
 	Presence       PresenceConfig       `yaml:"presence"`
+	Shop           ShopConfig           `yaml:"shop"`
 }
 
 // Load 从 YAML 文件加载配置，并展开其中的环境变量占位符。

@@ -10,11 +10,15 @@ import (
 
 	"go.uber.org/zap"
 
+	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
+	playerv1 "ngame/api/gen/go/player/v1"
+	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/inventory/repo"
 	"ngame/internal/inventory/service"
 	"ngame/pkg/app"
 	"ngame/pkg/broker"
+	"ngame/pkg/circuitbreaker"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
 	"ngame/pkg/grpcx"
@@ -61,7 +65,36 @@ func main() {
 	if err != nil {
 		logger.Fatal("open redis", zap.Error(err))
 	}
-	svc := service.New(r, rdb, logger)
+	// 通过 etcd 发现 wallet/config/player：塔升级扣费走 wallet 账本，
+	// config 提供塔/道具配置，player 负责道具使用后的货币与经验发放。
+	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
+	if err != nil {
+		logger.Fatal("connect etcd", zap.Error(err))
+	}
+	defer etcdCli.Close()
+	registry.InitResolver(etcdCli)
+	breaker := circuitbreaker.New(cfg.CircuitBreaker)
+	walletConn, err := grpcx.Dial(registry.Target(cfg.Env, "wallet"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial wallet", zap.Error(err))
+	}
+	defer walletConn.Close()
+	configConn, err := grpcx.Dial(registry.Target(cfg.Env, "config"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial config", zap.Error(err))
+	}
+	defer configConn.Close()
+	playerConn, err := grpcx.Dial(registry.Target(cfg.Env, "player"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial player", zap.Error(err))
+	}
+	defer playerConn.Close()
+
+	svc := service.New(r, rdb,
+		walletv1.NewWalletClient(walletConn),
+		configv1.NewConfigClient(configConn),
+		playerv1.NewPlayerClient(playerConn),
+		logger)
 
 	// 订阅最终一致道具发放事件（如异步邮件附件），按 biz_id 幂等写入背包流水。
 	mq, err := broker.Open(ctx, cfg, logger)
@@ -91,11 +124,6 @@ func main() {
 		logger.Fatal("subscribe inventory.grant_requested", zap.Error(err))
 	}
 
-	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
-	if err != nil {
-		logger.Fatal("connect etcd", zap.Error(err))
-	}
-	defer etcdCli.Close()
 	reg, err := registry.Register(etcdCli, cfg.Env, "inventory", cfg.GRPCAddr, cfg.Etcd.TTL)
 	if err != nil {
 		logger.Fatal("register service", zap.Error(err))

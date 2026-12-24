@@ -4,12 +4,19 @@ package repo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/inventory/model"
+)
+
+// 支持的扣费币种标识；material:<item_id> 形式由服务层解析。
+const (
+	CurrencyGold    = "gold"
+	CurrencyDiamond = "diamond"
 )
 
 // Repository 封装背包与防御塔表操作。
@@ -24,7 +31,7 @@ func New(db *gorm.DB) *Repository {
 
 // AutoMigrate 自动迁移表结构。
 func (r *Repository) AutoMigrate() error {
-	return r.db.AutoMigrate(&model.PlayerItem{}, &model.PlayerTower{}, &model.InventoryLedger{})
+	return r.db.AutoMigrate(&model.PlayerItem{}, &model.PlayerTower{}, &model.InventoryLedger{}, &model.TowerUpgradeLedger{}, &model.ItemUseLedger{})
 }
 
 // ListItems 查询玩家全部道具。
@@ -165,4 +172,149 @@ func (r *Repository) UnlockTower(ctx context.Context, playerID int64, towerID in
 		return 0, err
 	}
 	return row.Level, nil
+}
+
+// 升级/消耗相关的业务错误。
+var (
+	// ErrInsufficientItem 表示道具数量不足；触发事务回滚，本次消耗流水不落库。
+	ErrInsufficientItem = errors.New("insufficient item count")
+	// ErrTowerStateChanged 表示升级时塔等级被并发修改，需要调用方重新读取状态。
+	ErrTowerStateChanged = errors.New("tower state changed")
+)
+
+// GetTower 查询玩家某座塔的状态，未解锁返回 (nil, nil)。
+func (r *Repository) GetTower(ctx context.Context, playerID int64, towerID int32) (*model.PlayerTower, error) {
+	var row model.PlayerTower
+	err := r.db.WithContext(ctx).
+		Where("player_id = ? AND tower_id = ?", playerID, towerID).
+		First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+// GetTowerUpgradeLedger 按 (player_id, biz_id) 查询升级流水，不存在返回 (nil, nil)。
+func (r *Repository) GetTowerUpgradeLedger(ctx context.Context, playerID int64, bizID string) (*model.TowerUpgradeLedger, error) {
+	var row model.TowerUpgradeLedger
+	err := r.db.WithContext(ctx).
+		Where("player_id = ? AND biz_id = ?", playerID, bizID).
+		First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+// ApplyTowerUpgrade 在同一事务内写升级流水并更新玩家塔等级。
+//
+// unlock=true 表示首次解锁（创建 level=1）；否则要求当前等级等于 expectedLevel，
+// 使用条件更新防止并发请求把等级从同一 fromLevel 重复推进。
+// 若流水 biz_id 已存在则返回 duplicate=true，不重复修改等级。
+func (r *Repository) ApplyTowerUpgrade(
+	ctx context.Context,
+	playerID int64,
+	towerID int32,
+	expectedLevel int32,
+	toLevel int32,
+	cost int64,
+	currency string,
+	bizID string,
+	unlock bool,
+) (duplicate bool, err error) {
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		ledger := &model.TowerUpgradeLedger{
+			PlayerID:  playerID,
+			BizID:     bizID,
+			TowerID:   towerID,
+			FromLevel: expectedLevel,
+			ToLevel:   toLevel,
+			Cost:      cost,
+			Currency:  currency,
+			CreatedAt: time.Now(),
+		}
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(ledger)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			duplicate = true
+			return nil
+		}
+		now := time.Now()
+		if unlock {
+			row := model.PlayerTower{PlayerID: playerID, TowerID: towerID, Level: 1, UpdatedAt: now}
+			if err := tx.Create(&row).Error; err != nil {
+				return fmt.Errorf("create player tower: %w", err)
+			}
+			return nil
+		}
+		res = tx.Model(&model.PlayerTower{}).
+			Where("player_id = ? AND tower_id = ? AND level = ?", playerID, towerID, expectedLevel).
+			Updates(map[string]any{"level": toLevel, "updated_at": now})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrTowerStateChanged
+		}
+		return nil
+	})
+	return duplicate, err
+}
+
+// ConsumeItemIdempotent 以 bizID 幂等扣减道具。
+//
+// 同一事务内先写 item_use_ledger 占位再条件扣减：bizID 已处理过时直接返回
+// duplicate=true 与当前剩余数量；数量不足时返回 ErrInsufficientItem 并回滚占位，
+// 玩家补充道具后仍可用同一 bizID 重试。
+func (r *Repository) ConsumeItemIdempotent(ctx context.Context, playerID int64, itemID int32, count int64, bizID string) (duplicate bool, remaining int64, err error) {
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		ledger := &model.ItemUseLedger{
+			PlayerID:  playerID,
+			BizID:     bizID,
+			ItemID:    itemID,
+			Count:     count,
+			CreatedAt: time.Now(),
+		}
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(ledger)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			duplicate = true
+			var cur model.PlayerItem
+			qerr := tx.Where("player_id = ? AND item_id = ?", playerID, itemID).First(&cur).Error
+			if qerr != nil && !errors.Is(qerr, gorm.ErrRecordNotFound) {
+				return qerr
+			}
+			remaining = cur.Count
+			return nil
+		}
+		res = tx.Model(&model.PlayerItem{}).
+			Where("player_id = ? AND item_id = ? AND `count` >= ?", playerID, itemID, count).
+			Updates(map[string]any{
+				"count":      gorm.Expr("`count` - ?", count),
+				"updated_at": time.Now(),
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrInsufficientItem
+		}
+		var cur model.PlayerItem
+		if err := tx.Where("player_id = ? AND item_id = ?", playerID, itemID).First(&cur).Error; err != nil {
+			return err
+		}
+		remaining = cur.Count
+		return nil
+	})
+	return duplicate, remaining, err
 }

@@ -224,3 +224,22 @@ spec:
     - name: metrics
       port: 9210
       targetPort: 9210
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+  namespace: ngame
+  labels:
+    app: shop
+    app.kubernetes.io/part-of: ngame
+spec:
+  selector:
+    app: shop
+  ports:
+    - name: grpc
+      port: 9111
+      targetPort: 9111
+    - name: metrics
+      port: 9213
+      targetPort: 9213

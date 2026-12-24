@@ -231,6 +231,30 @@ services:
       wallet:
         condition: service_started
 
+  # shop 虚拟商店：金币/钻石扣款编排、限购与后台订单补偿
+  shop:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: shop
+    command: ["-config", "/configs/local/shop.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      wallet:
+        condition: service_started
+      player:
+        condition: service_started
+      inventory:
+        condition: service_started
+      config:
+        condition: service_started
+
   # wallet 是金币强一致账本；必须与 MySQL 同 Region 部署，保证单分片事务提交
   wallet:
     build:
@@ -265,6 +289,7 @@ services:
       - mail
       - payment
       - wallet
+      - shop
 
   # analytics 消费战斗记录/风控事件写入 ClickHouse；本地默认 ClickHouse 关闭
   analytics:

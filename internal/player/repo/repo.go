@@ -24,7 +24,7 @@ func New(db *gorm.DB) *Repository {
 
 // AutoMigrate 自动迁移表结构。
 func (r *Repository) AutoMigrate() error {
-	return r.db.AutoMigrate(&model.Player{}, &model.StageProgress{}, &model.RewardLedger{})
+	return r.db.AutoMigrate(&model.Player{}, &model.StageProgress{}, &model.RewardLedger{}, &model.StageRewardClaim{})
 }
 
 // GetPlayer 查询玩家资料。未找到返回 (nil, nil)。
@@ -116,4 +116,36 @@ func (r *Repository) CreateProgress(ctx context.Context, p *model.StageProgress)
 // UpdateProgress 更新关卡进度。
 func (r *Repository) UpdateProgress(ctx context.Context, p *model.StageProgress) error {
 	return r.db.WithContext(ctx).Save(p).Error
+}
+
+// ListProgress 返回玩家全部关卡进度。
+func (r *Repository) ListProgress(ctx context.Context, playerID int64) ([]model.StageProgress, error) {
+	var rows []model.StageProgress
+	err := r.db.WithContext(ctx).Where("player_id = ?", playerID).
+		Order("stage_id ASC").Find(&rows).Error
+	return rows, err
+}
+
+// ListRewardClaims 返回玩家全部关卡奖励领取记录。
+func (r *Repository) ListRewardClaims(ctx context.Context, playerID int64) ([]model.StageRewardClaim, error) {
+	var rows []model.StageRewardClaim
+	err := r.db.WithContext(ctx).Where("player_id = ?", playerID).
+		Order("stage_id ASC, claim_type ASC").Find(&rows).Error
+	return rows, err
+}
+
+// InsertRewardClaim 写入奖励领取记录，返回 duplicate=true 表示已领取过。
+func (r *Repository) InsertRewardClaim(ctx context.Context, playerID int64, stageID int32, claimType, bizID string) (bool, error) {
+	row := &model.StageRewardClaim{
+		PlayerID:  playerID,
+		StageID:   stageID,
+		ClaimType: claimType,
+		BizID:     bizID,
+		CreatedAt: time.Now(),
+	}
+	res := r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(row)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 0, nil
 }

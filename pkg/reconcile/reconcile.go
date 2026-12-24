@@ -20,9 +20,11 @@ import (
 
 // 检查项名称同时作为 Prometheus 指标标签，保持稳定且低基数。
 const (
-	CheckWalletBalance = "wallet_balance_vs_ledger"
-	CheckPaymentGold   = "payment_delivered_missing_gold"
-	CheckMailGold      = "mail_gold_missing_ledger"
+	CheckWalletBalance  = "wallet_balance_vs_ledger"
+	CheckDiamondBalance = "diamond_balance_vs_ledger"
+	CheckPaymentGold    = "payment_delivered_missing_gold"
+	CheckMailGold       = "mail_gold_missing_ledger"
+	CheckShopDelivered  = "shop_delivered_missing_charge"
 )
 
 // Mismatch 描述一条对账差异样本。
@@ -88,8 +90,10 @@ func (r *Runner) Run(ctx context.Context) ([]Result, error) {
 		fn   func(context.Context) (Result, error)
 	}{
 		{CheckWalletBalance, r.checkWalletBalance},
+		{CheckDiamondBalance, r.checkDiamondBalance},
 		{CheckPaymentGold, r.checkPaymentGold},
 		{CheckMailGold, r.checkMailGold},
+		{CheckShopDelivered, r.checkShopDelivered},
 	}
 	results := make([]Result, 0, len(checks))
 	var errs []error
@@ -140,6 +144,81 @@ WHERE a.balance <> l.balance_after`
 			Check:    CheckWalletBalance,
 			PlayerID: row.PlayerID,
 			Detail:   fmt.Sprintf("account.balance=%d ledger.balance_after=%d", row.Balance, row.BalanceAfter),
+		})
+	}
+	return res, nil
+}
+
+// checkDiamondBalance 与金币检查一致：比较钻石账户余额与最新流水 balance_after。
+// 钻石与金币分表，任一账本出现口径漂移都需要独立告警，不能合并检查掩盖差异。
+func (r *Runner) checkDiamondBalance(ctx context.Context) (Result, error) {
+	db := r.db.WithContext(ctx).Clauses(dbresolver.Write)
+	const from = `FROM diamond_account a
+JOIN diamond_ledger l ON l.id = (
+    SELECT l2.id FROM diamond_ledger l2 WHERE l2.player_id = a.player_id ORDER BY l2.id DESC LIMIT 1
+)
+WHERE a.balance <> l.balance_after`
+	var res Result
+	if err := db.Raw("SELECT COUNT(*) " + from).Scan(&res.Count).Error; err != nil {
+		return res, err
+	}
+	if res.Count == 0 {
+		return res, nil
+	}
+	var rows []struct {
+		PlayerID     int64
+		Balance      int64
+		BalanceAfter int64
+	}
+	if err := db.Raw("SELECT a.player_id, a.balance, l.balance_after "+from+" ORDER BY a.player_id LIMIT ?", r.sampleLimit).
+		Scan(&rows).Error; err != nil {
+		return res, err
+	}
+	for _, row := range rows {
+		res.Samples = append(res.Samples, Mismatch{
+			Check:    CheckDiamondBalance,
+			PlayerID: row.PlayerID,
+			Detail:   fmt.Sprintf("diamond account.balance=%d ledger.balance_after=%d", row.Balance, row.BalanceAfter),
+		})
+	}
+	return res, nil
+}
+
+// checkShopDelivered 检查已发货的商店订单是否都有对应 wallet 扣款流水。
+// shop_order 与 gold_ledger/diamond_ledger 同在玩家分片 keyspace，可按 player_id 本地 join；
+// 缺少扣款流水说明订单未真实付费即发货，或上游绕过账本，属于资金风险。
+func (r *Runner) checkShopDelivered(ctx context.Context) (Result, error) {
+	db := r.db.WithContext(ctx).Clauses(dbresolver.Write)
+	const from = `FROM shop_order o
+LEFT JOIN gold_ledger gl ON o.currency = 'gold' AND gl.player_id = o.player_id
+    AND gl.biz_type = 'shop_purchase' AND gl.biz_id = CONCAT('shop:', o.id)
+LEFT JOIN diamond_ledger dl ON o.currency = 'diamond' AND dl.player_id = o.player_id
+    AND dl.biz_type = 'shop_purchase' AND dl.biz_id = CONCAT('shop:', o.id)
+WHERE o.status = 'delivered' AND o.price > 0 AND gl.id IS NULL AND dl.id IS NULL`
+	var res Result
+	if err := db.Raw("SELECT COUNT(*) " + from).Scan(&res.Count).Error; err != nil {
+		return res, err
+	}
+	if res.Count == 0 {
+		return res, nil
+	}
+	var rows []struct {
+		PlayerID int64
+		ID       string
+		Currency string
+		Price    int64
+	}
+	if err := db.Raw("SELECT o.player_id, o.id, o.currency, o.price "+from+" ORDER BY o.player_id, o.id LIMIT ?", r.sampleLimit).
+		Scan(&rows).Error; err != nil {
+		return res, err
+	}
+	for _, row := range rows {
+		res.Samples = append(res.Samples, Mismatch{
+			Check:    CheckShopDelivered,
+			PlayerID: row.PlayerID,
+			BizID:    "shop:" + row.ID,
+			Detail: fmt.Sprintf("order delivered but wallet ledger missing, currency=%s price=%d",
+				row.Currency, row.Price),
 		})
 	}
 	return res, nil

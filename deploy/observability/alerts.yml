@@ -62,6 +62,53 @@ groups:
           summary: "限流拒绝速率异常"
           description: "dimension={{ $labels.dimension }} 每秒拒绝超过 100 次，可能存在攻击或容量不足。"
 
+  - name: ngame-gameplay
+    rules:
+      - alert: NgameBattleUnlockDegraded
+        expr: rate(battle_unlock_checks_total{result="degraded"}[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "战斗解锁校验持续降级放行"
+          description: "player 解锁校验失败并触发 fail-open，请检查 player 服务与依赖。"
+
+      - alert: NgameShopPurchaseFailures
+        expr: sum by (result) (rate(shop_purchase_total{result=~"failed|rejected"}[5m])) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "商店购买失败/拒绝速率异常"
+          description: "result={{ $labels.result }} 持续升高，请检查商店配置、限购或 wallet 服务。"
+
+      - alert: NgameShopCompensateFailures
+        expr: rate(shop_compensate_total{action="failed"}[5m]) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "商店订单补偿持续失败"
+          description: "存在超时未完成订单补偿失败，请检查 shop_order 状态与下游依赖。"
+
+      - alert: NgameStageRewardClaimFailed
+        expr: rate(stage_reward_claim_total{result="failed"}[5m]) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "关卡奖励发放失败"
+          description: "关卡奖励领取调用 wallet/inventory 失败，玩家可用同一 biz_id 重试，请检查下游。"
+
+      - alert: NgameInventoryUseItemFailed
+        expr: rate(inventory_use_item_total{result="failed"}[5m]) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "道具使用发放失败"
+          description: "道具消耗后效果发放失败，请检查 player/wallet 依赖与 inventory 日志。"
+
   - name: ngame-messaging
     rules:
       - alert: NgameMQConsumeErrors

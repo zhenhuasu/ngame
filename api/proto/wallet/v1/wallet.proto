@@ -24,6 +24,8 @@ message CreditRequest {
   string biz_type = 3;
   // biz_id 是业务侧唯一流水号，用于幂等去重。
   string biz_id = 4;
+  // currency 为空或 gold 表示金币，diamond 表示钻石，两者各自独立账本。
+  string currency = 5;
 }
 
 message DebitRequest {
@@ -31,10 +33,14 @@ message DebitRequest {
   int64 amount = 2;
   string biz_type = 3;
   string biz_id = 4;
+  // currency 为空或 gold 表示金币，diamond 表示钻石。
+  string currency = 5;
 }
 
 message GetBalanceRequest {
   int64 player_id = 1;
+  // currency 为空或 gold 表示金币，diamond 表示钻石。
+  string currency = 2;
 }
 
 message BalanceReply {
@@ -42,4 +48,5 @@ message BalanceReply {
   int64 balance = 2;
   // duplicate 为 true 表示本次请求命中了已有流水，余额未再次变更。
   bool duplicate = 3;
+  string currency = 4;
 }

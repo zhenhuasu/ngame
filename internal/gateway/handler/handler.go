@@ -16,6 +16,7 @@ import (
 	playerv1 "ngame/api/gen/go/player/v1"
 	presencev1 "ngame/api/gen/go/presence/v1"
 	rankv1 "ngame/api/gen/go/rank/v1"
+	shopv1 "ngame/api/gen/go/shop/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/gateway/client"
 	"ngame/pkg/config"
@@ -35,6 +36,7 @@ type Handlers struct {
 	Mail      mailv1.MailClient
 	Payment   paymentv1.PaymentClient
 	Wallet    walletv1.WalletClient
+	Shop      shopv1.ShopClient
 	Risk      config.RiskConfig
 	Logger    *zap.Logger
 }
@@ -52,6 +54,7 @@ func New(c *client.Clients, riskCfg config.RiskConfig, logger *zap.Logger) *Hand
 		Mail:      c.Mail,
 		Payment:   c.Payment,
 		Wallet:    c.Wallet,
+		Shop:      c.Shop,
 		Risk:      riskCfg,
 		Logger:    logger,
 	}

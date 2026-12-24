@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package shop.v1;
+
+option go_package = "ngame/api/gen/go/shop/v1;shopv1";
+
+// Shop 管理虚拟商品购买（金币/钻石消费）、限购与订单发货编排。
+service Shop {
+  rpc ListProducts(ListProductsRequest) returns (ListProductsReply);
+  rpc Buy(BuyRequest) returns (BuyReply);
+  rpc GetOrder(GetOrderRequest) returns (OrderReply);
+}
+
+message ListProductsRequest {
+  int64 player_id = 1;
+}
+
+message ProductInfo {
+  string product_id = 1;
+  string name = 2;
+  string description = 3;
+  string currency = 4;
+  int64 price = 5;
+  string reward_json = 6;
+  string limit_type = 7;
+  int32 limit_count = 8;
+  // remaining 为剩余可购买次数，-1 表示不限购。
+  int32 remaining = 9;
+  int64 start_at = 10;
+  int64 end_at = 11;
+  int32 sort_order = 12;
+}
+
+message ListProductsReply {
+  repeated ProductInfo products = 1;
+}
+
+message BuyRequest {
+  int64 player_id = 1;
+  string product_id = 2;
+  // biz_id 为客户端幂等键，同一 biz_id 重复请求不会重复扣款/发货。
+  string biz_id = 3;
+}
+
+message BuyReply {
+  bool ok = 1;
+  string reason = 2;
+  string order_id = 3;
+  string status = 4;
+  string product_id = 5;
+  string currency = 6;
+  int64 price = 7;
+  bool duplicate = 8;
+}
+
+message GetOrderRequest {
+  int64 player_id = 1;
+  string order_id = 2;
+}
+
+message OrderReply {
+  string order_id = 1;
+  int64 player_id = 2;
+  string product_id = 3;
+  string currency = 4;
+  int64 price = 5;
+  string reward_json = 6;
+  string status = 7;
+  string reason = 8;
+  int64 created_at = 9;
+  int64 updated_at = 10;
+}

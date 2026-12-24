@@ -4,10 +4,20 @@ package config.v1;
 
 option go_package = "ngame/api/gen/go/config/v1;configv1";
 
-// Config 下发关卡配置与版本。
+// Config 下发关卡配置、目录元数据与养成/商店配置。
 service Config {
   rpc GetStage(GetStageRequest) returns (StageReply);
   rpc GetVersion(GetVersionRequest) returns (VersionReply);
+  // ListStages 返回章节与关卡目录元数据（排序、解锁条件与奖励配置）。
+  rpc ListStages(ListStagesRequest) returns (ListStagesReply);
+  // GetStageMeta 返回单个关卡的目录元数据，供解锁校验使用。
+  rpc GetStageMeta(GetStageMetaRequest) returns (StageInfo);
+  // GetTowerLevels 返回防御塔局外升级配置。
+  rpc GetTowerLevels(GetTowerLevelsRequest) returns (GetTowerLevelsReply);
+  // GetShopProducts 返回虚拟商店商品配置。
+  rpc GetShopProducts(GetShopProductsRequest) returns (GetShopProductsReply);
+  // GetItemConfig 返回道具使用效果配置。
+  rpc GetItemConfig(GetItemConfigRequest) returns (ItemConfigInfo);
 }
 
 message GetStageRequest {
@@ -26,4 +36,85 @@ message GetVersionRequest {}
 
 message VersionReply {
   int32 version = 1;
+}
+
+message ListStagesRequest {}
+
+message StageInfo {
+  int32 stage_id = 1;
+  string name = 2;
+  int32 chapter_id = 3;
+  string chapter_name = 4;
+  int32 chapter_order = 5;
+  int32 stage_order = 6;
+  int32 unlock_prev_stage_id = 7;
+  int32 unlock_prev_stars = 8;
+  // first_clear_reward_json 与 star_rewards_json 为奖励配置 JSON，
+  // 服务端按此权威发放，客户端只做展示。
+  string first_clear_reward_json = 9;
+  string star_rewards_json = 10;
+  bool enabled = 11;
+}
+
+message ListStagesReply {
+  repeated StageInfo stages = 1;
+}
+
+message GetStageMetaRequest {
+  int32 stage_id = 1;
+}
+
+message TowerLevelConfigInfo {
+  int32 tower_id = 1;
+  int32 max_level = 2;
+  int64 unlock_cost = 3;
+  string unlock_currency = 4;
+  int64 upgrade_cost_base = 5;
+  int64 upgrade_cost_step = 6;
+  string upgrade_currency = 7;
+  // 每级成长使用万分比整数，保持引擎定点确定性。
+  int64 damage_growth_bp = 8;
+  int64 range_growth_bp = 9;
+  int32 interval_reduction_ticks = 10;
+}
+
+message GetTowerLevelsRequest {}
+
+message GetTowerLevelsReply {
+  repeated TowerLevelConfigInfo towers = 1;
+}
+
+message ShopProductInfo {
+  string product_id = 1;
+  string name = 2;
+  string description = 3;
+  // currency 为 gold 或 diamond。
+  string currency = 4;
+  int64 price = 5;
+  string reward_json = 6;
+  // limit_type: none / daily / weekly / permanent。
+  string limit_type = 7;
+  int32 limit_count = 8;
+  int64 start_at = 9;
+  int64 end_at = 10;
+  int32 sort_order = 11;
+  bool enabled = 12;
+}
+
+message GetShopProductsRequest {}
+
+message GetShopProductsReply {
+  repeated ShopProductInfo products = 1;
+}
+
+message ItemConfigInfo {
+  int32 item_id = 1;
+  string name = 2;
+  string description = 3;
+  string effect_json = 4;
+  bool enabled = 5;
+}
+
+message GetItemConfigRequest {
+  int32 item_id = 1;
 }

@@ -19,20 +19,29 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Player_GetProfile_FullMethodName     = "/player.v1.Player/GetProfile"
-	Player_AddReward_FullMethodName      = "/player.v1.Player/AddReward"
-	Player_UpdateProgress_FullMethodName = "/player.v1.Player/UpdateProgress"
+	Player_GetProfile_FullMethodName       = "/player.v1.Player/GetProfile"
+	Player_AddReward_FullMethodName        = "/player.v1.Player/AddReward"
+	Player_UpdateProgress_FullMethodName   = "/player.v1.Player/UpdateProgress"
+	Player_GetProgress_FullMethodName      = "/player.v1.Player/GetProgress"
+	Player_CheckStageUnlock_FullMethodName = "/player.v1.Player/CheckStageUnlock"
+	Player_ClaimStageReward_FullMethodName = "/player.v1.Player/ClaimStageReward"
 )
 
 // PlayerClient is the client API for Player service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Player 管理玩家资料、资源与关卡进度。
+// Player 管理玩家资料、资源、关卡进度与关卡奖励领取。
 type PlayerClient interface {
 	GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*PlayerProfile, error)
 	AddReward(ctx context.Context, in *AddRewardRequest, opts ...grpc.CallOption) (*PlayerProfile, error)
 	UpdateProgress(ctx context.Context, in *UpdateProgressRequest, opts ...grpc.CallOption) (*UpdateProgressReply, error)
+	// GetProgress 返回玩家全部关卡进度与奖励领取记录。
+	GetProgress(ctx context.Context, in *GetProgressRequest, opts ...grpc.CallOption) (*GetProgressReply, error)
+	// CheckStageUnlock 校验关卡前置进度是否满足解锁条件。
+	CheckStageUnlock(ctx context.Context, in *CheckStageUnlockRequest, opts ...grpc.CallOption) (*CheckStageUnlockReply, error)
+	// ClaimStageReward 领取首通/星级奖励，按 biz_id 幂等。
+	ClaimStageReward(ctx context.Context, in *ClaimStageRewardRequest, opts ...grpc.CallOption) (*ClaimStageRewardReply, error)
 }
 
 type playerClient struct {
@@ -73,15 +82,51 @@ func (c *playerClient) UpdateProgress(ctx context.Context, in *UpdateProgressReq
 	return out, nil
 }
 
+func (c *playerClient) GetProgress(ctx context.Context, in *GetProgressRequest, opts ...grpc.CallOption) (*GetProgressReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetProgressReply)
+	err := c.cc.Invoke(ctx, Player_GetProgress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *playerClient) CheckStageUnlock(ctx context.Context, in *CheckStageUnlockRequest, opts ...grpc.CallOption) (*CheckStageUnlockReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckStageUnlockReply)
+	err := c.cc.Invoke(ctx, Player_CheckStageUnlock_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *playerClient) ClaimStageReward(ctx context.Context, in *ClaimStageRewardRequest, opts ...grpc.CallOption) (*ClaimStageRewardReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClaimStageRewardReply)
+	err := c.cc.Invoke(ctx, Player_ClaimStageReward_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PlayerServer is the server API for Player service.
 // All implementations must embed UnimplementedPlayerServer
 // for forward compatibility.
 //
-// Player 管理玩家资料、资源与关卡进度。
+// Player 管理玩家资料、资源、关卡进度与关卡奖励领取。
 type PlayerServer interface {
 	GetProfile(context.Context, *GetProfileRequest) (*PlayerProfile, error)
 	AddReward(context.Context, *AddRewardRequest) (*PlayerProfile, error)
 	UpdateProgress(context.Context, *UpdateProgressRequest) (*UpdateProgressReply, error)
+	// GetProgress 返回玩家全部关卡进度与奖励领取记录。
+	GetProgress(context.Context, *GetProgressRequest) (*GetProgressReply, error)
+	// CheckStageUnlock 校验关卡前置进度是否满足解锁条件。
+	CheckStageUnlock(context.Context, *CheckStageUnlockRequest) (*CheckStageUnlockReply, error)
+	// ClaimStageReward 领取首通/星级奖励，按 biz_id 幂等。
+	ClaimStageReward(context.Context, *ClaimStageRewardRequest) (*ClaimStageRewardReply, error)
 	mustEmbedUnimplementedPlayerServer()
 }
 
@@ -100,6 +145,15 @@ func (UnimplementedPlayerServer) AddReward(context.Context, *AddRewardRequest) (
 }
 func (UnimplementedPlayerServer) UpdateProgress(context.Context, *UpdateProgressRequest) (*UpdateProgressReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateProgress not implemented")
+}
+func (UnimplementedPlayerServer) GetProgress(context.Context, *GetProgressRequest) (*GetProgressReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetProgress not implemented")
+}
+func (UnimplementedPlayerServer) CheckStageUnlock(context.Context, *CheckStageUnlockRequest) (*CheckStageUnlockReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckStageUnlock not implemented")
+}
+func (UnimplementedPlayerServer) ClaimStageReward(context.Context, *ClaimStageRewardRequest) (*ClaimStageRewardReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClaimStageReward not implemented")
 }
 func (UnimplementedPlayerServer) mustEmbedUnimplementedPlayerServer() {}
 func (UnimplementedPlayerServer) testEmbeddedByValue()                {}
@@ -176,6 +230,60 @@ func _Player_UpdateProgress_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Player_GetProgress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetProgressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).GetProgress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_GetProgress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).GetProgress(ctx, req.(*GetProgressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Player_CheckStageUnlock_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckStageUnlockRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).CheckStageUnlock(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_CheckStageUnlock_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).CheckStageUnlock(ctx, req.(*CheckStageUnlockRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Player_ClaimStageReward_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClaimStageRewardRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).ClaimStageReward(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_ClaimStageReward_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).ClaimStageReward(ctx, req.(*ClaimStageRewardRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Player_ServiceDesc is the grpc.ServiceDesc for Player service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -194,6 +302,18 @@ var Player_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateProgress",
 			Handler:    _Player_UpdateProgress_Handler,
+		},
+		{
+			MethodName: "GetProgress",
+			Handler:    _Player_GetProgress_Handler,
+		},
+		{
+			MethodName: "CheckStageUnlock",
+			Handler:    _Player_CheckStageUnlock_Handler,
+		},
+		{
+			MethodName: "ClaimStageReward",
+			Handler:    _Player_ClaimStageReward_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

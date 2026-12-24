@@ -84,6 +84,45 @@ type startData struct {
 	ConfigJSON    string `json:"config_json"`
 }
 
+type stageCatalogItem struct {
+	StageID           int32    `json:"stage_id"`
+	Name              string   `json:"name"`
+	ChapterID         int32    `json:"chapter_id"`
+	UnlockPrevStageID int32    `json:"unlock_prev_stage_id"`
+	UnlockPrevStars   int32    `json:"unlock_prev_stars"`
+	Unlocked          bool     `json:"unlocked"`
+	Stars             int32    `json:"stars"`
+	RewardClaimable   bool     `json:"reward_claimable"`
+	ClaimableRewards  []string `json:"claimable_rewards"`
+}
+
+type stageCatalog struct {
+	Stages []stageCatalogItem `json:"stages"`
+}
+
+// fetchStages 查询关卡目录（含玩家解锁与可领奖状态）。
+func fetchStages(c *client) (*stageCatalog, error) {
+	var catalog stageCatalog
+	resp, err := c.do(http.MethodGet, "/api/v1/stages", nil, &catalog)
+	if err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("list stages: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	return &catalog, nil
+}
+
+// findStage 按关卡 ID 查找目录项。
+func findStage(catalog *stageCatalog, stageID int32) *stageCatalogItem {
+	for i := range catalog.Stages {
+		if catalog.Stages[i].StageID == stageID {
+			return &catalog.Stages[i]
+		}
+	}
+	return nil
+}
+
 func main() {
 	gateway := flag.String("gateway", "http://127.0.0.1:8080", "gateway base url")
 	device := flag.String("device", fmt.Sprintf("smoke-%d", time.Now().UnixNano()), "guest device id")
@@ -504,6 +543,551 @@ func run(c *client, device string) error {
 	}
 	fmt.Printf("16. presence ok: total=%d region=%s online=%d peak=%d\n",
 		online.TotalOnline, online.Region, online.Online, online.Peak)
+
+	// 17. 章节/关卡目录：返回配置关卡与章节排序；聚合玩家进度，第 1 关通关后第 2 关解锁、第 3 关仍锁定
+	// 结算事件为异步消费，轮询等待目录中的解锁状态反映最新进度
+	var catalog *stageCatalog
+	deadline = time.Now().Add(6 * time.Second)
+	for {
+		catalog, err = fetchStages(c)
+		if err != nil {
+			return err
+		}
+		if len(catalog.Stages) >= 3 {
+			if s2 := findStage(catalog, 2); s2 != nil && s2.Unlocked {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if len(catalog.Stages) < 3 {
+		return fmt.Errorf("stage catalog too short: %d", len(catalog.Stages))
+	}
+	s1, s2, s3 := findStage(catalog, 1), findStage(catalog, 2), findStage(catalog, 3)
+	if s1 == nil || s2 == nil || s3 == nil || !s1.Unlocked || !s2.Unlocked || s3.Unlocked {
+		return fmt.Errorf("stage unlock flags unexpected: s1=%+v s2=%+v s3=%+v", s1, s2, s3)
+	}
+	if !s1.RewardClaimable || len(s1.ClaimableRewards) < 2 {
+		return fmt.Errorf("stage 1 should have claimable rewards: %+v", s1)
+	}
+	fmt.Printf("17. stage catalog ok: stages=%d unlocked=[1,2] locked=[3] claimable=%v\n",
+		len(catalog.Stages), s1.ClaimableRewards)
+
+	// 18. 进度查询：刚通关的 1 关应记录 3 星进度（异步事件可能稍晚，短轮询等待）
+	var progress struct {
+		Progresses []struct {
+			StageID int32 `json:"stage_id"`
+			Stars   int32 `json:"stars"`
+		} `json:"progresses"`
+		Claims []struct {
+			StageID   int32  `json:"stage_id"`
+			ClaimType string `json:"claim_type"`
+		} `json:"claims"`
+	}
+	stage1Stars := int32(0)
+	deadline = time.Now().Add(6 * time.Second)
+	for {
+		resp, err = c.do(http.MethodGet, "/api/v1/player/progress", nil, &progress)
+		if err != nil {
+			return err
+		}
+		if resp.Code != 0 {
+			return fmt.Errorf("get progress: code=%d msg=%s", resp.Code, resp.Msg)
+		}
+		stage1Stars = 0
+		for _, pr := range progress.Progresses {
+			if pr.StageID == 1 {
+				stage1Stars = pr.Stars
+			}
+		}
+		if stage1Stars >= 3 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if stage1Stars < 3 {
+		return fmt.Errorf("stage 1 progress not updated: stars=%d", stage1Stars)
+	}
+	fmt.Printf("18. progress ok: stage1_stars=%d claims=%d\n", stage1Stars, len(progress.Claims))
+
+	// 19. 未解锁关卡（第 3 关需要第 2 关 2 星）应被开局校验拒绝
+	resp, err = c.do(http.MethodPost, "/api/v1/battle/start", map[string]any{"stage_id": 3}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("locked stage 3 battle start was accepted")
+	}
+	fmt.Printf("19. locked stage rejected as expected: code=%d msg=%s\n", resp.Code, resp.Msg)
+
+	// 读取当前余额（金币/钻石均以 wallet 账本为准）
+	type profileBalance struct {
+		Gold    int64 `json:"gold"`
+		Diamond int64 `json:"diamond"`
+		Exp     int64 `json:"exp"`
+	}
+	readBalance := func() (profileBalance, error) {
+		var pb profileBalance
+		r, e := c.do(http.MethodGet, "/api/v1/player/profile", nil, &pb)
+		if e != nil {
+			return pb, e
+		}
+		if r.Code != 0 {
+			return pb, fmt.Errorf("get profile: code=%d msg=%s", r.Code, r.Msg)
+		}
+		return pb, nil
+	}
+	before, err := readBalance()
+	if err != nil {
+		return err
+	}
+
+	// 20. 领取第 1 关首通奖励：金币、钻石与道具均入账；重复领取不重复发奖
+	var stageClaim struct {
+		OK        bool  `json:"ok"`
+		Gold      int64 `json:"gold"`
+		Diamond   int64 `json:"diamond"`
+		Duplicate bool  `json:"duplicate"`
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/stages/1/rewards/claim", map[string]any{"claim_type": "first_clear"}, &stageClaim)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !stageClaim.OK || stageClaim.Duplicate || stageClaim.Gold != 200 || stageClaim.Diamond != 10 {
+		return fmt.Errorf("claim stage first_clear: code=%d msg=%s data=%+v", resp.Code, resp.Msg, stageClaim)
+	}
+	afterFirst, err := readBalance()
+	if err != nil {
+		return err
+	}
+	if afterFirst.Gold != before.Gold+200 || afterFirst.Diamond != before.Diamond+10 {
+		return fmt.Errorf("stage first_clear balance mismatch: before=%+v after=%+v", before, afterFirst)
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/stages/1/rewards/claim", map[string]any{"claim_type": "first_clear"}, &stageClaim)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !stageClaim.OK || !stageClaim.Duplicate {
+		return fmt.Errorf("duplicate stage claim should be idempotent: code=%d msg=%s data=%+v", resp.Code, resp.Msg, stageClaim)
+	}
+	afterDup, err := readBalance()
+	if err != nil {
+		return err
+	}
+	if afterDup.Gold != afterFirst.Gold || afterDup.Diamond != afterFirst.Diamond {
+		return fmt.Errorf("duplicate stage claim changed balance: before=%+v after=%+v", afterFirst, afterDup)
+	}
+	fmt.Printf("20. stage first_clear claim ok: gold %d -> %d diamond %d -> %d\n",
+		before.Gold, afterFirst.Gold, before.Diamond, afterFirst.Diamond)
+
+	// 21. 领取 3 星宝箱奖励
+	resp, err = c.do(http.MethodPost, "/api/v1/stages/1/rewards/claim", map[string]any{"claim_type": "stars_3"}, &stageClaim)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !stageClaim.OK || stageClaim.Duplicate || stageClaim.Gold != 100 || stageClaim.Diamond != 5 {
+		return fmt.Errorf("claim stage stars_3: code=%d msg=%s data=%+v", resp.Code, resp.Msg, stageClaim)
+	}
+	afterStars, err := readBalance()
+	if err != nil {
+		return err
+	}
+	if afterStars.Gold != afterFirst.Gold+100 || afterStars.Diamond != afterFirst.Diamond+5 {
+		return fmt.Errorf("stage stars_3 balance mismatch: before=%+v after=%+v", afterFirst, afterStars)
+	}
+	fmt.Printf("21. stage stars_3 claim ok: gold -> %d diamond -> %d\n", afterStars.Gold, afterStars.Diamond)
+
+	// 21.1 首通与 3 星奖励均已领取，目录中第 1 关不再显示可领奖
+	catalog, err = fetchStages(c)
+	if err != nil {
+		return err
+	}
+	if s1 = findStage(catalog, 1); s1 == nil || s1.RewardClaimable || len(s1.ClaimableRewards) != 0 {
+		return fmt.Errorf("stage 1 rewards should not be claimable after claim: %+v", s1)
+	}
+	fmt.Printf("21.1 stage catalog rewards claimed state ok\n")
+
+	// 22. 解锁并升级防御塔：首次解锁到 1 级，再升到 2 级；重复 biz_id 幂等
+	var towerUp struct {
+		OK        bool   `json:"ok"`
+		Level     int32  `json:"level"`
+		Cost      int64  `json:"cost"`
+		Currency  string `json:"currency"`
+		Duplicate bool   `json:"duplicate"`
+	}
+	bizUnlock := fmt.Sprintf("smoke-tower-unlock-%d", login.PlayerID)
+	resp, err = c.do(http.MethodPost, "/api/v1/towers/1/upgrade", map[string]any{"biz_id": bizUnlock}, &towerUp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !towerUp.OK || towerUp.Level != 1 || towerUp.Cost != 0 || towerUp.Duplicate {
+		return fmt.Errorf("unlock tower: code=%d msg=%s data=%+v", resp.Code, resp.Msg, towerUp)
+	}
+	bizLevel2 := fmt.Sprintf("smoke-tower-l2-%d", login.PlayerID)
+	resp, err = c.do(http.MethodPost, "/api/v1/towers/1/upgrade", map[string]any{"biz_id": bizLevel2}, &towerUp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !towerUp.OK || towerUp.Level != 2 || towerUp.Cost != 100 || towerUp.Duplicate {
+		return fmt.Errorf("upgrade tower to l2: code=%d msg=%s data=%+v", resp.Code, resp.Msg, towerUp)
+	}
+	afterTower, err := readBalance()
+	if err != nil {
+		return err
+	}
+	if afterTower.Gold != afterStars.Gold-100 {
+		return fmt.Errorf("tower upgrade cost mismatch: want=%d got=%d", afterStars.Gold-100, afterTower.Gold)
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/towers/1/upgrade", map[string]any{"biz_id": bizLevel2}, &towerUp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !towerUp.OK || !towerUp.Duplicate || towerUp.Level != 2 || towerUp.Cost != 100 {
+		return fmt.Errorf("duplicate tower upgrade not idempotent: code=%d msg=%s data=%+v", resp.Code, resp.Msg, towerUp)
+	}
+	afterTowerDup, err := readBalance()
+	if err != nil {
+		return err
+	}
+	if afterTowerDup.Gold != afterTower.Gold {
+		return fmt.Errorf("duplicate tower upgrade charged twice: before=%d after=%d", afterTower.Gold, afterTowerDup.Gold)
+	}
+	fmt.Printf("22. tower unlock+upgrade ok: level=%d cost=%d gold -> %d\n", towerUp.Level, towerUp.Cost, afterTower.Gold)
+
+	// 23. 有效配置：开局下发的配置应包含塔等级成长，客户端重放结算可通过服务端校验
+	var baseCfg engine.Config
+	if err := json.Unmarshal([]byte(start.ConfigJSON), &baseCfg); err != nil {
+		return fmt.Errorf("parse base stage config: %w", err)
+	}
+	effStart, err := startBattle(c)
+	if err != nil {
+		return err
+	}
+	var effCfg engine.Config
+	if err := json.Unmarshal([]byte(effStart.ConfigJSON), &effCfg); err != nil {
+		return fmt.Errorf("parse effective stage config: %w", err)
+	}
+	baseTowerDamage := int64(0)
+	effTowerDamage := int64(0)
+	for _, t := range baseCfg.Towers {
+		if t.ID == 1 {
+			baseTowerDamage = t.Damage
+		}
+	}
+	for _, t := range effCfg.Towers {
+		if t.ID == 1 {
+			effTowerDamage = t.Damage
+		}
+	}
+	if baseTowerDamage <= 0 || effTowerDamage <= baseTowerDamage {
+		return fmt.Errorf("effective config missing tower growth: base=%d effective=%d", baseTowerDamage, effTowerDamage)
+	}
+	effActions := sampleActions()
+	effResult := engine.Run(effStart.Seed, effCfg, effActions)
+	time.Sleep(1100 * time.Millisecond)
+	resp, err = c.do(http.MethodPost, "/api/v1/battle/settle", map[string]any{
+		"battle_id":      effStart.BattleID,
+		"actions":        effActions,
+		"claimed_result": effResult,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("effective config replay settle failed: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	fmt.Printf("23. effective config replay ok: tower1 damage %d -> %d\n", baseTowerDamage, effTowerDamage)
+
+	// 等待本次有效配置结算的异步奖励到账后再继续，避免余额断言受异步发奖干扰
+	preShop, err := readBalance()
+	if err != nil {
+		return err
+	}
+	deadline = time.Now().Add(8 * time.Second)
+	for {
+		cur, e := readBalance()
+		if e != nil {
+			return e
+		}
+		if cur.Gold > preShop.Gold || time.Now().After(deadline) {
+			preShop = cur
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+
+	// 24. 商店商品列表：每日限购商品剩余 3 次，不限购商品剩余 -1
+	var products struct {
+		Products []struct {
+			ProductID string `json:"product_id"`
+			Currency  string `json:"currency"`
+			Price     int64  `json:"price"`
+			LimitType string `json:"limit_type"`
+			Remaining int32  `json:"remaining"`
+		} `json:"products"`
+	}
+	resp, err = c.do(http.MethodGet, "/api/v1/shop/products", nil, &products)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || len(products.Products) < 3 {
+		return fmt.Errorf("list shop products: code=%d msg=%s count=%d", resp.Code, resp.Msg, len(products.Products))
+	}
+	remainingOf := func(id string) int32 {
+		for _, p := range products.Products {
+			if p.ProductID == id {
+				return p.Remaining
+			}
+		}
+		return -999
+	}
+	if remainingOf("gold_item_box") != 3 || remainingOf("material_pack") != -1 || remainingOf("diamond_item_box") != 2 {
+		return fmt.Errorf("unexpected shop remaining: %+v", products.Products)
+	}
+	fmt.Printf("24. shop products ok: count=%d\n", len(products.Products))
+
+	// 25. 购买金币商品：扣金币、发道具，重复 biz_id 幂等；达到每日限购后拒绝
+	buyBox := func(bizID string) (*apiResp, error) {
+		var reply struct {
+			OK        bool   `json:"ok"`
+			OrderID   string `json:"order_id"`
+			Status    string `json:"status"`
+			Currency  string `json:"currency"`
+			Price     int64  `json:"price"`
+			Duplicate bool   `json:"duplicate"`
+		}
+		r, e := c.do(http.MethodPost, "/api/v1/shop/buy", map[string]any{
+			"product_id": "gold_item_box",
+			"biz_id":     bizID,
+		}, &reply)
+		if e != nil {
+			return nil, e
+		}
+		return r, nil
+	}
+	shopBiz1 := fmt.Sprintf("smoke-shop-%d-1", login.PlayerID)
+	beforeBuy, err := readBalance()
+	if err != nil {
+		return err
+	}
+	var buyReply struct {
+		OK        bool   `json:"ok"`
+		OrderID   string `json:"order_id"`
+		Status    string `json:"status"`
+		Currency  string `json:"currency"`
+		Price     int64  `json:"price"`
+		Duplicate bool   `json:"duplicate"`
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/shop/buy", map[string]any{
+		"product_id": "gold_item_box", "biz_id": shopBiz1,
+	}, &buyReply)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !buyReply.OK || buyReply.Status != "delivered" || buyReply.Price != 100 || buyReply.Currency != "gold" || buyReply.Duplicate {
+		return fmt.Errorf("shop buy first: code=%d msg=%s data=%+v", resp.Code, resp.Msg, buyReply)
+	}
+	afterBuy, err := readBalance()
+	if err != nil {
+		return err
+	}
+	if afterBuy.Gold != beforeBuy.Gold-100 {
+		return fmt.Errorf("shop buy gold mismatch: before=%d after=%d", beforeBuy.Gold, afterBuy.Gold)
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/shop/buy", map[string]any{
+		"product_id": "gold_item_box", "biz_id": shopBiz1,
+	}, &buyReply)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !buyReply.OK || !buyReply.Duplicate || buyReply.Status != "delivered" {
+		return fmt.Errorf("shop buy duplicate not idempotent: code=%d msg=%s data=%+v", resp.Code, resp.Msg, buyReply)
+	}
+	afterBuyDup, err := readBalance()
+	if err != nil {
+		return err
+	}
+	if afterBuyDup.Gold != afterBuy.Gold {
+		return fmt.Errorf("duplicate shop buy charged again: before=%d after=%d", afterBuy.Gold, afterBuyDup.Gold)
+	}
+	orderID := buyReply.OrderID
+	for i := 2; i <= 3; i++ {
+		resp, err = buyBox(fmt.Sprintf("smoke-shop-%d-%d", login.PlayerID, i))
+		if err != nil {
+			return err
+		}
+		if resp.Code != 0 {
+			return fmt.Errorf("shop buy #%d: code=%d msg=%s", i, resp.Code, resp.Msg)
+		}
+	}
+	resp, err = buyBox(fmt.Sprintf("smoke-shop-%d-4", login.PlayerID))
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("4th daily-limited shop buy was accepted")
+	}
+	fmt.Printf("25. shop buy + limit ok: order=%s daily limit rejected\n", orderID)
+
+	// 25.1 订单查询：订单归属校验通过且状态为 delivered
+	var orderInfo struct {
+		OrderID   string `json:"order_id"`
+		ProductID string `json:"product_id"`
+		Status    string `json:"status"`
+		Price     int64  `json:"price"`
+	}
+	resp, err = c.do(http.MethodGet, "/api/v1/shop/orders/"+orderID, nil, &orderInfo)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || orderInfo.Status != "delivered" || orderInfo.ProductID != "gold_item_box" || orderInfo.Price != 100 {
+		return fmt.Errorf("get shop order: code=%d msg=%s data=%+v", resp.Code, resp.Msg, orderInfo)
+	}
+	fmt.Printf("25.1 shop order ok: status=%s\n", orderInfo.Status)
+
+	// 26. 钻石购买：扣钻石并发放道具，验证钻石账本链路
+	beforeDiamond, err := readBalance()
+	if err != nil {
+		return err
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/shop/buy", map[string]any{
+		"product_id": "diamond_item_box",
+		"biz_id":     fmt.Sprintf("smoke-shop-diamond-%d", login.PlayerID),
+	}, &buyReply)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !buyReply.OK || buyReply.Status != "delivered" || buyReply.Currency != "diamond" || buyReply.Price != 5 {
+		return fmt.Errorf("shop diamond buy: code=%d msg=%s data=%+v", resp.Code, resp.Msg, buyReply)
+	}
+	afterDiamond, err := readBalance()
+	if err != nil {
+		return err
+	}
+	if beforeDiamond.Diamond < 5 || afterDiamond.Diamond != beforeDiamond.Diamond-5 {
+		return fmt.Errorf("diamond balance mismatch: before=%+v after=%+v", beforeDiamond, afterDiamond)
+	}
+	fmt.Printf("26. diamond shop buy ok: diamond %d -> %d\n", beforeDiamond.Diamond, afterDiamond.Diamond)
+
+	// 27. 道具使用：消耗 1 个道具 1 并获得 100 金币；重复 biz_id 不重复消耗/发奖
+	var invBefore struct {
+		Items []struct {
+			ItemID int32 `json:"item_id"`
+			Count  int64 `json:"count"`
+		} `json:"items"`
+	}
+	resp, err = c.do(http.MethodGet, "/api/v1/inventory", nil, &invBefore)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("get inventory before use: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	item1Count := int64(0)
+	for _, it := range invBefore.Items {
+		if it.ItemID == 1 {
+			item1Count = it.Count
+		}
+	}
+	if item1Count < 1 {
+		return fmt.Errorf("no item 1 in inventory before use: %+v", invBefore.Items)
+	}
+	beforeUse, err := readBalance()
+	if err != nil {
+		return err
+	}
+	var useReply struct {
+		OK        bool  `json:"ok"`
+		Remaining int64 `json:"remaining"`
+		Gold      int64 `json:"gold"`
+		Duplicate bool  `json:"duplicate"`
+	}
+	useBiz := fmt.Sprintf("smoke-use-%d", login.PlayerID)
+	resp, err = c.do(http.MethodPost, "/api/v1/inventory/use", map[string]any{
+		"item_id": 1, "count": 1, "biz_id": useBiz,
+	}, &useReply)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !useReply.OK || useReply.Gold != 100 || useReply.Duplicate || useReply.Remaining != item1Count-1 {
+		return fmt.Errorf("use item: code=%d msg=%s data=%+v", resp.Code, resp.Msg, useReply)
+	}
+	afterUse, err := readBalance()
+	if err != nil {
+		return err
+	}
+	if afterUse.Gold != beforeUse.Gold+100 {
+		return fmt.Errorf("use item gold mismatch: before=%d after=%d", beforeUse.Gold, afterUse.Gold)
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/inventory/use", map[string]any{
+		"item_id": 1, "count": 1, "biz_id": useBiz,
+	}, &useReply)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !useReply.OK || !useReply.Duplicate {
+		return fmt.Errorf("duplicate use item not idempotent: code=%d msg=%s data=%+v", resp.Code, resp.Msg, useReply)
+	}
+	afterUseDup, err := readBalance()
+	if err != nil {
+		return err
+	}
+	if afterUseDup.Gold != afterUse.Gold {
+		return fmt.Errorf("duplicate use item granted gold twice: before=%d after=%d", afterUse.Gold, afterUseDup.Gold)
+	}
+	fmt.Printf("27. use item ok: remaining=%d gold %d -> %d\n", useReply.Remaining, beforeUse.Gold, afterUse.Gold)
+
+	// 28. 塔升级金币不足：用全新游客验证余额不足时返回业务拒绝且不升级
+	poorClient := &client{base: c.base, hc: c.hc, admin: c.admin}
+	// 通过独立设备号创建 0 金币新玩家
+	var poorLogin struct {
+		Token    string `json:"token"`
+		PlayerID int64  `json:"player_id"`
+	}
+	resp, err = poorClient.do(http.MethodPost, "/api/v1/auth/guest", map[string]string{
+		"device_id": fmt.Sprintf("smoke-poor-%d", time.Now().UnixNano()),
+	}, &poorLogin)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || poorLogin.Token == "" {
+		return fmt.Errorf("poor guest login: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	poorClient.token = poorLogin.Token
+	// 新玩家尚未通关任何关卡：仅第 1 关解锁
+	poorCatalog, err := fetchStages(poorClient)
+	if err != nil {
+		return err
+	}
+	p1, p2, p3 := findStage(poorCatalog, 1), findStage(poorCatalog, 2), findStage(poorCatalog, 3)
+	if p1 == nil || p2 == nil || p3 == nil || !p1.Unlocked || p2.Unlocked || p3.Unlocked {
+		return fmt.Errorf("new player stage unlock unexpected: p1=%+v p2=%+v p3=%+v", p1, p2, p3)
+	}
+	fmt.Printf("27.1 new player stage catalog ok: only stage 1 unlocked\n")
+
+	resp, err = poorClient.do(http.MethodPost, "/api/v1/towers/1/upgrade", map[string]any{
+		"biz_id": "smoke-poor-unlock",
+	}, &towerUp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !towerUp.OK || towerUp.Level != 1 {
+		return fmt.Errorf("poor unlock tower: code=%d msg=%s data=%+v", resp.Code, resp.Msg, towerUp)
+	}
+	resp, err = poorClient.do(http.MethodPost, "/api/v1/towers/1/upgrade", map[string]any{
+		"biz_id": "smoke-poor-upgrade",
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("tower upgrade with zero gold was accepted")
+	}
+	fmt.Printf("28. tower insufficient balance rejected as expected: code=%d msg=%s\n", resp.Code, resp.Msg)
+
 	return nil
 }
 

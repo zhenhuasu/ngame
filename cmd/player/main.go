@@ -11,6 +11,8 @@ import (
 
 	"go.uber.org/zap"
 
+	configv1 "ngame/api/gen/go/config/v1"
+	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/player/repo"
@@ -65,7 +67,8 @@ func main() {
 		logger.Fatal("open redis", zap.Error(err))
 	}
 
-	// 通过 etcd 发现 wallet，用于金币奖励入账与资料余额展示
+	// 通过 etcd 发现 wallet/config/inventory：wallet 负责金币与钻石入账，
+	// config 提供关卡目录与奖励配置，inventory 负责奖励道具发放。
 	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
 	if err != nil {
 		logger.Fatal("connect etcd", zap.Error(err))
@@ -78,8 +81,22 @@ func main() {
 		logger.Fatal("dial wallet", zap.Error(err))
 	}
 	defer walletConn.Close()
+	configConn, err := grpcx.Dial(registry.Target(cfg.Env, "config"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial config", zap.Error(err))
+	}
+	defer configConn.Close()
+	inventoryConn, err := grpcx.Dial(registry.Target(cfg.Env, "inventory"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial inventory", zap.Error(err))
+	}
+	defer inventoryConn.Close()
 
-	svc := service.New(r, rdb, walletv1.NewWalletClient(walletConn), cfg.Cache, logger)
+	svc := service.New(r, rdb,
+		walletv1.NewWalletClient(walletConn),
+		configv1.NewConfigClient(configConn),
+		inventoryv1.NewInventoryClient(inventoryConn),
+		cfg.Cache, logger)
 
 	// 消息队列：消费战斗结算事件，按 battle_id 去重保证幂等
 	mq, err := broker.Open(ctx, cfg, logger)

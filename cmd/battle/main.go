@@ -12,6 +12,8 @@ import (
 
 	battlev1 "ngame/api/gen/go/battle/v1"
 	configv1 "ngame/api/gen/go/config/v1"
+	inventoryv1 "ngame/api/gen/go/inventory/v1"
+	playerv1 "ngame/api/gen/go/player/v1"
 	"ngame/internal/battle/repo"
 	"ngame/internal/battle/service"
 	"ngame/internal/battle/state"
@@ -83,6 +85,16 @@ func main() {
 	}
 	defer cfgConn.Close()
 	configCli := configv1.NewConfigClient(cfgConn)
+	playerConn, err := grpcx.Dial(registry.Target(cfg.Env, "player"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial player", zap.Error(err))
+	}
+	defer playerConn.Close()
+	inventoryConn, err := grpcx.Dial(registry.Target(cfg.Env, "inventory"), logger, breaker)
+	if err != nil {
+		logger.Fatal("dial inventory", zap.Error(err))
+	}
+	defer inventoryConn.Close()
 
 	mq, err := broker.Open(ctx, cfg, logger)
 	if err != nil {
@@ -98,7 +110,10 @@ func main() {
 			logger.Fatal("migrate outbox", zap.Error(err))
 		}
 	}
-	svc := service.New(state.NewStore(rdb), r, configCli, mq, outboxStore,
+	svc := service.New(state.NewStore(rdb), r, configCli,
+		playerv1.NewPlayerClient(playerConn),
+		inventoryv1.NewInventoryClient(inventoryConn),
+		mq, outboxStore,
 		idgen.NewSnowflake(idgen.NodeFromHost(3)), cfg.Battle, logger)
 
 	// 后台 relay：轮询 outbox 并投递到配置的 broker（本地 NATS / 生产 Kafka），

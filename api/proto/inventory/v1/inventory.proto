@@ -4,13 +4,17 @@ package inventory.v1;
 
 option go_package = "ngame/api/gen/go/inventory/v1;inventoryv1";
 
-// Inventory 管理玩家道具背包与已解锁防御塔。
+// Inventory 管理玩家道具背包、已解锁防御塔、塔升级与道具使用。
 service Inventory {
   rpc GetInventory(GetInventoryRequest) returns (InventoryReply);
   rpc AddItem(AddItemRequest) returns (AddItemReply);
   rpc ConsumeItem(ConsumeItemRequest) returns (ConsumeItemReply);
   rpc UnlockTower(UnlockTowerRequest) returns (UnlockTowerReply);
   rpc GetTowers(GetTowersRequest) returns (GetTowersReply);
+  // UpgradeTower 升级（或首次解锁）防御塔，扣费走 wallet 强一致账本，biz_id 幂等。
+  rpc UpgradeTower(UpgradeTowerRequest) returns (UpgradeTowerReply);
+  // UseItem 消耗道具并按配置发放效果奖励，biz_id 幂等。
+  rpc UseItem(UseItemRequest) returns (UseItemReply);
 }
 
 message GetInventoryRequest {
@@ -30,7 +34,7 @@ message AddItemRequest {
   int64 player_id = 1;
   int32 item_id = 2;
   int64 count = 3;
-  // biz_id 非空时写入道具流水表做幂等去重，避免邮件/支付重试重复发道具。
+  // biz_id 非空时写入道具流水做幂等去重，避免邮件/支付重试重复发道具。
   string biz_id = 4;
 }
 
@@ -72,4 +76,36 @@ message GetTowersRequest {
 
 message GetTowersReply {
   repeated TowerInfo towers = 1;
+}
+
+message UpgradeTowerRequest {
+  int64 player_id = 1;
+  int32 tower_id = 2;
+  string biz_id = 3;
+}
+
+message UpgradeTowerReply {
+  bool ok = 1;
+  string reason = 2;
+  int32 level = 3;
+  int64 cost = 4;
+  string currency = 5;
+  bool duplicate = 6;
+}
+
+message UseItemRequest {
+  int64 player_id = 1;
+  int32 item_id = 2;
+  int64 count = 3;
+  string biz_id = 4;
+}
+
+message UseItemReply {
+  bool ok = 1;
+  string reason = 2;
+  int64 remaining = 3;
+  int64 gold = 4;
+  int64 diamond = 5;
+  repeated ItemStack items = 6;
+  bool duplicate = 7;
 }
