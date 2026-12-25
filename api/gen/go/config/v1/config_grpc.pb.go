@@ -19,13 +19,17 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Config_GetStage_FullMethodName        = "/config.v1.Config/GetStage"
-	Config_GetVersion_FullMethodName      = "/config.v1.Config/GetVersion"
-	Config_ListStages_FullMethodName      = "/config.v1.Config/ListStages"
-	Config_GetStageMeta_FullMethodName    = "/config.v1.Config/GetStageMeta"
-	Config_GetTowerLevels_FullMethodName  = "/config.v1.Config/GetTowerLevels"
-	Config_GetShopProducts_FullMethodName = "/config.v1.Config/GetShopProducts"
-	Config_GetItemConfig_FullMethodName   = "/config.v1.Config/GetItemConfig"
+	Config_GetStage_FullMethodName         = "/config.v1.Config/GetStage"
+	Config_GetVersion_FullMethodName       = "/config.v1.Config/GetVersion"
+	Config_ListStages_FullMethodName       = "/config.v1.Config/ListStages"
+	Config_GetStageMeta_FullMethodName     = "/config.v1.Config/GetStageMeta"
+	Config_GetTowerLevels_FullMethodName   = "/config.v1.Config/GetTowerLevels"
+	Config_GetShopProducts_FullMethodName  = "/config.v1.Config/GetShopProducts"
+	Config_GetItemConfig_FullMethodName    = "/config.v1.Config/GetItemConfig"
+	Config_GetSigninConfig_FullMethodName  = "/config.v1.Config/GetSigninConfig"
+	Config_ListQuests_FullMethodName       = "/config.v1.Config/ListQuests"
+	Config_ListAchievements_FullMethodName = "/config.v1.Config/ListAchievements"
+	Config_GetGuideConfig_FullMethodName   = "/config.v1.Config/GetGuideConfig"
 )
 
 // ConfigClient is the client API for Config service.
@@ -46,6 +50,14 @@ type ConfigClient interface {
 	GetShopProducts(ctx context.Context, in *GetShopProductsRequest, opts ...grpc.CallOption) (*GetShopProductsReply, error)
 	// GetItemConfig 返回道具使用效果配置。
 	GetItemConfig(ctx context.Context, in *GetItemConfigRequest, opts ...grpc.CallOption) (*ItemConfigInfo, error)
+	// GetSigninConfig 返回签到周期与奖励配置。
+	GetSigninConfig(ctx context.Context, in *GetSigninConfigRequest, opts ...grpc.CallOption) (*SigninConfigInfo, error)
+	// ListQuests 返回日常/周常/一次性任务配置。
+	ListQuests(ctx context.Context, in *ListQuestsRequest, opts ...grpc.CallOption) (*ListQuestsReply, error)
+	// ListAchievements 返回一次性成就配置。
+	ListAchievements(ctx context.Context, in *ListAchievementsRequest, opts ...grpc.CallOption) (*ListAchievementsReply, error)
+	// GetGuideConfig 返回新手引导步骤配置。
+	GetGuideConfig(ctx context.Context, in *GetGuideConfigRequest, opts ...grpc.CallOption) (*GetGuideConfigReply, error)
 }
 
 type configClient struct {
@@ -126,6 +138,46 @@ func (c *configClient) GetItemConfig(ctx context.Context, in *GetItemConfigReque
 	return out, nil
 }
 
+func (c *configClient) GetSigninConfig(ctx context.Context, in *GetSigninConfigRequest, opts ...grpc.CallOption) (*SigninConfigInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SigninConfigInfo)
+	err := c.cc.Invoke(ctx, Config_GetSigninConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configClient) ListQuests(ctx context.Context, in *ListQuestsRequest, opts ...grpc.CallOption) (*ListQuestsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListQuestsReply)
+	err := c.cc.Invoke(ctx, Config_ListQuests_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configClient) ListAchievements(ctx context.Context, in *ListAchievementsRequest, opts ...grpc.CallOption) (*ListAchievementsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAchievementsReply)
+	err := c.cc.Invoke(ctx, Config_ListAchievements_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configClient) GetGuideConfig(ctx context.Context, in *GetGuideConfigRequest, opts ...grpc.CallOption) (*GetGuideConfigReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetGuideConfigReply)
+	err := c.cc.Invoke(ctx, Config_GetGuideConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConfigServer is the server API for Config service.
 // All implementations must embed UnimplementedConfigServer
 // for forward compatibility.
@@ -144,6 +196,14 @@ type ConfigServer interface {
 	GetShopProducts(context.Context, *GetShopProductsRequest) (*GetShopProductsReply, error)
 	// GetItemConfig 返回道具使用效果配置。
 	GetItemConfig(context.Context, *GetItemConfigRequest) (*ItemConfigInfo, error)
+	// GetSigninConfig 返回签到周期与奖励配置。
+	GetSigninConfig(context.Context, *GetSigninConfigRequest) (*SigninConfigInfo, error)
+	// ListQuests 返回日常/周常/一次性任务配置。
+	ListQuests(context.Context, *ListQuestsRequest) (*ListQuestsReply, error)
+	// ListAchievements 返回一次性成就配置。
+	ListAchievements(context.Context, *ListAchievementsRequest) (*ListAchievementsReply, error)
+	// GetGuideConfig 返回新手引导步骤配置。
+	GetGuideConfig(context.Context, *GetGuideConfigRequest) (*GetGuideConfigReply, error)
 	mustEmbedUnimplementedConfigServer()
 }
 
@@ -174,6 +234,18 @@ func (UnimplementedConfigServer) GetShopProducts(context.Context, *GetShopProduc
 }
 func (UnimplementedConfigServer) GetItemConfig(context.Context, *GetItemConfigRequest) (*ItemConfigInfo, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetItemConfig not implemented")
+}
+func (UnimplementedConfigServer) GetSigninConfig(context.Context, *GetSigninConfigRequest) (*SigninConfigInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSigninConfig not implemented")
+}
+func (UnimplementedConfigServer) ListQuests(context.Context, *ListQuestsRequest) (*ListQuestsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListQuests not implemented")
+}
+func (UnimplementedConfigServer) ListAchievements(context.Context, *ListAchievementsRequest) (*ListAchievementsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAchievements not implemented")
+}
+func (UnimplementedConfigServer) GetGuideConfig(context.Context, *GetGuideConfigRequest) (*GetGuideConfigReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetGuideConfig not implemented")
 }
 func (UnimplementedConfigServer) mustEmbedUnimplementedConfigServer() {}
 func (UnimplementedConfigServer) testEmbeddedByValue()                {}
@@ -322,6 +394,78 @@ func _Config_GetItemConfig_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Config_GetSigninConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSigninConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).GetSigninConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_GetSigninConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).GetSigninConfig(ctx, req.(*GetSigninConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Config_ListQuests_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListQuestsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).ListQuests(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_ListQuests_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).ListQuests(ctx, req.(*ListQuestsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Config_ListAchievements_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAchievementsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).ListAchievements(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_ListAchievements_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).ListAchievements(ctx, req.(*ListAchievementsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Config_GetGuideConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetGuideConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).GetGuideConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_GetGuideConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).GetGuideConfig(ctx, req.(*GetGuideConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Config_ServiceDesc is the grpc.ServiceDesc for Config service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -356,6 +500,22 @@ var Config_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetItemConfig",
 			Handler:    _Config_GetItemConfig_Handler,
+		},
+		{
+			MethodName: "GetSigninConfig",
+			Handler:    _Config_GetSigninConfig_Handler,
+		},
+		{
+			MethodName: "ListQuests",
+			Handler:    _Config_ListQuests_Handler,
+		},
+		{
+			MethodName: "ListAchievements",
+			Handler:    _Config_ListAchievements_Handler,
+		},
+		{
+			MethodName: "GetGuideConfig",
+			Handler:    _Config_GetGuideConfig_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

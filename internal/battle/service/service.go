@@ -437,6 +437,7 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 
 	// 奖励由结算结果派生；异步消费者负责实际入账
 	evt := event.BattleSettled{
+		EventID:  "battle:settled:" + st.BattleID,
 		BattleID: st.BattleID,
 		PlayerID: st.PlayerID,
 		StageID:  st.StageID,
@@ -444,6 +445,13 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 		Ticks:    actual.Ticks,
 		Gold:     int64(actual.Stars) * 50,
 		Exp:      int64(actual.Stars) * 20,
+		Verified: true,
+		Won:      actual.Won,
+		Killed:   actual.Killed,
+		Mode:     ec.Mode,
+	}
+	if evt.Mode == "" {
+		evt.Mode = engine.ModeNormal
 	}
 	if !actual.Won {
 		evt.Gold = 0

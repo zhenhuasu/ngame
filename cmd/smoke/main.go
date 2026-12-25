@@ -1157,7 +1157,321 @@ func run(c *client, device string) error {
 	}
 	fmt.Printf("30. phase2 tampered settle rejected as expected: code=%d msg=%s\n", resp.Code, resp.Msg)
 
+	// 31. 留存：使用全新账号，避免既有进度影响签到/任务/成就/引导断言
+	rc := &client{base: c.base, hc: c.hc}
+	var rLogin struct {
+		PlayerID int64  `json:"player_id"`
+		Token    string `json:"token"`
+	}
+	resp, err = rc.do(http.MethodPost, "/api/v1/auth/guest", map[string]string{
+		"device_id": fmt.Sprintf("smoke-retention-%d", time.Now().UnixNano()),
+	}, &rLogin)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || rLogin.Token == "" {
+		return fmt.Errorf("retention guest login: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	rc.token = rLogin.Token
+
+	// 32. 签到：首次领取、重复签到幂等且不重复入账
+	var signinStatus struct {
+		Enabled     bool   `json:"enabled"`
+		Today       string `json:"today"`
+		SignedToday bool   `json:"signed_today"`
+		Streak      int32  `json:"streak"`
+		DayIndex    int32  `json:"day_index"`
+		CycleDays   int32  `json:"cycle_days"`
+		Timezone    string `json:"timezone"`
+	}
+	resp, err = rc.do(http.MethodGet, "/api/v1/signin", nil, &signinStatus)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !signinStatus.Enabled || signinStatus.SignedToday || signinStatus.DayIndex != 1 || signinStatus.CycleDays != 7 {
+		return fmt.Errorf("initial signin status unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, signinStatus)
+	}
+	goldBefore, err := walletGold(rc)
+	if err != nil {
+		return err
+	}
+	var signinResp struct {
+		Ok        bool   `json:"ok"`
+		Date      string `json:"date"`
+		Streak    int32  `json:"streak"`
+		DayIndex  int32  `json:"day_index"`
+		Duplicate bool   `json:"duplicate"`
+		Gold      int64  `json:"gold"`
+	}
+	resp, err = rc.do(http.MethodPost, "/api/v1/signin", map[string]any{}, &signinResp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !signinResp.Ok || signinResp.Duplicate || signinResp.Streak != 1 || signinResp.DayIndex != 1 || signinResp.Gold != 100 {
+		return fmt.Errorf("first signin unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, signinResp)
+	}
+	resp, err = rc.do(http.MethodPost, "/api/v1/signin", map[string]any{}, &signinResp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !signinResp.Ok || !signinResp.Duplicate {
+		return fmt.Errorf("duplicate signin not idempotent: code=%d msg=%s data=%+v", resp.Code, resp.Msg, signinResp)
+	}
+	goldAfter, err := walletGold(rc)
+	if err != nil {
+		return err
+	}
+	if goldAfter != goldBefore+100 {
+		return fmt.Errorf("signin credit mismatch: before=%d after=%d", goldBefore, goldAfter)
+	}
+	fmt.Printf("31. retention signin ok: date=%s streak=%d day_index=%d gold %d -> %d (duplicate idempotent)\n",
+		signinResp.Date, signinResp.Streak, signinResp.DayIndex, goldBefore, goldAfter)
+
+	// 33. 任务与成就：完成一局关卡触发 battle.settled 事件，等待异步进度落库后领奖并验证幂等
+	startRet, err := startBattleStage(rc, 1)
+	if err != nil {
+		return err
+	}
+	var cfgRet engine.Config
+	if err := json.Unmarshal([]byte(startRet.ConfigJSON), &cfgRet); err != nil {
+		return fmt.Errorf("parse retention stage config: %w", err)
+	}
+	actionsRet := sampleActions()
+	resultRet := engine.Run(startRet.Seed, cfgRet, actionsRet)
+	time.Sleep(1100 * time.Millisecond)
+	resp, err = rc.do(http.MethodPost, "/api/v1/battle/settle", map[string]any{
+		"battle_id":      startRet.BattleID,
+		"actions":        actionsRet,
+		"claimed_result": resultRet,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("retention settle: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+
+	type questItem struct {
+		QuestID   int32 `json:"quest_id"`
+		Progress  int32 `json:"progress"`
+		Claimed   bool  `json:"claimed"`
+		Claimable bool  `json:"claimable"`
+	}
+	questsReady := func() (bool, error) {
+		var ql struct {
+			Quests []questItem `json:"quests"`
+		}
+		r, err := rc.do(http.MethodGet, "/api/v1/quests", nil, &ql)
+		if err != nil {
+			return false, err
+		}
+		if r.Code != 0 {
+			return false, fmt.Errorf("list quests: code=%d msg=%s", r.Code, r.Msg)
+		}
+		ready := map[int32]bool{}
+		for _, q := range ql.Quests {
+			ready[q.QuestID] = q.Claimable
+		}
+		return ready[101] && ready[102], nil
+	}
+	if err := waitUntil(8*time.Second, questsReady); err != nil {
+		return fmt.Errorf("quests not claimable after settle: %w", err)
+	}
+
+	type claimResp struct {
+		Ok        bool  `json:"ok"`
+		Gold      int64 `json:"gold"`
+		Diamond   int64 `json:"diamond"`
+		Duplicate bool  `json:"duplicate"`
+	}
+	goldRet, err := walletGold(rc)
+	if err != nil {
+		return err
+	}
+	var qClaim claimResp
+	resp, err = rc.do(http.MethodPost, "/api/v1/quests/101/claim", map[string]any{}, &qClaim)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !qClaim.Ok || qClaim.Duplicate || qClaim.Gold != 100 {
+		return fmt.Errorf("claim daily login quest: code=%d msg=%s data=%+v", resp.Code, resp.Msg, qClaim)
+	}
+	resp, err = rc.do(http.MethodPost, "/api/v1/quests/101/claim", map[string]any{}, &qClaim)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !qClaim.Ok || !qClaim.Duplicate {
+		return fmt.Errorf("duplicate quest claim not idempotent: code=%d msg=%s data=%+v", resp.Code, resp.Msg, qClaim)
+	}
+	resp, err = rc.do(http.MethodPost, "/api/v1/quests/102/claim", map[string]any{}, &qClaim)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !qClaim.Ok || qClaim.Duplicate || qClaim.Gold != 150 {
+		return fmt.Errorf("claim battle clear quest: code=%d msg=%s data=%+v", resp.Code, resp.Msg, qClaim)
+	}
+	goldRet2, err := walletGold(rc)
+	if err != nil {
+		return err
+	}
+	if goldRet2 != goldRet+250 {
+		return fmt.Errorf("quest claim credit mismatch: before=%d after=%d", goldRet, goldRet2)
+	}
+	fmt.Printf("32. retention quests ok: login/battle_clear claimed, duplicate idempotent, gold %d -> %d\n", goldRet, goldRet2)
+
+	// 成就 1001（累计通关 1 次）由同一 battle.settled 事件累计，等待进度落库后领取。
+	achvReady := func() (bool, error) {
+		var al struct {
+			Achievements []struct {
+				AchievementID int32 `json:"achievement_id"`
+				Claimable     bool  `json:"claimable"`
+			} `json:"achievements"`
+		}
+		r, err := rc.do(http.MethodGet, "/api/v1/achievements", nil, &al)
+		if err != nil {
+			return false, err
+		}
+		if r.Code != 0 {
+			return false, fmt.Errorf("list achievements: code=%d msg=%s", r.Code, r.Msg)
+		}
+		for _, a := range al.Achievements {
+			if a.AchievementID == 1001 {
+				return a.Claimable, nil
+			}
+		}
+		return false, nil
+	}
+	if err := waitUntil(8*time.Second, achvReady); err != nil {
+		return fmt.Errorf("achievement 1001 not claimable: %w", err)
+	}
+	var aClaim claimResp
+	resp, err = rc.do(http.MethodPost, "/api/v1/achievements/1001/claim", map[string]any{}, &aClaim)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !aClaim.Ok || aClaim.Duplicate || aClaim.Gold != 200 {
+		return fmt.Errorf("claim achievement: code=%d msg=%s data=%+v", resp.Code, resp.Msg, aClaim)
+	}
+	resp, err = rc.do(http.MethodPost, "/api/v1/achievements/1001/claim", map[string]any{}, &aClaim)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !aClaim.Ok || !aClaim.Duplicate {
+		return fmt.Errorf("duplicate achievement claim not idempotent: code=%d msg=%s data=%+v", resp.Code, resp.Msg, aClaim)
+	}
+	goldRet3, err := walletGold(rc)
+	if err != nil {
+		return err
+	}
+	if goldRet3 != goldRet2+200 {
+		return fmt.Errorf("achievement credit mismatch: before=%d after=%d", goldRet2, goldRet3)
+	}
+	fmt.Printf("33. retention achievement ok: 1001 claimed (+200), gold %d -> %d\n", goldRet2, goldRet3)
+
+	// 34. 新手引导：顺序推进、跳步拒绝、奖励幂等
+	var guideResp struct {
+		CurrentStep int32 `json:"current_step"`
+		Completed   bool  `json:"completed"`
+		Steps       []any `json:"steps"`
+	}
+	resp, err = rc.do(http.MethodGet, "/api/v1/player/guide", nil, &guideResp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || guideResp.CurrentStep != 0 || guideResp.Completed || len(guideResp.Steps) != 3 {
+		return fmt.Errorf("initial guide unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, guideResp)
+	}
+	advanceResp := struct {
+		Ok        bool  `json:"ok"`
+		Step      int32 `json:"step"`
+		Duplicate bool  `json:"duplicate"`
+		Gold      int64 `json:"gold"`
+	}{}
+	resp, err = rc.do(http.MethodPost, "/api/v1/player/guide", map[string]any{}, &advanceResp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !advanceResp.Ok || advanceResp.Step != 1 || advanceResp.Duplicate {
+		return fmt.Errorf("advance guide step 1: code=%d msg=%s data=%+v", resp.Code, resp.Msg, advanceResp)
+	}
+	resp, err = rc.do(http.MethodPost, "/api/v1/player/guide", map[string]any{"step": 3}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("skip guide step was accepted")
+	}
+	resp, err = rc.do(http.MethodPost, "/api/v1/player/guide", map[string]any{"step": 2}, &advanceResp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !advanceResp.Ok || advanceResp.Step != 2 || advanceResp.Duplicate || advanceResp.Gold != 50 {
+		return fmt.Errorf("advance guide step 2: code=%d msg=%s data=%+v", resp.Code, resp.Msg, advanceResp)
+	}
+	resp, err = rc.do(http.MethodPost, "/api/v1/player/guide", map[string]any{"step": 2}, &advanceResp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !advanceResp.Ok || !advanceResp.Duplicate {
+		return fmt.Errorf("duplicate guide advance not idempotent: code=%d msg=%s data=%+v", resp.Code, resp.Msg, advanceResp)
+	}
+	resp, err = rc.do(http.MethodPost, "/api/v1/player/guide", map[string]any{}, &advanceResp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !advanceResp.Ok || advanceResp.Step != 3 || advanceResp.Gold != 100 {
+		return fmt.Errorf("advance guide step 3: code=%d msg=%s data=%+v", resp.Code, resp.Msg, advanceResp)
+	}
+	resp, err = rc.do(http.MethodGet, "/api/v1/player/guide", nil, &guideResp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || guideResp.CurrentStep != 3 || !guideResp.Completed {
+		return fmt.Errorf("final guide state unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, guideResp)
+	}
+	goldRet4, err := walletGold(rc)
+	if err != nil {
+		return err
+	}
+	if goldRet4 != goldRet3+150 {
+		return fmt.Errorf("guide reward credit mismatch: before=%d after=%d", goldRet3, goldRet4)
+	}
+	fmt.Printf("34. retention guide ok: steps 1->2->3 completed, skip rejected, duplicate idempotent, gold %d -> %d\n", goldRet3, goldRet4)
+
 	return nil
+}
+
+// walletGold 查询当前玩家的金币钱包余额。
+func walletGold(c *client) (int64, error) {
+	var w struct {
+		Balance int64 `json:"balance"`
+	}
+	resp, err := c.do(http.MethodGet, "/api/v1/wallet/balance", nil, &w)
+	if err != nil {
+		return 0, err
+	}
+	if resp.Code != 0 {
+		return 0, fmt.Errorf("wallet balance: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	return w.Balance, nil
+}
+
+// waitUntil 轮询直到 check 返回 true 或超时，用于等待异步事件驱动的进度落库。
+func waitUntil(timeout time.Duration, check func() (bool, error)) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		ok, err := check()
+		if err != nil {
+			return err
+		}
+		if ok {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("timeout after %s", timeout)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 func startBattle(c *client) (*startData, error) {

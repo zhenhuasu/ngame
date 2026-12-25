@@ -240,3 +240,38 @@ CREATE TABLE IF NOT EXISTS shop_purchase_limit (
     updated_at DATETIME(3) NULL,
     PRIMARY KEY (player_id, product_id, period_key)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- 阶段二（批次 2：签到 / 任务 / 成就 / 新手引导）玩家留存表（player_sharded keyspace）
+CREATE TABLE IF NOT EXISTS player_signin (
+    player_id BIGINT      NOT NULL,
+    sign_date VARCHAR(8)  NOT NULL,
+    streak    INT         NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NULL,
+    PRIMARY KEY (player_id, sign_date)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_quest_progress (
+    player_id  BIGINT      NOT NULL,
+    quest_id   INT         NOT NULL,
+    period_key VARCHAR(32) NOT NULL,
+    progress   INT         NOT NULL DEFAULT 0,
+    claimed    TINYINT(1)  NOT NULL DEFAULT 0,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (player_id, quest_id, period_key),
+    KEY idx_quest_progress_player (player_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_guide (
+    player_id  BIGINT      NOT NULL,
+    step       INT         NOT NULL DEFAULT 0,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (player_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_event_ledger (
+    player_id  BIGINT       NOT NULL,
+    event_id   VARCHAR(128) NOT NULL,
+    created_at DATETIME(3)  NULL,
+    PRIMARY KEY (player_id, event_id),
+    KEY idx_player_event_created (created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

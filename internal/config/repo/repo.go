@@ -29,6 +29,8 @@ func (r *Repository) AutoMigrate() error {
 		&model.StageConfig{}, &model.StageConfigVersion{},
 		&model.StageMeta{}, &model.TowerLevelConfig{},
 		&model.ShopProduct{}, &model.ItemConfig{},
+		&model.SigninConfig{}, &model.QuestConfig{},
+		&model.AchievementConfig{}, &model.GuideConfig{},
 	)
 }
 
@@ -267,6 +269,10 @@ func (r *Repository) SeedDefault(ctx context.Context) error {
 		if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&items[i]).Error; err != nil {
 			return err
 		}
+	}
+	// 6. 阶段二留存配置：签到 / 任务 / 成就 / 新手引导
+	if err := r.seedRetention(ctx, now); err != nil {
+		return err
 	}
 	return nil
 }

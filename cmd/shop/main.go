@@ -17,6 +17,7 @@ import (
 	"ngame/internal/shop/repo"
 	"ngame/internal/shop/service"
 	"ngame/pkg/app"
+	"ngame/pkg/broker"
 	"ngame/pkg/circuitbreaker"
 	"ngame/pkg/config"
 	"ngame/pkg/grpcx"
@@ -96,12 +97,20 @@ func main() {
 	}
 	defer inventoryConn.Close()
 
+	// 订单发货后发布 shop.purchased，供任务/成就累计购买与消费进度。
+	mq, err := broker.Open(ctx, cfg, logger)
+	if err != nil {
+		logger.Fatal("open broker", zap.Error(err))
+	}
+	defer mq.Close()
+
 	svc := service.New(
 		r, rdb,
 		walletv1.NewWalletClient(walletConn),
 		playerv1.NewPlayerClient(playerConn),
 		inventoryv1.NewInventoryClient(inventoryConn),
 		configv1.NewConfigClient(configConn),
+		mq,
 		idgen.NewSnowflake(idgen.NodeFromHost(9)),
 		cfg.Shop,
 		logger,

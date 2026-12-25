@@ -15,6 +15,22 @@ service Player {
   rpc CheckStageUnlock(CheckStageUnlockRequest) returns (CheckStageUnlockReply);
   // ClaimStageReward 领取首通/星级奖励，按 biz_id 幂等。
   rpc ClaimStageReward(ClaimStageRewardRequest) returns (ClaimStageRewardReply);
+  // GetSignin 查询今日签到状态与连续签到信息。
+  rpc GetSignin(GetSigninRequest) returns (SigninStatus);
+  // Signin 执行每日签到，重复签到幂等返回 duplicate。
+  rpc Signin(SigninRequest) returns (SigninReply);
+  // GetQuests 查询当前周期任务列表与进度。
+  rpc GetQuests(GetQuestsRequest) returns (GetQuestsReply);
+  // ClaimQuest 领取已达成任务的奖励，按 biz_id 幂等。
+  rpc ClaimQuest(ClaimQuestRequest) returns (ClaimRewardReply);
+  // GetAchievements 查询成就列表与进度。
+  rpc GetAchievements(GetAchievementsRequest) returns (GetAchievementsReply);
+  // ClaimAchievement 领取已达成成就奖励，按 biz_id 幂等。
+  rpc ClaimAchievement(ClaimAchievementRequest) returns (ClaimRewardReply);
+  // GetGuide 查询新手引导当前步骤与配置。
+  rpc GetGuide(GetGuideRequest) returns (GetGuideReply);
+  // AdvanceGuide 顺序推进新手引导步骤，重复推进幂等。
+  rpc AdvanceGuide(AdvanceGuideRequest) returns (AdvanceGuideReply);
 }
 
 message GetProfileRequest {
@@ -103,4 +119,138 @@ message ClaimStageRewardReply {
   repeated ItemReward items = 6;
   // duplicate=true 表示该奖励此前已领取，本次未重复发放。
   bool duplicate = 7;
+}
+
+message GetSigninRequest {
+  int64 player_id = 1;
+}
+
+message SigninStatus {
+  bool enabled = 1;
+  string today = 2;
+  bool signed_today = 3;
+  int32 streak = 4;
+  int32 cycle_days = 5;
+  int32 day_index = 6;
+  string daily_reward_json = 7;
+  string streak_reward_json = 8;
+  string timezone = 9;
+  repeated string signed_dates = 10;
+}
+
+message SigninRequest {
+  int64 player_id = 1;
+}
+
+message SigninReply {
+  bool ok = 1;
+  string reason = 2;
+  string date = 3;
+  int32 streak = 4;
+  int32 day_index = 5;
+  bool duplicate = 6;
+  int64 gold = 7;
+  int64 diamond = 8;
+  int64 exp = 9;
+  repeated ItemReward items = 10;
+}
+
+message GetQuestsRequest {
+  int64 player_id = 1;
+}
+
+message QuestInfo {
+  int32 quest_id = 1;
+  string name = 2;
+  string description = 3;
+  string type = 4;
+  int32 target = 5;
+  int32 progress = 6;
+  string period = 7;
+  string period_key = 8;
+  bool claimed = 9;
+  bool claimable = 10;
+  string reward_json = 11;
+  string jump = 12;
+  int32 sort_order = 13;
+}
+
+message GetQuestsReply {
+  repeated QuestInfo quests = 1;
+}
+
+message ClaimQuestRequest {
+  int64 player_id = 1;
+  int32 quest_id = 2;
+}
+
+message ClaimRewardReply {
+  bool ok = 1;
+  string reason = 2;
+  int64 gold = 3;
+  int64 diamond = 4;
+  int64 exp = 5;
+  repeated ItemReward items = 6;
+  bool duplicate = 7;
+}
+
+message GetAchievementsRequest {
+  int64 player_id = 1;
+}
+
+message AchievementInfo {
+  int32 achievement_id = 1;
+  string name = 2;
+  string description = 3;
+  string type = 4;
+  int32 target = 5;
+  int32 progress = 6;
+  bool claimed = 7;
+  bool claimable = 8;
+  string reward_json = 9;
+  string jump = 10;
+  int32 sort_order = 11;
+}
+
+message GetAchievementsReply {
+  repeated AchievementInfo achievements = 1;
+}
+
+message ClaimAchievementRequest {
+  int64 player_id = 1;
+  int32 achievement_id = 2;
+}
+
+message GetGuideRequest {
+  int64 player_id = 1;
+}
+
+message GuideStep {
+  int32 step = 1;
+  string title = 2;
+  string description = 3;
+  string reward_json = 4;
+  bool completed = 5;
+}
+
+message GetGuideReply {
+  int32 current_step = 1;
+  repeated GuideStep steps = 2;
+  bool completed = 3;
+}
+
+message AdvanceGuideRequest {
+  int64 player_id = 1;
+  int32 step = 2;
+}
+
+message AdvanceGuideReply {
+  bool ok = 1;
+  string reason = 2;
+  int32 step = 3;
+  bool duplicate = 4;
+  int64 gold = 5;
+  int64 diamond = 6;
+  int64 exp = 7;
+  repeated ItemReward items = 8;
 }

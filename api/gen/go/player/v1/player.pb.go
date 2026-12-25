@@ -872,6 +872,1294 @@ func (x *ClaimStageRewardReply) GetDuplicate() bool {
 	return false
 }
 
+type GetSigninRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSigninRequest) Reset() {
+	*x = GetSigninRequest{}
+	mi := &file_player_v1_player_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSigninRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSigninRequest) ProtoMessage() {}
+
+func (x *GetSigninRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSigninRequest.ProtoReflect.Descriptor instead.
+func (*GetSigninRequest) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *GetSigninRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+type SigninStatus struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Enabled          bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Today            string                 `protobuf:"bytes,2,opt,name=today,proto3" json:"today,omitempty"`
+	SignedToday      bool                   `protobuf:"varint,3,opt,name=signed_today,json=signedToday,proto3" json:"signed_today,omitempty"`
+	Streak           int32                  `protobuf:"varint,4,opt,name=streak,proto3" json:"streak,omitempty"`
+	CycleDays        int32                  `protobuf:"varint,5,opt,name=cycle_days,json=cycleDays,proto3" json:"cycle_days,omitempty"`
+	DayIndex         int32                  `protobuf:"varint,6,opt,name=day_index,json=dayIndex,proto3" json:"day_index,omitempty"`
+	DailyRewardJson  string                 `protobuf:"bytes,7,opt,name=daily_reward_json,json=dailyRewardJson,proto3" json:"daily_reward_json,omitempty"`
+	StreakRewardJson string                 `protobuf:"bytes,8,opt,name=streak_reward_json,json=streakRewardJson,proto3" json:"streak_reward_json,omitempty"`
+	Timezone         string                 `protobuf:"bytes,9,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	SignedDates      []string               `protobuf:"bytes,10,rep,name=signed_dates,json=signedDates,proto3" json:"signed_dates,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SigninStatus) Reset() {
+	*x = SigninStatus{}
+	mi := &file_player_v1_player_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SigninStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SigninStatus) ProtoMessage() {}
+
+func (x *SigninStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SigninStatus.ProtoReflect.Descriptor instead.
+func (*SigninStatus) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *SigninStatus) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *SigninStatus) GetToday() string {
+	if x != nil {
+		return x.Today
+	}
+	return ""
+}
+
+func (x *SigninStatus) GetSignedToday() bool {
+	if x != nil {
+		return x.SignedToday
+	}
+	return false
+}
+
+func (x *SigninStatus) GetStreak() int32 {
+	if x != nil {
+		return x.Streak
+	}
+	return 0
+}
+
+func (x *SigninStatus) GetCycleDays() int32 {
+	if x != nil {
+		return x.CycleDays
+	}
+	return 0
+}
+
+func (x *SigninStatus) GetDayIndex() int32 {
+	if x != nil {
+		return x.DayIndex
+	}
+	return 0
+}
+
+func (x *SigninStatus) GetDailyRewardJson() string {
+	if x != nil {
+		return x.DailyRewardJson
+	}
+	return ""
+}
+
+func (x *SigninStatus) GetStreakRewardJson() string {
+	if x != nil {
+		return x.StreakRewardJson
+	}
+	return ""
+}
+
+func (x *SigninStatus) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+func (x *SigninStatus) GetSignedDates() []string {
+	if x != nil {
+		return x.SignedDates
+	}
+	return nil
+}
+
+type SigninRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SigninRequest) Reset() {
+	*x = SigninRequest{}
+	mi := &file_player_v1_player_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SigninRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SigninRequest) ProtoMessage() {}
+
+func (x *SigninRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SigninRequest.ProtoReflect.Descriptor instead.
+func (*SigninRequest) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SigninRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+type SigninReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	Date          string                 `protobuf:"bytes,3,opt,name=date,proto3" json:"date,omitempty"`
+	Streak        int32                  `protobuf:"varint,4,opt,name=streak,proto3" json:"streak,omitempty"`
+	DayIndex      int32                  `protobuf:"varint,5,opt,name=day_index,json=dayIndex,proto3" json:"day_index,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,6,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	Gold          int64                  `protobuf:"varint,7,opt,name=gold,proto3" json:"gold,omitempty"`
+	Diamond       int64                  `protobuf:"varint,8,opt,name=diamond,proto3" json:"diamond,omitempty"`
+	Exp           int64                  `protobuf:"varint,9,opt,name=exp,proto3" json:"exp,omitempty"`
+	Items         []*ItemReward          `protobuf:"bytes,10,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SigninReply) Reset() {
+	*x = SigninReply{}
+	mi := &file_player_v1_player_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SigninReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SigninReply) ProtoMessage() {}
+
+func (x *SigninReply) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SigninReply.ProtoReflect.Descriptor instead.
+func (*SigninReply) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SigninReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SigninReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *SigninReply) GetDate() string {
+	if x != nil {
+		return x.Date
+	}
+	return ""
+}
+
+func (x *SigninReply) GetStreak() int32 {
+	if x != nil {
+		return x.Streak
+	}
+	return 0
+}
+
+func (x *SigninReply) GetDayIndex() int32 {
+	if x != nil {
+		return x.DayIndex
+	}
+	return 0
+}
+
+func (x *SigninReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+func (x *SigninReply) GetGold() int64 {
+	if x != nil {
+		return x.Gold
+	}
+	return 0
+}
+
+func (x *SigninReply) GetDiamond() int64 {
+	if x != nil {
+		return x.Diamond
+	}
+	return 0
+}
+
+func (x *SigninReply) GetExp() int64 {
+	if x != nil {
+		return x.Exp
+	}
+	return 0
+}
+
+func (x *SigninReply) GetItems() []*ItemReward {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type GetQuestsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetQuestsRequest) Reset() {
+	*x = GetQuestsRequest{}
+	mi := &file_player_v1_player_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetQuestsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetQuestsRequest) ProtoMessage() {}
+
+func (x *GetQuestsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetQuestsRequest.ProtoReflect.Descriptor instead.
+func (*GetQuestsRequest) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GetQuestsRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+type QuestInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	QuestId       int32                  `protobuf:"varint,1,opt,name=quest_id,json=questId,proto3" json:"quest_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Type          string                 `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
+	Target        int32                  `protobuf:"varint,5,opt,name=target,proto3" json:"target,omitempty"`
+	Progress      int32                  `protobuf:"varint,6,opt,name=progress,proto3" json:"progress,omitempty"`
+	Period        string                 `protobuf:"bytes,7,opt,name=period,proto3" json:"period,omitempty"`
+	PeriodKey     string                 `protobuf:"bytes,8,opt,name=period_key,json=periodKey,proto3" json:"period_key,omitempty"`
+	Claimed       bool                   `protobuf:"varint,9,opt,name=claimed,proto3" json:"claimed,omitempty"`
+	Claimable     bool                   `protobuf:"varint,10,opt,name=claimable,proto3" json:"claimable,omitempty"`
+	RewardJson    string                 `protobuf:"bytes,11,opt,name=reward_json,json=rewardJson,proto3" json:"reward_json,omitempty"`
+	Jump          string                 `protobuf:"bytes,12,opt,name=jump,proto3" json:"jump,omitempty"`
+	SortOrder     int32                  `protobuf:"varint,13,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QuestInfo) Reset() {
+	*x = QuestInfo{}
+	mi := &file_player_v1_player_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QuestInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QuestInfo) ProtoMessage() {}
+
+func (x *QuestInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QuestInfo.ProtoReflect.Descriptor instead.
+func (*QuestInfo) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *QuestInfo) GetQuestId() int32 {
+	if x != nil {
+		return x.QuestId
+	}
+	return 0
+}
+
+func (x *QuestInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *QuestInfo) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *QuestInfo) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *QuestInfo) GetTarget() int32 {
+	if x != nil {
+		return x.Target
+	}
+	return 0
+}
+
+func (x *QuestInfo) GetProgress() int32 {
+	if x != nil {
+		return x.Progress
+	}
+	return 0
+}
+
+func (x *QuestInfo) GetPeriod() string {
+	if x != nil {
+		return x.Period
+	}
+	return ""
+}
+
+func (x *QuestInfo) GetPeriodKey() string {
+	if x != nil {
+		return x.PeriodKey
+	}
+	return ""
+}
+
+func (x *QuestInfo) GetClaimed() bool {
+	if x != nil {
+		return x.Claimed
+	}
+	return false
+}
+
+func (x *QuestInfo) GetClaimable() bool {
+	if x != nil {
+		return x.Claimable
+	}
+	return false
+}
+
+func (x *QuestInfo) GetRewardJson() string {
+	if x != nil {
+		return x.RewardJson
+	}
+	return ""
+}
+
+func (x *QuestInfo) GetJump() string {
+	if x != nil {
+		return x.Jump
+	}
+	return ""
+}
+
+func (x *QuestInfo) GetSortOrder() int32 {
+	if x != nil {
+		return x.SortOrder
+	}
+	return 0
+}
+
+type GetQuestsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Quests        []*QuestInfo           `protobuf:"bytes,1,rep,name=quests,proto3" json:"quests,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetQuestsReply) Reset() {
+	*x = GetQuestsReply{}
+	mi := &file_player_v1_player_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetQuestsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetQuestsReply) ProtoMessage() {}
+
+func (x *GetQuestsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetQuestsReply.ProtoReflect.Descriptor instead.
+func (*GetQuestsReply) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *GetQuestsReply) GetQuests() []*QuestInfo {
+	if x != nil {
+		return x.Quests
+	}
+	return nil
+}
+
+type ClaimQuestRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	QuestId       int32                  `protobuf:"varint,2,opt,name=quest_id,json=questId,proto3" json:"quest_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimQuestRequest) Reset() {
+	*x = ClaimQuestRequest{}
+	mi := &file_player_v1_player_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimQuestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimQuestRequest) ProtoMessage() {}
+
+func (x *ClaimQuestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimQuestRequest.ProtoReflect.Descriptor instead.
+func (*ClaimQuestRequest) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ClaimQuestRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *ClaimQuestRequest) GetQuestId() int32 {
+	if x != nil {
+		return x.QuestId
+	}
+	return 0
+}
+
+type ClaimRewardReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	Gold          int64                  `protobuf:"varint,3,opt,name=gold,proto3" json:"gold,omitempty"`
+	Diamond       int64                  `protobuf:"varint,4,opt,name=diamond,proto3" json:"diamond,omitempty"`
+	Exp           int64                  `protobuf:"varint,5,opt,name=exp,proto3" json:"exp,omitempty"`
+	Items         []*ItemReward          `protobuf:"bytes,6,rep,name=items,proto3" json:"items,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,7,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimRewardReply) Reset() {
+	*x = ClaimRewardReply{}
+	mi := &file_player_v1_player_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimRewardReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimRewardReply) ProtoMessage() {}
+
+func (x *ClaimRewardReply) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimRewardReply.ProtoReflect.Descriptor instead.
+func (*ClaimRewardReply) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ClaimRewardReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ClaimRewardReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ClaimRewardReply) GetGold() int64 {
+	if x != nil {
+		return x.Gold
+	}
+	return 0
+}
+
+func (x *ClaimRewardReply) GetDiamond() int64 {
+	if x != nil {
+		return x.Diamond
+	}
+	return 0
+}
+
+func (x *ClaimRewardReply) GetExp() int64 {
+	if x != nil {
+		return x.Exp
+	}
+	return 0
+}
+
+func (x *ClaimRewardReply) GetItems() []*ItemReward {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *ClaimRewardReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+type GetAchievementsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAchievementsRequest) Reset() {
+	*x = GetAchievementsRequest{}
+	mi := &file_player_v1_player_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAchievementsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAchievementsRequest) ProtoMessage() {}
+
+func (x *GetAchievementsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAchievementsRequest.ProtoReflect.Descriptor instead.
+func (*GetAchievementsRequest) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *GetAchievementsRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+type AchievementInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AchievementId int32                  `protobuf:"varint,1,opt,name=achievement_id,json=achievementId,proto3" json:"achievement_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Type          string                 `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
+	Target        int32                  `protobuf:"varint,5,opt,name=target,proto3" json:"target,omitempty"`
+	Progress      int32                  `protobuf:"varint,6,opt,name=progress,proto3" json:"progress,omitempty"`
+	Claimed       bool                   `protobuf:"varint,7,opt,name=claimed,proto3" json:"claimed,omitempty"`
+	Claimable     bool                   `protobuf:"varint,8,opt,name=claimable,proto3" json:"claimable,omitempty"`
+	RewardJson    string                 `protobuf:"bytes,9,opt,name=reward_json,json=rewardJson,proto3" json:"reward_json,omitempty"`
+	Jump          string                 `protobuf:"bytes,10,opt,name=jump,proto3" json:"jump,omitempty"`
+	SortOrder     int32                  `protobuf:"varint,11,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AchievementInfo) Reset() {
+	*x = AchievementInfo{}
+	mi := &file_player_v1_player_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AchievementInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AchievementInfo) ProtoMessage() {}
+
+func (x *AchievementInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AchievementInfo.ProtoReflect.Descriptor instead.
+func (*AchievementInfo) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *AchievementInfo) GetAchievementId() int32 {
+	if x != nil {
+		return x.AchievementId
+	}
+	return 0
+}
+
+func (x *AchievementInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AchievementInfo) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *AchievementInfo) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *AchievementInfo) GetTarget() int32 {
+	if x != nil {
+		return x.Target
+	}
+	return 0
+}
+
+func (x *AchievementInfo) GetProgress() int32 {
+	if x != nil {
+		return x.Progress
+	}
+	return 0
+}
+
+func (x *AchievementInfo) GetClaimed() bool {
+	if x != nil {
+		return x.Claimed
+	}
+	return false
+}
+
+func (x *AchievementInfo) GetClaimable() bool {
+	if x != nil {
+		return x.Claimable
+	}
+	return false
+}
+
+func (x *AchievementInfo) GetRewardJson() string {
+	if x != nil {
+		return x.RewardJson
+	}
+	return ""
+}
+
+func (x *AchievementInfo) GetJump() string {
+	if x != nil {
+		return x.Jump
+	}
+	return ""
+}
+
+func (x *AchievementInfo) GetSortOrder() int32 {
+	if x != nil {
+		return x.SortOrder
+	}
+	return 0
+}
+
+type GetAchievementsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Achievements  []*AchievementInfo     `protobuf:"bytes,1,rep,name=achievements,proto3" json:"achievements,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAchievementsReply) Reset() {
+	*x = GetAchievementsReply{}
+	mi := &file_player_v1_player_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAchievementsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAchievementsReply) ProtoMessage() {}
+
+func (x *GetAchievementsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAchievementsReply.ProtoReflect.Descriptor instead.
+func (*GetAchievementsReply) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GetAchievementsReply) GetAchievements() []*AchievementInfo {
+	if x != nil {
+		return x.Achievements
+	}
+	return nil
+}
+
+type ClaimAchievementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	AchievementId int32                  `protobuf:"varint,2,opt,name=achievement_id,json=achievementId,proto3" json:"achievement_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimAchievementRequest) Reset() {
+	*x = ClaimAchievementRequest{}
+	mi := &file_player_v1_player_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimAchievementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimAchievementRequest) ProtoMessage() {}
+
+func (x *ClaimAchievementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimAchievementRequest.ProtoReflect.Descriptor instead.
+func (*ClaimAchievementRequest) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ClaimAchievementRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *ClaimAchievementRequest) GetAchievementId() int32 {
+	if x != nil {
+		return x.AchievementId
+	}
+	return 0
+}
+
+type GetGuideRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGuideRequest) Reset() {
+	*x = GetGuideRequest{}
+	mi := &file_player_v1_player_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGuideRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGuideRequest) ProtoMessage() {}
+
+func (x *GetGuideRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGuideRequest.ProtoReflect.Descriptor instead.
+func (*GetGuideRequest) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *GetGuideRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+type GuideStep struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Step          int32                  `protobuf:"varint,1,opt,name=step,proto3" json:"step,omitempty"`
+	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	RewardJson    string                 `protobuf:"bytes,4,opt,name=reward_json,json=rewardJson,proto3" json:"reward_json,omitempty"`
+	Completed     bool                   `protobuf:"varint,5,opt,name=completed,proto3" json:"completed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuideStep) Reset() {
+	*x = GuideStep{}
+	mi := &file_player_v1_player_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuideStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuideStep) ProtoMessage() {}
+
+func (x *GuideStep) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuideStep.ProtoReflect.Descriptor instead.
+func (*GuideStep) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *GuideStep) GetStep() int32 {
+	if x != nil {
+		return x.Step
+	}
+	return 0
+}
+
+func (x *GuideStep) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *GuideStep) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *GuideStep) GetRewardJson() string {
+	if x != nil {
+		return x.RewardJson
+	}
+	return ""
+}
+
+func (x *GuideStep) GetCompleted() bool {
+	if x != nil {
+		return x.Completed
+	}
+	return false
+}
+
+type GetGuideReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CurrentStep   int32                  `protobuf:"varint,1,opt,name=current_step,json=currentStep,proto3" json:"current_step,omitempty"`
+	Steps         []*GuideStep           `protobuf:"bytes,2,rep,name=steps,proto3" json:"steps,omitempty"`
+	Completed     bool                   `protobuf:"varint,3,opt,name=completed,proto3" json:"completed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGuideReply) Reset() {
+	*x = GetGuideReply{}
+	mi := &file_player_v1_player_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGuideReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGuideReply) ProtoMessage() {}
+
+func (x *GetGuideReply) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGuideReply.ProtoReflect.Descriptor instead.
+func (*GetGuideReply) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *GetGuideReply) GetCurrentStep() int32 {
+	if x != nil {
+		return x.CurrentStep
+	}
+	return 0
+}
+
+func (x *GetGuideReply) GetSteps() []*GuideStep {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+func (x *GetGuideReply) GetCompleted() bool {
+	if x != nil {
+		return x.Completed
+	}
+	return false
+}
+
+type AdvanceGuideRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Step          int32                  `protobuf:"varint,2,opt,name=step,proto3" json:"step,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdvanceGuideRequest) Reset() {
+	*x = AdvanceGuideRequest{}
+	mi := &file_player_v1_player_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdvanceGuideRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdvanceGuideRequest) ProtoMessage() {}
+
+func (x *AdvanceGuideRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdvanceGuideRequest.ProtoReflect.Descriptor instead.
+func (*AdvanceGuideRequest) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *AdvanceGuideRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *AdvanceGuideRequest) GetStep() int32 {
+	if x != nil {
+		return x.Step
+	}
+	return 0
+}
+
+type AdvanceGuideReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	Step          int32                  `protobuf:"varint,3,opt,name=step,proto3" json:"step,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,4,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	Gold          int64                  `protobuf:"varint,5,opt,name=gold,proto3" json:"gold,omitempty"`
+	Diamond       int64                  `protobuf:"varint,6,opt,name=diamond,proto3" json:"diamond,omitempty"`
+	Exp           int64                  `protobuf:"varint,7,opt,name=exp,proto3" json:"exp,omitempty"`
+	Items         []*ItemReward          `protobuf:"bytes,8,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdvanceGuideReply) Reset() {
+	*x = AdvanceGuideReply{}
+	mi := &file_player_v1_player_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdvanceGuideReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdvanceGuideReply) ProtoMessage() {}
+
+func (x *AdvanceGuideReply) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdvanceGuideReply.ProtoReflect.Descriptor instead.
+func (*AdvanceGuideReply) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *AdvanceGuideReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AdvanceGuideReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdvanceGuideReply) GetStep() int32 {
+	if x != nil {
+		return x.Step
+	}
+	return 0
+}
+
+func (x *AdvanceGuideReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+func (x *AdvanceGuideReply) GetGold() int64 {
+	if x != nil {
+		return x.Gold
+	}
+	return 0
+}
+
+func (x *AdvanceGuideReply) GetDiamond() int64 {
+	if x != nil {
+		return x.Diamond
+	}
+	return 0
+}
+
+func (x *AdvanceGuideReply) GetExp() int64 {
+	if x != nil {
+		return x.Exp
+	}
+	return 0
+}
+
+func (x *AdvanceGuideReply) GetItems() []*ItemReward {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 var File_player_v1_player_proto protoreflect.FileDescriptor
 
 const file_player_v1_player_proto_rawDesc = "" +
@@ -940,7 +2228,116 @@ const file_player_v1_player_proto_rawDesc = "" +
 	"\adiamond\x18\x04 \x01(\x03R\adiamond\x12\x10\n" +
 	"\x03exp\x18\x05 \x01(\x03R\x03exp\x12+\n" +
 	"\x05items\x18\x06 \x03(\v2\x15.player.v1.ItemRewardR\x05items\x12\x1c\n" +
-	"\tduplicate\x18\a \x01(\bR\tduplicate2\xe5\x03\n" +
+	"\tduplicate\x18\a \x01(\bR\tduplicate\"/\n" +
+	"\x10GetSigninRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\xce\x02\n" +
+	"\fSigninStatus\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x14\n" +
+	"\x05today\x18\x02 \x01(\tR\x05today\x12!\n" +
+	"\fsigned_today\x18\x03 \x01(\bR\vsignedToday\x12\x16\n" +
+	"\x06streak\x18\x04 \x01(\x05R\x06streak\x12\x1d\n" +
+	"\n" +
+	"cycle_days\x18\x05 \x01(\x05R\tcycleDays\x12\x1b\n" +
+	"\tday_index\x18\x06 \x01(\x05R\bdayIndex\x12*\n" +
+	"\x11daily_reward_json\x18\a \x01(\tR\x0fdailyRewardJson\x12,\n" +
+	"\x12streak_reward_json\x18\b \x01(\tR\x10streakRewardJson\x12\x1a\n" +
+	"\btimezone\x18\t \x01(\tR\btimezone\x12!\n" +
+	"\fsigned_dates\x18\n" +
+	" \x03(\tR\vsignedDates\",\n" +
+	"\rSigninRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\x89\x02\n" +
+	"\vSigninReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x12\n" +
+	"\x04date\x18\x03 \x01(\tR\x04date\x12\x16\n" +
+	"\x06streak\x18\x04 \x01(\x05R\x06streak\x12\x1b\n" +
+	"\tday_index\x18\x05 \x01(\x05R\bdayIndex\x12\x1c\n" +
+	"\tduplicate\x18\x06 \x01(\bR\tduplicate\x12\x12\n" +
+	"\x04gold\x18\a \x01(\x03R\x04gold\x12\x18\n" +
+	"\adiamond\x18\b \x01(\x03R\adiamond\x12\x10\n" +
+	"\x03exp\x18\t \x01(\x03R\x03exp\x12+\n" +
+	"\x05items\x18\n" +
+	" \x03(\v2\x15.player.v1.ItemRewardR\x05items\"/\n" +
+	"\x10GetQuestsRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\xe7\x02\n" +
+	"\tQuestInfo\x12\x19\n" +
+	"\bquest_id\x18\x01 \x01(\x05R\aquestId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x12\n" +
+	"\x04type\x18\x04 \x01(\tR\x04type\x12\x16\n" +
+	"\x06target\x18\x05 \x01(\x05R\x06target\x12\x1a\n" +
+	"\bprogress\x18\x06 \x01(\x05R\bprogress\x12\x16\n" +
+	"\x06period\x18\a \x01(\tR\x06period\x12\x1d\n" +
+	"\n" +
+	"period_key\x18\b \x01(\tR\tperiodKey\x12\x18\n" +
+	"\aclaimed\x18\t \x01(\bR\aclaimed\x12\x1c\n" +
+	"\tclaimable\x18\n" +
+	" \x01(\bR\tclaimable\x12\x1f\n" +
+	"\vreward_json\x18\v \x01(\tR\n" +
+	"rewardJson\x12\x12\n" +
+	"\x04jump\x18\f \x01(\tR\x04jump\x12\x1d\n" +
+	"\n" +
+	"sort_order\x18\r \x01(\x05R\tsortOrder\">\n" +
+	"\x0eGetQuestsReply\x12,\n" +
+	"\x06quests\x18\x01 \x03(\v2\x14.player.v1.QuestInfoR\x06quests\"K\n" +
+	"\x11ClaimQuestRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
+	"\bquest_id\x18\x02 \x01(\x05R\aquestId\"\xc5\x01\n" +
+	"\x10ClaimRewardReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x12\n" +
+	"\x04gold\x18\x03 \x01(\x03R\x04gold\x12\x18\n" +
+	"\adiamond\x18\x04 \x01(\x03R\adiamond\x12\x10\n" +
+	"\x03exp\x18\x05 \x01(\x03R\x03exp\x12+\n" +
+	"\x05items\x18\x06 \x03(\v2\x15.player.v1.ItemRewardR\x05items\x12\x1c\n" +
+	"\tduplicate\x18\a \x01(\bR\tduplicate\"5\n" +
+	"\x16GetAchievementsRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\xc2\x02\n" +
+	"\x0fAchievementInfo\x12%\n" +
+	"\x0eachievement_id\x18\x01 \x01(\x05R\rachievementId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x12\n" +
+	"\x04type\x18\x04 \x01(\tR\x04type\x12\x16\n" +
+	"\x06target\x18\x05 \x01(\x05R\x06target\x12\x1a\n" +
+	"\bprogress\x18\x06 \x01(\x05R\bprogress\x12\x18\n" +
+	"\aclaimed\x18\a \x01(\bR\aclaimed\x12\x1c\n" +
+	"\tclaimable\x18\b \x01(\bR\tclaimable\x12\x1f\n" +
+	"\vreward_json\x18\t \x01(\tR\n" +
+	"rewardJson\x12\x12\n" +
+	"\x04jump\x18\n" +
+	" \x01(\tR\x04jump\x12\x1d\n" +
+	"\n" +
+	"sort_order\x18\v \x01(\x05R\tsortOrder\"V\n" +
+	"\x14GetAchievementsReply\x12>\n" +
+	"\fachievements\x18\x01 \x03(\v2\x1a.player.v1.AchievementInfoR\fachievements\"]\n" +
+	"\x17ClaimAchievementRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12%\n" +
+	"\x0eachievement_id\x18\x02 \x01(\x05R\rachievementId\".\n" +
+	"\x0fGetGuideRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\x96\x01\n" +
+	"\tGuideStep\x12\x12\n" +
+	"\x04step\x18\x01 \x01(\x05R\x04step\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x1f\n" +
+	"\vreward_json\x18\x04 \x01(\tR\n" +
+	"rewardJson\x12\x1c\n" +
+	"\tcompleted\x18\x05 \x01(\bR\tcompleted\"|\n" +
+	"\rGetGuideReply\x12!\n" +
+	"\fcurrent_step\x18\x01 \x01(\x05R\vcurrentStep\x12*\n" +
+	"\x05steps\x18\x02 \x03(\v2\x14.player.v1.GuideStepR\x05steps\x12\x1c\n" +
+	"\tcompleted\x18\x03 \x01(\bR\tcompleted\"F\n" +
+	"\x13AdvanceGuideRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x12\n" +
+	"\x04step\x18\x02 \x01(\x05R\x04step\"\xda\x01\n" +
+	"\x11AdvanceGuideReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x12\n" +
+	"\x04step\x18\x03 \x01(\x05R\x04step\x12\x1c\n" +
+	"\tduplicate\x18\x04 \x01(\bR\tduplicate\x12\x12\n" +
+	"\x04gold\x18\x05 \x01(\x03R\x04gold\x12\x18\n" +
+	"\adiamond\x18\x06 \x01(\x03R\adiamond\x12\x10\n" +
+	"\x03exp\x18\a \x01(\x03R\x03exp\x12+\n" +
+	"\x05items\x18\b \x03(\v2\x15.player.v1.ItemRewardR\x05items2\xae\b\n" +
 	"\x06Player\x12D\n" +
 	"\n" +
 	"GetProfile\x12\x1c.player.v1.GetProfileRequest\x1a\x18.player.v1.PlayerProfile\x12B\n" +
@@ -948,7 +2345,16 @@ const file_player_v1_player_proto_rawDesc = "" +
 	"\x0eUpdateProgress\x12 .player.v1.UpdateProgressRequest\x1a\x1e.player.v1.UpdateProgressReply\x12I\n" +
 	"\vGetProgress\x12\x1d.player.v1.GetProgressRequest\x1a\x1b.player.v1.GetProgressReply\x12X\n" +
 	"\x10CheckStageUnlock\x12\".player.v1.CheckStageUnlockRequest\x1a .player.v1.CheckStageUnlockReply\x12X\n" +
-	"\x10ClaimStageReward\x12\".player.v1.ClaimStageRewardRequest\x1a .player.v1.ClaimStageRewardReplyB%Z#ngame/api/gen/go/player/v1;playerv1b\x06proto3"
+	"\x10ClaimStageReward\x12\".player.v1.ClaimStageRewardRequest\x1a .player.v1.ClaimStageRewardReply\x12A\n" +
+	"\tGetSignin\x12\x1b.player.v1.GetSigninRequest\x1a\x17.player.v1.SigninStatus\x12:\n" +
+	"\x06Signin\x12\x18.player.v1.SigninRequest\x1a\x16.player.v1.SigninReply\x12C\n" +
+	"\tGetQuests\x12\x1b.player.v1.GetQuestsRequest\x1a\x19.player.v1.GetQuestsReply\x12G\n" +
+	"\n" +
+	"ClaimQuest\x12\x1c.player.v1.ClaimQuestRequest\x1a\x1b.player.v1.ClaimRewardReply\x12U\n" +
+	"\x0fGetAchievements\x12!.player.v1.GetAchievementsRequest\x1a\x1f.player.v1.GetAchievementsReply\x12S\n" +
+	"\x10ClaimAchievement\x12\".player.v1.ClaimAchievementRequest\x1a\x1b.player.v1.ClaimRewardReply\x12@\n" +
+	"\bGetGuide\x12\x1a.player.v1.GetGuideRequest\x1a\x18.player.v1.GetGuideReply\x12L\n" +
+	"\fAdvanceGuide\x12\x1e.player.v1.AdvanceGuideRequest\x1a\x1c.player.v1.AdvanceGuideReplyB%Z#ngame/api/gen/go/player/v1;playerv1b\x06proto3"
 
 var (
 	file_player_v1_player_proto_rawDescOnce sync.Once
@@ -962,7 +2368,7 @@ func file_player_v1_player_proto_rawDescGZIP() []byte {
 	return file_player_v1_player_proto_rawDescData
 }
 
-var file_player_v1_player_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_player_v1_player_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_player_v1_player_proto_goTypes = []any{
 	(*GetProfileRequest)(nil),       // 0: player.v1.GetProfileRequest
 	(*PlayerProfile)(nil),           // 1: player.v1.PlayerProfile
@@ -978,28 +2384,68 @@ var file_player_v1_player_proto_goTypes = []any{
 	(*ItemReward)(nil),              // 11: player.v1.ItemReward
 	(*ClaimStageRewardRequest)(nil), // 12: player.v1.ClaimStageRewardRequest
 	(*ClaimStageRewardReply)(nil),   // 13: player.v1.ClaimStageRewardReply
+	(*GetSigninRequest)(nil),        // 14: player.v1.GetSigninRequest
+	(*SigninStatus)(nil),            // 15: player.v1.SigninStatus
+	(*SigninRequest)(nil),           // 16: player.v1.SigninRequest
+	(*SigninReply)(nil),             // 17: player.v1.SigninReply
+	(*GetQuestsRequest)(nil),        // 18: player.v1.GetQuestsRequest
+	(*QuestInfo)(nil),               // 19: player.v1.QuestInfo
+	(*GetQuestsReply)(nil),          // 20: player.v1.GetQuestsReply
+	(*ClaimQuestRequest)(nil),       // 21: player.v1.ClaimQuestRequest
+	(*ClaimRewardReply)(nil),        // 22: player.v1.ClaimRewardReply
+	(*GetAchievementsRequest)(nil),  // 23: player.v1.GetAchievementsRequest
+	(*AchievementInfo)(nil),         // 24: player.v1.AchievementInfo
+	(*GetAchievementsReply)(nil),    // 25: player.v1.GetAchievementsReply
+	(*ClaimAchievementRequest)(nil), // 26: player.v1.ClaimAchievementRequest
+	(*GetGuideRequest)(nil),         // 27: player.v1.GetGuideRequest
+	(*GuideStep)(nil),               // 28: player.v1.GuideStep
+	(*GetGuideReply)(nil),           // 29: player.v1.GetGuideReply
+	(*AdvanceGuideRequest)(nil),     // 30: player.v1.AdvanceGuideRequest
+	(*AdvanceGuideReply)(nil),       // 31: player.v1.AdvanceGuideReply
 }
 var file_player_v1_player_proto_depIdxs = []int32{
 	6,  // 0: player.v1.GetProgressReply.progresses:type_name -> player.v1.StageProgressInfo
 	7,  // 1: player.v1.GetProgressReply.claims:type_name -> player.v1.StageRewardClaimInfo
 	11, // 2: player.v1.ClaimStageRewardReply.items:type_name -> player.v1.ItemReward
-	0,  // 3: player.v1.Player.GetProfile:input_type -> player.v1.GetProfileRequest
-	2,  // 4: player.v1.Player.AddReward:input_type -> player.v1.AddRewardRequest
-	3,  // 5: player.v1.Player.UpdateProgress:input_type -> player.v1.UpdateProgressRequest
-	5,  // 6: player.v1.Player.GetProgress:input_type -> player.v1.GetProgressRequest
-	9,  // 7: player.v1.Player.CheckStageUnlock:input_type -> player.v1.CheckStageUnlockRequest
-	12, // 8: player.v1.Player.ClaimStageReward:input_type -> player.v1.ClaimStageRewardRequest
-	1,  // 9: player.v1.Player.GetProfile:output_type -> player.v1.PlayerProfile
-	1,  // 10: player.v1.Player.AddReward:output_type -> player.v1.PlayerProfile
-	4,  // 11: player.v1.Player.UpdateProgress:output_type -> player.v1.UpdateProgressReply
-	8,  // 12: player.v1.Player.GetProgress:output_type -> player.v1.GetProgressReply
-	10, // 13: player.v1.Player.CheckStageUnlock:output_type -> player.v1.CheckStageUnlockReply
-	13, // 14: player.v1.Player.ClaimStageReward:output_type -> player.v1.ClaimStageRewardReply
-	9,  // [9:15] is the sub-list for method output_type
-	3,  // [3:9] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	11, // 3: player.v1.SigninReply.items:type_name -> player.v1.ItemReward
+	19, // 4: player.v1.GetQuestsReply.quests:type_name -> player.v1.QuestInfo
+	11, // 5: player.v1.ClaimRewardReply.items:type_name -> player.v1.ItemReward
+	24, // 6: player.v1.GetAchievementsReply.achievements:type_name -> player.v1.AchievementInfo
+	28, // 7: player.v1.GetGuideReply.steps:type_name -> player.v1.GuideStep
+	11, // 8: player.v1.AdvanceGuideReply.items:type_name -> player.v1.ItemReward
+	0,  // 9: player.v1.Player.GetProfile:input_type -> player.v1.GetProfileRequest
+	2,  // 10: player.v1.Player.AddReward:input_type -> player.v1.AddRewardRequest
+	3,  // 11: player.v1.Player.UpdateProgress:input_type -> player.v1.UpdateProgressRequest
+	5,  // 12: player.v1.Player.GetProgress:input_type -> player.v1.GetProgressRequest
+	9,  // 13: player.v1.Player.CheckStageUnlock:input_type -> player.v1.CheckStageUnlockRequest
+	12, // 14: player.v1.Player.ClaimStageReward:input_type -> player.v1.ClaimStageRewardRequest
+	14, // 15: player.v1.Player.GetSignin:input_type -> player.v1.GetSigninRequest
+	16, // 16: player.v1.Player.Signin:input_type -> player.v1.SigninRequest
+	18, // 17: player.v1.Player.GetQuests:input_type -> player.v1.GetQuestsRequest
+	21, // 18: player.v1.Player.ClaimQuest:input_type -> player.v1.ClaimQuestRequest
+	23, // 19: player.v1.Player.GetAchievements:input_type -> player.v1.GetAchievementsRequest
+	26, // 20: player.v1.Player.ClaimAchievement:input_type -> player.v1.ClaimAchievementRequest
+	27, // 21: player.v1.Player.GetGuide:input_type -> player.v1.GetGuideRequest
+	30, // 22: player.v1.Player.AdvanceGuide:input_type -> player.v1.AdvanceGuideRequest
+	1,  // 23: player.v1.Player.GetProfile:output_type -> player.v1.PlayerProfile
+	1,  // 24: player.v1.Player.AddReward:output_type -> player.v1.PlayerProfile
+	4,  // 25: player.v1.Player.UpdateProgress:output_type -> player.v1.UpdateProgressReply
+	8,  // 26: player.v1.Player.GetProgress:output_type -> player.v1.GetProgressReply
+	10, // 27: player.v1.Player.CheckStageUnlock:output_type -> player.v1.CheckStageUnlockReply
+	13, // 28: player.v1.Player.ClaimStageReward:output_type -> player.v1.ClaimStageRewardReply
+	15, // 29: player.v1.Player.GetSignin:output_type -> player.v1.SigninStatus
+	17, // 30: player.v1.Player.Signin:output_type -> player.v1.SigninReply
+	20, // 31: player.v1.Player.GetQuests:output_type -> player.v1.GetQuestsReply
+	22, // 32: player.v1.Player.ClaimQuest:output_type -> player.v1.ClaimRewardReply
+	25, // 33: player.v1.Player.GetAchievements:output_type -> player.v1.GetAchievementsReply
+	22, // 34: player.v1.Player.ClaimAchievement:output_type -> player.v1.ClaimRewardReply
+	29, // 35: player.v1.Player.GetGuide:output_type -> player.v1.GetGuideReply
+	31, // 36: player.v1.Player.AdvanceGuide:output_type -> player.v1.AdvanceGuideReply
+	23, // [23:37] is the sub-list for method output_type
+	9,  // [9:23] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_player_v1_player_proto_init() }
@@ -1013,7 +2459,7 @@ func file_player_v1_player_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_player_v1_player_proto_rawDesc), len(file_player_v1_player_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

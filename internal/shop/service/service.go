@@ -10,6 +10,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -28,8 +29,10 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/shop/model"
 	"ngame/internal/shop/repo"
+	"ngame/pkg/broker"
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
+	"ngame/pkg/event"
 	"ngame/pkg/idgen"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
@@ -48,6 +51,7 @@ type Service struct {
 	player    playerv1.PlayerClient
 	inventory inventoryv1.InventoryClient
 	configCli configv1.ConfigClient
+	mq        broker.Broker
 	ids       *idgen.Snowflake
 	cfg       config.ShopConfig
 	logger    *zap.Logger
@@ -63,6 +67,7 @@ func New(
 	player playerv1.PlayerClient,
 	inventory inventoryv1.InventoryClient,
 	configCli configv1.ConfigClient,
+	mq broker.Broker,
 	ids *idgen.Snowflake,
 	cfg config.ShopConfig,
 	logger *zap.Logger,
@@ -93,6 +98,7 @@ func New(
 		player:    player,
 		inventory: inventory,
 		configCli: configCli,
+		mq:        mq,
 		ids:       ids,
 		cfg:       cfg,
 		logger:    logger,
@@ -499,10 +505,37 @@ func (s *Service) deliver(ctx context.Context, order *model.Order) error {
 			return fmt.Errorf("grant item %d: %w", it.ItemID, err)
 		}
 	}
+	// 先发布购买事件再推进 delivered：事件发布失败时保留 charged 状态让补偿重试，
+	// 重复发布会由消费端 event_id 幂等去重，避免“已发货但任务进度永久丢失”。
+	if err := s.publishPurchased(ctx, order); err != nil {
+		return fmt.Errorf("publish purchased: %w", err)
+	}
 	if _, err := s.repo.MarkDelivered(ctx, order.PlayerID, order.ID); err != nil {
 		return fmt.Errorf("mark delivered: %w", err)
 	}
 	return nil
+}
+
+// publishPurchased 发布订单发货完成事件；mq 未配置时跳过（单测/本地最小依赖）。
+func (s *Service) publishPurchased(ctx context.Context, order *model.Order) error {
+	if s.mq == nil {
+		return nil
+	}
+	now := time.Now()
+	evt := event.ShopPurchased{
+		EventID:     "shop:purchased:" + order.ID,
+		OrderID:     order.ID,
+		PlayerID:    order.PlayerID,
+		ProductID:   order.ProductID,
+		Currency:    order.Currency,
+		Price:       order.Price,
+		PurchasedAt: now.Unix(),
+	}
+	payload, err := json.Marshal(evt)
+	if err != nil {
+		return err
+	}
+	return s.mq.Publish(ctx, event.SubjectShopPurchased, strconv.FormatInt(order.PlayerID, 10), payload)
 }
 
 // recordRetry 记录一次处理失败的重试次数与原因，日志只做摘要避免刷屏。

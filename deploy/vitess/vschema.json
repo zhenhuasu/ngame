@@ -159,6 +159,38 @@
               "name": "hash"
             }
           ]
+        },
+        "player_signin": {
+          "column_vindexes": [
+            {
+              "column": "player_id",
+              "name": "hash"
+            }
+          ]
+        },
+        "player_quest_progress": {
+          "column_vindexes": [
+            {
+              "column": "player_id",
+              "name": "hash"
+            }
+          ]
+        },
+        "player_guide": {
+          "column_vindexes": [
+            {
+              "column": "player_id",
+              "name": "hash"
+            }
+          ]
+        },
+        "player_event_ledger": {
+          "column_vindexes": [
+            {
+              "column": "player_id",
+              "name": "hash"
+            }
+          ]
         }
       }
     },
@@ -174,7 +206,11 @@
         "stage_meta": {},
         "tower_level_config": {},
         "shop_product": {},
-        "item_config": {}
+        "item_config": {},
+        "signin_config": {},
+        "quest_config": {},
+        "achievement_config": {},
+        "guide_config": {}
       }
     }
   }

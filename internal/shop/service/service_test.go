@@ -111,7 +111,7 @@ func newShopFixture(t *testing.T, products []*configv1.ShopProductInfo) *shopFix
 	p := &fakePlayerClient{}
 	inv := &fakeInventoryClient{}
 	svc := New(r, nil, w, p, inv, &fakeConfigClient{products: products},
-		idgen.NewSnowflake(1), config.ShopConfig{}, zap.NewNop())
+		nil, idgen.NewSnowflake(1), config.ShopConfig{}, zap.NewNop())
 	return &shopFixture{db: db, repo: r, svc: svc, wallet: w, player: p, inventory: inv}
 }
 

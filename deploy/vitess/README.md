@@ -32,12 +32,13 @@
      --vschema-file deploy/vitess/vschema.json player_sharded
    ```
    将 `player_sharded` 的 VSchema 应用后，再对 `global` keyspace 应用其表定义。
-3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`、`0003_phase1_playable.sql`；新库直接使用 `schema/*.sql`。
+3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`、`0003_phase1_playable.sql`、`0004_phase2_engine.sql`、`0005_phase2_retention.sql`；新库直接使用 `schema/*.sql`。
 4. 修改服务配置：DSN 的 database 段按服务指向对应 keyspace，`auto_migrate: false`：
    - `player_sharded`：`player`、`battle`、`inventory`、`mail`、`wallet`、`shop`、`reconcile`；
    - `global`：`account`、`config`、`payment`。
 
    阶段一新增表路由：`player_sharded` 包含 `stage_reward_claim`、`tower_upgrade_ledger`、`item_use_ledger`、`diamond_account`、`diamond_ledger`、`shop_order`、`shop_purchase_limit`；`global` 包含 `stage_meta`、`tower_level_config`、`shop_product`、`item_config`（`vschema.json` 已更新）。
+   阶段二批次 2 新增表路由：`player_sharded` 包含 `player_signin`、`player_quest_progress`、`player_guide`、`player_event_ledger`（均以 `player_id` 为分片键）；`global` 包含 `signin_config`、`quest_config`、`achievement_config`、`guide_config`。
 
    ```yaml
    # 以玩家维度服务为例
@@ -64,6 +65,7 @@
 - **商店**：`shop_order` 唯一键 `(player_id, biz_id)`、`shop_purchase_limit` 主键 `(player_id, product_id, period_key)` 均以 `player_id` 为第一列；订单按 `(player_id, order_id)` 查询路由单分片，不用跨分片 lookup vindex。
 - **邮件**：`mail` 表已增加 `player_id` 并作为幂等唯一键 `(player_id, biz_id)` 的第一列；
   `player_mail` 唯一键为 `(player_id, mail_id)`，与分片键一致。
+- **留存**：`player_signin`、`player_quest_progress`、`player_guide`、`player_event_ledger` 所有查询均带 `player_id`，主键均以 `player_id` 为第一列，可单分片路由。
 - **自增主键**：`reward_ledger`、`inventory_ledger`、`gold_ledger`、`mail`、`player_mail` 仍使用自增 ID，
   在 Vitess sharded keyspace 中需要配置 sequence（或由后续改造改用雪花 ID）。若未配置 sequence，
   上线前应切换为应用层 ID。

@@ -85,3 +85,12 @@ func fail(c *gin.Context, err error) {
 		httpx.Fail(c, errcode.Internal, "internal error")
 	}
 }
+
+// itemRewardsJSON 将奖励道具统一转换为接口响应结构。
+func itemRewardsJSON(items []*playerv1.ItemReward) []gin.H {
+	out := make([]gin.H, 0, len(items))
+	for _, it := range items {
+		out = append(out, gin.H{"item_id": it.GetItemId(), "count": it.GetCount()})
+	}
+	return out
+}

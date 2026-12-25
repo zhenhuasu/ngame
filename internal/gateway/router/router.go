@@ -174,6 +174,15 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	sec.POST("/payment/order", h.CreateOrder)
 	sec.GET("/payment/order/:id", h.GetOrder)
 	sec.POST("/payment/mock/pay", h.MockPay)
+	// 阶段二留存：签到、任务、成就与新手引导
+	sec.GET("/signin", h.GetSignin)
+	sec.POST("/signin", h.Signin)
+	sec.GET("/quests", h.GetQuests)
+	sec.POST("/quests/:id/claim", h.ClaimQuest)
+	sec.GET("/achievements", h.GetAchievements)
+	sec.POST("/achievements/:id/claim", h.ClaimAchievement)
+	sec.GET("/player/guide", h.GetGuide)
+	sec.POST("/player/guide", h.AdvanceGuide)
 
 	return r
 }

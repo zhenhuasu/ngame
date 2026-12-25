@@ -988,6 +988,663 @@ func (x *GetItemConfigRequest) GetItemId() int32 {
 	return 0
 }
 
+type GetSigninConfigRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSigninConfigRequest) Reset() {
+	*x = GetSigninConfigRequest{}
+	mi := &file_config_v1_config_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSigninConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSigninConfigRequest) ProtoMessage() {}
+
+func (x *GetSigninConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSigninConfigRequest.ProtoReflect.Descriptor instead.
+func (*GetSigninConfigRequest) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{16}
+}
+
+type SigninConfigInfo struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	CycleDays int32                  `protobuf:"varint,1,opt,name=cycle_days,json=cycleDays,proto3" json:"cycle_days,omitempty"`
+	// daily_rewards_json 按月内第 N 天索引奖励对象，例如 {"1":{"gold":100}}。
+	DailyRewardsJson string `protobuf:"bytes,2,opt,name=daily_rewards_json,json=dailyRewardsJson,proto3" json:"daily_rewards_json,omitempty"`
+	// streak_rewards_json 按连续签到天数索引额外奖励。
+	StreakRewardsJson string `protobuf:"bytes,3,opt,name=streak_rewards_json,json=streakRewardsJson,proto3" json:"streak_rewards_json,omitempty"`
+	// timezone 为 IANA 时区名，所有日期计算以服务端时区为准。
+	Timezone      string `protobuf:"bytes,4,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	Enabled       bool   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SigninConfigInfo) Reset() {
+	*x = SigninConfigInfo{}
+	mi := &file_config_v1_config_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SigninConfigInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SigninConfigInfo) ProtoMessage() {}
+
+func (x *SigninConfigInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SigninConfigInfo.ProtoReflect.Descriptor instead.
+func (*SigninConfigInfo) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SigninConfigInfo) GetCycleDays() int32 {
+	if x != nil {
+		return x.CycleDays
+	}
+	return 0
+}
+
+func (x *SigninConfigInfo) GetDailyRewardsJson() string {
+	if x != nil {
+		return x.DailyRewardsJson
+	}
+	return ""
+}
+
+func (x *SigninConfigInfo) GetStreakRewardsJson() string {
+	if x != nil {
+		return x.StreakRewardsJson
+	}
+	return ""
+}
+
+func (x *SigninConfigInfo) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+func (x *SigninConfigInfo) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type QuestConfigInfo struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	QuestId     int32                  `protobuf:"varint,1,opt,name=quest_id,json=questId,proto3" json:"quest_id,omitempty"`
+	Name        string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	// type: login / battle_clear / battle_kill / battle_stars / shop_purchase / spend_gold / recharge。
+	Type   string `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
+	Target int32  `protobuf:"varint,5,opt,name=target,proto3" json:"target,omitempty"`
+	// period: daily / weekly / once。
+	Period        string `protobuf:"bytes,6,opt,name=period,proto3" json:"period,omitempty"`
+	RewardJson    string `protobuf:"bytes,7,opt,name=reward_json,json=rewardJson,proto3" json:"reward_json,omitempty"`
+	Jump          string `protobuf:"bytes,8,opt,name=jump,proto3" json:"jump,omitempty"`
+	SortOrder     int32  `protobuf:"varint,9,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
+	Enabled       bool   `protobuf:"varint,10,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QuestConfigInfo) Reset() {
+	*x = QuestConfigInfo{}
+	mi := &file_config_v1_config_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QuestConfigInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QuestConfigInfo) ProtoMessage() {}
+
+func (x *QuestConfigInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QuestConfigInfo.ProtoReflect.Descriptor instead.
+func (*QuestConfigInfo) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *QuestConfigInfo) GetQuestId() int32 {
+	if x != nil {
+		return x.QuestId
+	}
+	return 0
+}
+
+func (x *QuestConfigInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *QuestConfigInfo) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *QuestConfigInfo) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *QuestConfigInfo) GetTarget() int32 {
+	if x != nil {
+		return x.Target
+	}
+	return 0
+}
+
+func (x *QuestConfigInfo) GetPeriod() string {
+	if x != nil {
+		return x.Period
+	}
+	return ""
+}
+
+func (x *QuestConfigInfo) GetRewardJson() string {
+	if x != nil {
+		return x.RewardJson
+	}
+	return ""
+}
+
+func (x *QuestConfigInfo) GetJump() string {
+	if x != nil {
+		return x.Jump
+	}
+	return ""
+}
+
+func (x *QuestConfigInfo) GetSortOrder() int32 {
+	if x != nil {
+		return x.SortOrder
+	}
+	return 0
+}
+
+func (x *QuestConfigInfo) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type ListQuestsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListQuestsRequest) Reset() {
+	*x = ListQuestsRequest{}
+	mi := &file_config_v1_config_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListQuestsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListQuestsRequest) ProtoMessage() {}
+
+func (x *ListQuestsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListQuestsRequest.ProtoReflect.Descriptor instead.
+func (*ListQuestsRequest) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{19}
+}
+
+type ListQuestsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Quests        []*QuestConfigInfo     `protobuf:"bytes,1,rep,name=quests,proto3" json:"quests,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListQuestsReply) Reset() {
+	*x = ListQuestsReply{}
+	mi := &file_config_v1_config_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListQuestsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListQuestsReply) ProtoMessage() {}
+
+func (x *ListQuestsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListQuestsReply.ProtoReflect.Descriptor instead.
+func (*ListQuestsReply) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ListQuestsReply) GetQuests() []*QuestConfigInfo {
+	if x != nil {
+		return x.Quests
+	}
+	return nil
+}
+
+type AchievementConfigInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AchievementId int32                  `protobuf:"varint,1,opt,name=achievement_id,json=achievementId,proto3" json:"achievement_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Type          string                 `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
+	Target        int32                  `protobuf:"varint,5,opt,name=target,proto3" json:"target,omitempty"`
+	RewardJson    string                 `protobuf:"bytes,6,opt,name=reward_json,json=rewardJson,proto3" json:"reward_json,omitempty"`
+	Jump          string                 `protobuf:"bytes,7,opt,name=jump,proto3" json:"jump,omitempty"`
+	SortOrder     int32                  `protobuf:"varint,8,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
+	Enabled       bool                   `protobuf:"varint,9,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AchievementConfigInfo) Reset() {
+	*x = AchievementConfigInfo{}
+	mi := &file_config_v1_config_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AchievementConfigInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AchievementConfigInfo) ProtoMessage() {}
+
+func (x *AchievementConfigInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AchievementConfigInfo.ProtoReflect.Descriptor instead.
+func (*AchievementConfigInfo) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *AchievementConfigInfo) GetAchievementId() int32 {
+	if x != nil {
+		return x.AchievementId
+	}
+	return 0
+}
+
+func (x *AchievementConfigInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AchievementConfigInfo) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *AchievementConfigInfo) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *AchievementConfigInfo) GetTarget() int32 {
+	if x != nil {
+		return x.Target
+	}
+	return 0
+}
+
+func (x *AchievementConfigInfo) GetRewardJson() string {
+	if x != nil {
+		return x.RewardJson
+	}
+	return ""
+}
+
+func (x *AchievementConfigInfo) GetJump() string {
+	if x != nil {
+		return x.Jump
+	}
+	return ""
+}
+
+func (x *AchievementConfigInfo) GetSortOrder() int32 {
+	if x != nil {
+		return x.SortOrder
+	}
+	return 0
+}
+
+func (x *AchievementConfigInfo) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type ListAchievementsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAchievementsRequest) Reset() {
+	*x = ListAchievementsRequest{}
+	mi := &file_config_v1_config_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAchievementsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAchievementsRequest) ProtoMessage() {}
+
+func (x *ListAchievementsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAchievementsRequest.ProtoReflect.Descriptor instead.
+func (*ListAchievementsRequest) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{22}
+}
+
+type ListAchievementsReply struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Achievements  []*AchievementConfigInfo `protobuf:"bytes,1,rep,name=achievements,proto3" json:"achievements,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAchievementsReply) Reset() {
+	*x = ListAchievementsReply{}
+	mi := &file_config_v1_config_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAchievementsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAchievementsReply) ProtoMessage() {}
+
+func (x *ListAchievementsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAchievementsReply.ProtoReflect.Descriptor instead.
+func (*ListAchievementsReply) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ListAchievementsReply) GetAchievements() []*AchievementConfigInfo {
+	if x != nil {
+		return x.Achievements
+	}
+	return nil
+}
+
+type GuideStepInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Step          int32                  `protobuf:"varint,1,opt,name=step,proto3" json:"step,omitempty"`
+	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	RewardJson    string                 `protobuf:"bytes,4,opt,name=reward_json,json=rewardJson,proto3" json:"reward_json,omitempty"`
+	Enabled       bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuideStepInfo) Reset() {
+	*x = GuideStepInfo{}
+	mi := &file_config_v1_config_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuideStepInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuideStepInfo) ProtoMessage() {}
+
+func (x *GuideStepInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuideStepInfo.ProtoReflect.Descriptor instead.
+func (*GuideStepInfo) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *GuideStepInfo) GetStep() int32 {
+	if x != nil {
+		return x.Step
+	}
+	return 0
+}
+
+func (x *GuideStepInfo) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *GuideStepInfo) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *GuideStepInfo) GetRewardJson() string {
+	if x != nil {
+		return x.RewardJson
+	}
+	return ""
+}
+
+func (x *GuideStepInfo) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type GetGuideConfigRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGuideConfigRequest) Reset() {
+	*x = GetGuideConfigRequest{}
+	mi := &file_config_v1_config_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGuideConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGuideConfigRequest) ProtoMessage() {}
+
+func (x *GetGuideConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGuideConfigRequest.ProtoReflect.Descriptor instead.
+func (*GetGuideConfigRequest) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{25}
+}
+
+type GetGuideConfigReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Steps         []*GuideStepInfo       `protobuf:"bytes,1,rep,name=steps,proto3" json:"steps,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGuideConfigReply) Reset() {
+	*x = GetGuideConfigReply{}
+	mi := &file_config_v1_config_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGuideConfigReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGuideConfigReply) ProtoMessage() {}
+
+func (x *GetGuideConfigReply) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGuideConfigReply.ProtoReflect.Descriptor instead.
+func (*GetGuideConfigReply) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GetGuideConfigReply) GetSteps() []*GuideStepInfo {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
 var File_config_v1_config_proto protoreflect.FileDescriptor
 
 const file_config_v1_config_proto_rawDesc = "" +
@@ -1070,7 +1727,57 @@ const file_config_v1_config_proto_rawDesc = "" +
 	"effectJson\x12\x18\n" +
 	"\aenabled\x18\x05 \x01(\bR\aenabled\"/\n" +
 	"\x14GetItemConfigRequest\x12\x17\n" +
-	"\aitem_id\x18\x01 \x01(\x05R\x06itemId2\x92\x04\n" +
+	"\aitem_id\x18\x01 \x01(\x05R\x06itemId\"\x18\n" +
+	"\x16GetSigninConfigRequest\"\xc5\x01\n" +
+	"\x10SigninConfigInfo\x12\x1d\n" +
+	"\n" +
+	"cycle_days\x18\x01 \x01(\x05R\tcycleDays\x12,\n" +
+	"\x12daily_rewards_json\x18\x02 \x01(\tR\x10dailyRewardsJson\x12.\n" +
+	"\x13streak_rewards_json\x18\x03 \x01(\tR\x11streakRewardsJson\x12\x1a\n" +
+	"\btimezone\x18\x04 \x01(\tR\btimezone\x12\x18\n" +
+	"\aenabled\x18\x05 \x01(\bR\aenabled\"\x94\x02\n" +
+	"\x0fQuestConfigInfo\x12\x19\n" +
+	"\bquest_id\x18\x01 \x01(\x05R\aquestId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x12\n" +
+	"\x04type\x18\x04 \x01(\tR\x04type\x12\x16\n" +
+	"\x06target\x18\x05 \x01(\x05R\x06target\x12\x16\n" +
+	"\x06period\x18\x06 \x01(\tR\x06period\x12\x1f\n" +
+	"\vreward_json\x18\a \x01(\tR\n" +
+	"rewardJson\x12\x12\n" +
+	"\x04jump\x18\b \x01(\tR\x04jump\x12\x1d\n" +
+	"\n" +
+	"sort_order\x18\t \x01(\x05R\tsortOrder\x12\x18\n" +
+	"\aenabled\x18\n" +
+	" \x01(\bR\aenabled\"\x13\n" +
+	"\x11ListQuestsRequest\"E\n" +
+	"\x0fListQuestsReply\x122\n" +
+	"\x06quests\x18\x01 \x03(\v2\x1a.config.v1.QuestConfigInfoR\x06quests\"\x8e\x02\n" +
+	"\x15AchievementConfigInfo\x12%\n" +
+	"\x0eachievement_id\x18\x01 \x01(\x05R\rachievementId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x12\n" +
+	"\x04type\x18\x04 \x01(\tR\x04type\x12\x16\n" +
+	"\x06target\x18\x05 \x01(\x05R\x06target\x12\x1f\n" +
+	"\vreward_json\x18\x06 \x01(\tR\n" +
+	"rewardJson\x12\x12\n" +
+	"\x04jump\x18\a \x01(\tR\x04jump\x12\x1d\n" +
+	"\n" +
+	"sort_order\x18\b \x01(\x05R\tsortOrder\x12\x18\n" +
+	"\aenabled\x18\t \x01(\bR\aenabled\"\x19\n" +
+	"\x17ListAchievementsRequest\"]\n" +
+	"\x15ListAchievementsReply\x12D\n" +
+	"\fachievements\x18\x01 \x03(\v2 .config.v1.AchievementConfigInfoR\fachievements\"\x96\x01\n" +
+	"\rGuideStepInfo\x12\x12\n" +
+	"\x04step\x18\x01 \x01(\x05R\x04step\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x1f\n" +
+	"\vreward_json\x18\x04 \x01(\tR\n" +
+	"rewardJson\x12\x18\n" +
+	"\aenabled\x18\x05 \x01(\bR\aenabled\"\x17\n" +
+	"\x15GetGuideConfigRequest\"E\n" +
+	"\x13GetGuideConfigReply\x12.\n" +
+	"\x05steps\x18\x01 \x03(\v2\x18.config.v1.GuideStepInfoR\x05steps2\xdb\x06\n" +
 	"\x06Config\x12=\n" +
 	"\bGetStage\x12\x1a.config.v1.GetStageRequest\x1a\x15.config.v1.StageReply\x12C\n" +
 	"\n" +
@@ -1080,7 +1787,12 @@ const file_config_v1_config_proto_rawDesc = "" +
 	"\fGetStageMeta\x12\x1e.config.v1.GetStageMetaRequest\x1a\x14.config.v1.StageInfo\x12R\n" +
 	"\x0eGetTowerLevels\x12 .config.v1.GetTowerLevelsRequest\x1a\x1e.config.v1.GetTowerLevelsReply\x12U\n" +
 	"\x0fGetShopProducts\x12!.config.v1.GetShopProductsRequest\x1a\x1f.config.v1.GetShopProductsReply\x12K\n" +
-	"\rGetItemConfig\x12\x1f.config.v1.GetItemConfigRequest\x1a\x19.config.v1.ItemConfigInfoB%Z#ngame/api/gen/go/config/v1;configv1b\x06proto3"
+	"\rGetItemConfig\x12\x1f.config.v1.GetItemConfigRequest\x1a\x19.config.v1.ItemConfigInfo\x12Q\n" +
+	"\x0fGetSigninConfig\x12!.config.v1.GetSigninConfigRequest\x1a\x1b.config.v1.SigninConfigInfo\x12F\n" +
+	"\n" +
+	"ListQuests\x12\x1c.config.v1.ListQuestsRequest\x1a\x1a.config.v1.ListQuestsReply\x12X\n" +
+	"\x10ListAchievements\x12\".config.v1.ListAchievementsRequest\x1a .config.v1.ListAchievementsReply\x12R\n" +
+	"\x0eGetGuideConfig\x12 .config.v1.GetGuideConfigRequest\x1a\x1e.config.v1.GetGuideConfigReplyB%Z#ngame/api/gen/go/config/v1;configv1b\x06proto3"
 
 var (
 	file_config_v1_config_proto_rawDescOnce sync.Once
@@ -1094,48 +1806,70 @@ func file_config_v1_config_proto_rawDescGZIP() []byte {
 	return file_config_v1_config_proto_rawDescData
 }
 
-var file_config_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_config_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_config_v1_config_proto_goTypes = []any{
-	(*GetStageRequest)(nil),        // 0: config.v1.GetStageRequest
-	(*StageReply)(nil),             // 1: config.v1.StageReply
-	(*GetVersionRequest)(nil),      // 2: config.v1.GetVersionRequest
-	(*VersionReply)(nil),           // 3: config.v1.VersionReply
-	(*ListStagesRequest)(nil),      // 4: config.v1.ListStagesRequest
-	(*StageInfo)(nil),              // 5: config.v1.StageInfo
-	(*ListStagesReply)(nil),        // 6: config.v1.ListStagesReply
-	(*GetStageMetaRequest)(nil),    // 7: config.v1.GetStageMetaRequest
-	(*TowerLevelConfigInfo)(nil),   // 8: config.v1.TowerLevelConfigInfo
-	(*GetTowerLevelsRequest)(nil),  // 9: config.v1.GetTowerLevelsRequest
-	(*GetTowerLevelsReply)(nil),    // 10: config.v1.GetTowerLevelsReply
-	(*ShopProductInfo)(nil),        // 11: config.v1.ShopProductInfo
-	(*GetShopProductsRequest)(nil), // 12: config.v1.GetShopProductsRequest
-	(*GetShopProductsReply)(nil),   // 13: config.v1.GetShopProductsReply
-	(*ItemConfigInfo)(nil),         // 14: config.v1.ItemConfigInfo
-	(*GetItemConfigRequest)(nil),   // 15: config.v1.GetItemConfigRequest
+	(*GetStageRequest)(nil),         // 0: config.v1.GetStageRequest
+	(*StageReply)(nil),              // 1: config.v1.StageReply
+	(*GetVersionRequest)(nil),       // 2: config.v1.GetVersionRequest
+	(*VersionReply)(nil),            // 3: config.v1.VersionReply
+	(*ListStagesRequest)(nil),       // 4: config.v1.ListStagesRequest
+	(*StageInfo)(nil),               // 5: config.v1.StageInfo
+	(*ListStagesReply)(nil),         // 6: config.v1.ListStagesReply
+	(*GetStageMetaRequest)(nil),     // 7: config.v1.GetStageMetaRequest
+	(*TowerLevelConfigInfo)(nil),    // 8: config.v1.TowerLevelConfigInfo
+	(*GetTowerLevelsRequest)(nil),   // 9: config.v1.GetTowerLevelsRequest
+	(*GetTowerLevelsReply)(nil),     // 10: config.v1.GetTowerLevelsReply
+	(*ShopProductInfo)(nil),         // 11: config.v1.ShopProductInfo
+	(*GetShopProductsRequest)(nil),  // 12: config.v1.GetShopProductsRequest
+	(*GetShopProductsReply)(nil),    // 13: config.v1.GetShopProductsReply
+	(*ItemConfigInfo)(nil),          // 14: config.v1.ItemConfigInfo
+	(*GetItemConfigRequest)(nil),    // 15: config.v1.GetItemConfigRequest
+	(*GetSigninConfigRequest)(nil),  // 16: config.v1.GetSigninConfigRequest
+	(*SigninConfigInfo)(nil),        // 17: config.v1.SigninConfigInfo
+	(*QuestConfigInfo)(nil),         // 18: config.v1.QuestConfigInfo
+	(*ListQuestsRequest)(nil),       // 19: config.v1.ListQuestsRequest
+	(*ListQuestsReply)(nil),         // 20: config.v1.ListQuestsReply
+	(*AchievementConfigInfo)(nil),   // 21: config.v1.AchievementConfigInfo
+	(*ListAchievementsRequest)(nil), // 22: config.v1.ListAchievementsRequest
+	(*ListAchievementsReply)(nil),   // 23: config.v1.ListAchievementsReply
+	(*GuideStepInfo)(nil),           // 24: config.v1.GuideStepInfo
+	(*GetGuideConfigRequest)(nil),   // 25: config.v1.GetGuideConfigRequest
+	(*GetGuideConfigReply)(nil),     // 26: config.v1.GetGuideConfigReply
 }
 var file_config_v1_config_proto_depIdxs = []int32{
 	5,  // 0: config.v1.ListStagesReply.stages:type_name -> config.v1.StageInfo
 	8,  // 1: config.v1.GetTowerLevelsReply.towers:type_name -> config.v1.TowerLevelConfigInfo
 	11, // 2: config.v1.GetShopProductsReply.products:type_name -> config.v1.ShopProductInfo
-	0,  // 3: config.v1.Config.GetStage:input_type -> config.v1.GetStageRequest
-	2,  // 4: config.v1.Config.GetVersion:input_type -> config.v1.GetVersionRequest
-	4,  // 5: config.v1.Config.ListStages:input_type -> config.v1.ListStagesRequest
-	7,  // 6: config.v1.Config.GetStageMeta:input_type -> config.v1.GetStageMetaRequest
-	9,  // 7: config.v1.Config.GetTowerLevels:input_type -> config.v1.GetTowerLevelsRequest
-	12, // 8: config.v1.Config.GetShopProducts:input_type -> config.v1.GetShopProductsRequest
-	15, // 9: config.v1.Config.GetItemConfig:input_type -> config.v1.GetItemConfigRequest
-	1,  // 10: config.v1.Config.GetStage:output_type -> config.v1.StageReply
-	3,  // 11: config.v1.Config.GetVersion:output_type -> config.v1.VersionReply
-	6,  // 12: config.v1.Config.ListStages:output_type -> config.v1.ListStagesReply
-	5,  // 13: config.v1.Config.GetStageMeta:output_type -> config.v1.StageInfo
-	10, // 14: config.v1.Config.GetTowerLevels:output_type -> config.v1.GetTowerLevelsReply
-	13, // 15: config.v1.Config.GetShopProducts:output_type -> config.v1.GetShopProductsReply
-	14, // 16: config.v1.Config.GetItemConfig:output_type -> config.v1.ItemConfigInfo
-	10, // [10:17] is the sub-list for method output_type
-	3,  // [3:10] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	18, // 3: config.v1.ListQuestsReply.quests:type_name -> config.v1.QuestConfigInfo
+	21, // 4: config.v1.ListAchievementsReply.achievements:type_name -> config.v1.AchievementConfigInfo
+	24, // 5: config.v1.GetGuideConfigReply.steps:type_name -> config.v1.GuideStepInfo
+	0,  // 6: config.v1.Config.GetStage:input_type -> config.v1.GetStageRequest
+	2,  // 7: config.v1.Config.GetVersion:input_type -> config.v1.GetVersionRequest
+	4,  // 8: config.v1.Config.ListStages:input_type -> config.v1.ListStagesRequest
+	7,  // 9: config.v1.Config.GetStageMeta:input_type -> config.v1.GetStageMetaRequest
+	9,  // 10: config.v1.Config.GetTowerLevels:input_type -> config.v1.GetTowerLevelsRequest
+	12, // 11: config.v1.Config.GetShopProducts:input_type -> config.v1.GetShopProductsRequest
+	15, // 12: config.v1.Config.GetItemConfig:input_type -> config.v1.GetItemConfigRequest
+	16, // 13: config.v1.Config.GetSigninConfig:input_type -> config.v1.GetSigninConfigRequest
+	19, // 14: config.v1.Config.ListQuests:input_type -> config.v1.ListQuestsRequest
+	22, // 15: config.v1.Config.ListAchievements:input_type -> config.v1.ListAchievementsRequest
+	25, // 16: config.v1.Config.GetGuideConfig:input_type -> config.v1.GetGuideConfigRequest
+	1,  // 17: config.v1.Config.GetStage:output_type -> config.v1.StageReply
+	3,  // 18: config.v1.Config.GetVersion:output_type -> config.v1.VersionReply
+	6,  // 19: config.v1.Config.ListStages:output_type -> config.v1.ListStagesReply
+	5,  // 20: config.v1.Config.GetStageMeta:output_type -> config.v1.StageInfo
+	10, // 21: config.v1.Config.GetTowerLevels:output_type -> config.v1.GetTowerLevelsReply
+	13, // 22: config.v1.Config.GetShopProducts:output_type -> config.v1.GetShopProductsReply
+	14, // 23: config.v1.Config.GetItemConfig:output_type -> config.v1.ItemConfigInfo
+	17, // 24: config.v1.Config.GetSigninConfig:output_type -> config.v1.SigninConfigInfo
+	20, // 25: config.v1.Config.ListQuests:output_type -> config.v1.ListQuestsReply
+	23, // 26: config.v1.Config.ListAchievements:output_type -> config.v1.ListAchievementsReply
+	26, // 27: config.v1.Config.GetGuideConfig:output_type -> config.v1.GetGuideConfigReply
+	17, // [17:28] is the sub-list for method output_type
+	6,  // [6:17] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_config_v1_config_proto_init() }
@@ -1149,7 +1883,7 @@ func file_config_v1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_config_v1_config_proto_rawDesc), len(file_config_v1_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

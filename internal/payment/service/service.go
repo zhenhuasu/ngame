@@ -254,6 +254,7 @@ func (s *Service) publishSucceeded(ctx context.Context, o *model.Order) error {
 		return nil
 	}
 	payload, err := json.Marshal(event.PaymentSucceeded{
+		EventID:   "payment:" + o.ID,
 		OrderID:   o.ID,
 		PlayerID:  o.PlayerID,
 		ProductID: o.ProductID,

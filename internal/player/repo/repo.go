@@ -24,7 +24,10 @@ func New(db *gorm.DB) *Repository {
 
 // AutoMigrate 自动迁移表结构。
 func (r *Repository) AutoMigrate() error {
-	return r.db.AutoMigrate(&model.Player{}, &model.StageProgress{}, &model.RewardLedger{}, &model.StageRewardClaim{})
+	return r.db.AutoMigrate(
+		&model.Player{}, &model.StageProgress{}, &model.RewardLedger{}, &model.StageRewardClaim{},
+		&model.PlayerSignin{}, &model.PlayerQuestProgress{}, &model.PlayerGuide{}, &model.PlayerEventLedger{},
+	)
 }
 
 // GetPlayer 查询玩家资料。未找到返回 (nil, nil)。

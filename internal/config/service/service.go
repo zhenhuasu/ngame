@@ -34,6 +34,12 @@ type Service struct {
 	towerCfgs  []*configv1.TowerLevelConfigInfo
 	products   []*configv1.ShopProductInfo
 	itemConfig map[int32]*configv1.ItemConfigInfo
+
+	// 阶段二留存配置：启动加载后只读，玩家侧高频查询直接命中进程内存。
+	signinCfg    *configv1.SigninConfigInfo
+	quests       []*configv1.QuestConfigInfo
+	achievements []*configv1.AchievementConfigInfo
+	guideSteps   []*configv1.GuideStepInfo
 }
 
 type cachedStage struct {
@@ -76,6 +82,22 @@ func (s *Service) Load(ctx context.Context) error {
 		return err
 	}
 	items, err := s.repo.ListItemConfigs(ctx)
+	if err != nil {
+		return err
+	}
+	signinCfg, err := s.repo.GetSigninConfig(ctx)
+	if err != nil {
+		return err
+	}
+	quests, err := s.repo.ListQuests(ctx)
+	if err != nil {
+		return err
+	}
+	achievements, err := s.repo.ListAchievements(ctx)
+	if err != nil {
+		return err
+	}
+	guides, err := s.repo.ListGuideConfigs(ctx)
 	if err != nil {
 		return err
 	}
@@ -124,6 +146,9 @@ func (s *Service) Load(ctx context.Context) error {
 			Enabled:     it.Enabled,
 		}
 	}
+	if err := s.loadRetentionUnlocked(signinCfg, quests, achievements, guides); err != nil {
+		return err
+	}
 	s.logger.Info("config loaded",
 		zap.Int("stages", len(rows)),
 		zap.Int("versions", len(versions)),
@@ -131,6 +156,9 @@ func (s *Service) Load(ctx context.Context) error {
 		zap.Int("tower_levels", len(towers)),
 		zap.Int("shop_products", len(products)),
 		zap.Int("items", len(items)),
+		zap.Int("quests", len(quests)),
+		zap.Int("achievements", len(achievements)),
+		zap.Int("guide_steps", len(guides)),
 		zap.Int32("version", s.maxVersion))
 	return nil
 }

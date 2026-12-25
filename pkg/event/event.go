@@ -11,10 +11,16 @@ const (
 	SubjectPaymentSuccess          = "payment.succeeded"
 	SubjectInventoryGrantRequested = "inventory.grant_requested"
 	SubjectRiskEvent               = "risk.event"
+	// SubjectShopPurchased 是虚拟商品订单发货成功后的事件，任务/成就消费它累计购买与消费进度。
+	SubjectShopPurchased = "shop.purchased"
+	// SubjectPlayerLogin 是账号登录成功事件，用于每日登录任务与登录类活动。
+	SubjectPlayerLogin = "player.login"
 )
 
 // PaymentSucceeded 是支付成功事件。mail 订阅它给玩家发放到账邮件。
 type PaymentSucceeded struct {
+	// EventID 是消费端幂等键；旧版本缺省时消费端按 order_id 派生。
+	EventID   string `json:"event_id,omitempty"`
 	OrderID   string `json:"order_id"`
 	PlayerID  int64  `json:"player_id"`
 	ProductID string `json:"product_id"`
@@ -23,6 +29,25 @@ type PaymentSucceeded struct {
 	ItemID    int32  `json:"item_id"`
 	ItemCount int64  `json:"item_count"`
 	PaidAt    int64  `json:"paid_at"`
+}
+
+// ShopPurchased 是虚拟商品订单进入 delivered 后发布的事件。
+// 仅在发货完成后发布，任务/成就消费时以 event_id 幂等，重复投递不会重复计数。
+type ShopPurchased struct {
+	EventID     string `json:"event_id,omitempty"`
+	OrderID     string `json:"order_id"`
+	PlayerID    int64  `json:"player_id"`
+	ProductID   string `json:"product_id"`
+	Currency    string `json:"currency"`
+	Price       int64  `json:"price"`
+	PurchasedAt int64  `json:"purchased_at"`
+}
+
+// PlayerLogin 是账号登录成功事件，供登录类任务按天计次。
+type PlayerLogin struct {
+	EventID  string `json:"event_id,omitempty"`
+	PlayerID int64  `json:"player_id"`
+	LoginAt  int64  `json:"login_at"`
 }
 
 // RiskEvent 是风险事件告警消息，用于对接外部风控/告警系统。
@@ -39,6 +64,8 @@ type RiskEvent struct {
 // BattleSettled 是战斗校验通过后发布的事件。
 // player 订阅它来发放奖励、更新进度；rank 订阅它来更新排行榜。
 type BattleSettled struct {
+	// EventID 是任务/成就进度消费的幂等键；旧版本缺省时按 battle_id 派生。
+	EventID  string `json:"event_id,omitempty"`
 	BattleID string `json:"battle_id"`
 	PlayerID int64  `json:"player_id"`
 	StageID  int32  `json:"stage_id"`
@@ -46,6 +73,12 @@ type BattleSettled struct {
 	Ticks    int32  `json:"ticks"`
 	Gold     int64  `json:"gold"`
 	Exp      int64  `json:"exp"`
+	// Verified 表示服务端已通过重放或规则校验；只有 true 才累计任务进度。
+	Verified bool  `json:"verified"`
+	Won      bool  `json:"won"`
+	Killed   int32 `json:"killed"`
+	// Mode 为关卡模式（normal/endless/challenge），便于后续模式类任务扩展。
+	Mode string `json:"mode,omitempty"`
 }
 
 // BattleRecorded 是战斗记录留痕事件，由 analytics 服务消费写入 ClickHouse。

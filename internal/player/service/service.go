@@ -39,7 +39,10 @@ type Service struct {
 	inventory inventoryv1.InventoryClient
 	logger    *zap.Logger
 
-	profileCache *cache.Loader
+	profileCache   *cache.Loader
+	retentionCache *cache.Loader
+	// now 允许测试注入固定时钟，验证跨天/跨周周期切换；线上始终为 time.Now。
+	now func() time.Time
 }
 
 // New 构造 player 服务。
@@ -62,13 +65,16 @@ func New(
 		localTTL = time.Second
 	}
 	local := cache.NewLocal(50000, localTTL)
+	retentionLocal := cache.NewLocal(1024, localTTL)
 	return &Service{
-		repo:         r,
-		wallet:       walletCli,
-		configCli:    configCli,
-		inventory:    inventoryCli,
-		logger:       logger,
-		profileCache: cache.NewLoader(local, rdb, "player:profile:", profileTTL),
+		repo:           r,
+		wallet:         walletCli,
+		configCli:      configCli,
+		inventory:      inventoryCli,
+		logger:         logger,
+		profileCache:   cache.NewLoader(local, rdb, "player:profile:", profileTTL),
+		retentionCache: cache.NewLoader(retentionLocal, rdb, "player:retention:", 30*time.Second),
+		now:            time.Now,
 	}
 }
 
@@ -384,11 +390,20 @@ func (s *Service) ClaimStageReward(ctx context.Context, req *playerv1.ClaimStage
 
 // grantStageReward 使用统一 bizID 幂等发放关卡奖励。
 func (s *Service) grantStageReward(ctx context.Context, playerID int64, bizID string, rw *reward.Reward) error {
+	return s.grantReward(ctx, playerID, "stage_reward", bizID, rw)
+}
+
+// grantReward 以统一业务幂等键发放奖励：金币/钻石走 wallet 账本，
+// 经验走 reward_ledger，道具走 inventory 流水；任一步失败可由调用方安全重试。
+func (s *Service) grantReward(ctx context.Context, playerID int64, bizType, bizID string, rw *reward.Reward) error {
+	if rw == nil || rw.IsEmpty() {
+		return nil
+	}
 	if s.wallet != nil {
 		if rw.Gold > 0 {
 			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
-				PlayerId: playerID, Amount: rw.Gold, BizType: "stage_reward", BizId: bizID, Currency: "gold",
+				PlayerId: playerID, Amount: rw.Gold, BizType: bizType, BizId: bizID, Currency: "gold",
 			})
 			cancel()
 			if err != nil {
@@ -398,7 +413,7 @@ func (s *Service) grantStageReward(ctx context.Context, playerID int64, bizID st
 		if rw.Diamond > 0 {
 			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
-				PlayerId: playerID, Amount: rw.Diamond, BizType: "stage_reward", BizId: bizID, Currency: "diamond",
+				PlayerId: playerID, Amount: rw.Diamond, BizType: bizType, BizId: bizID, Currency: "diamond",
 			})
 			cancel()
 			if err != nil {
@@ -506,6 +521,11 @@ func (s *Service) HandleSettled(ctx context.Context, evt event.BattleSettled) er
 		}
 	}
 	_ = s.profileCache.Invalidate(ctx, strconv.FormatInt(evt.PlayerID, 10))
+	if evt.Verified {
+		if err := s.applyBattleSettledProgress(ctx, evt); err != nil {
+			return err
+		}
+	}
 	s.logger.Info("battle settled handled",
 		zap.String("battle_id", evt.BattleID),
 		zap.Int64("player_id", evt.PlayerID),

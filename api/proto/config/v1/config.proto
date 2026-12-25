@@ -18,6 +18,14 @@ service Config {
   rpc GetShopProducts(GetShopProductsRequest) returns (GetShopProductsReply);
   // GetItemConfig 返回道具使用效果配置。
   rpc GetItemConfig(GetItemConfigRequest) returns (ItemConfigInfo);
+  // GetSigninConfig 返回签到周期与奖励配置。
+  rpc GetSigninConfig(GetSigninConfigRequest) returns (SigninConfigInfo);
+  // ListQuests 返回日常/周常/一次性任务配置。
+  rpc ListQuests(ListQuestsRequest) returns (ListQuestsReply);
+  // ListAchievements 返回一次性成就配置。
+  rpc ListAchievements(ListAchievementsRequest) returns (ListAchievementsReply);
+  // GetGuideConfig 返回新手引导步骤配置。
+  rpc GetGuideConfig(GetGuideConfigRequest) returns (GetGuideConfigReply);
 }
 
 message GetStageRequest {
@@ -117,4 +125,70 @@ message ItemConfigInfo {
 
 message GetItemConfigRequest {
   int32 item_id = 1;
+}
+
+message GetSigninConfigRequest {}
+
+message SigninConfigInfo {
+  int32 cycle_days = 1;
+  // daily_rewards_json 按月内第 N 天索引奖励对象，例如 {"1":{"gold":100}}。
+  string daily_rewards_json = 2;
+  // streak_rewards_json 按连续签到天数索引额外奖励。
+  string streak_rewards_json = 3;
+  // timezone 为 IANA 时区名，所有日期计算以服务端时区为准。
+  string timezone = 4;
+  bool enabled = 5;
+}
+
+message QuestConfigInfo {
+  int32 quest_id = 1;
+  string name = 2;
+  string description = 3;
+  // type: login / battle_clear / battle_kill / battle_stars / shop_purchase / spend_gold / recharge。
+  string type = 4;
+  int32 target = 5;
+  // period: daily / weekly / once。
+  string period = 6;
+  string reward_json = 7;
+  string jump = 8;
+  int32 sort_order = 9;
+  bool enabled = 10;
+}
+
+message ListQuestsRequest {}
+
+message ListQuestsReply {
+  repeated QuestConfigInfo quests = 1;
+}
+
+message AchievementConfigInfo {
+  int32 achievement_id = 1;
+  string name = 2;
+  string description = 3;
+  string type = 4;
+  int32 target = 5;
+  string reward_json = 6;
+  string jump = 7;
+  int32 sort_order = 8;
+  bool enabled = 9;
+}
+
+message ListAchievementsRequest {}
+
+message ListAchievementsReply {
+  repeated AchievementConfigInfo achievements = 1;
+}
+
+message GuideStepInfo {
+  int32 step = 1;
+  string title = 2;
+  string description = 3;
+  string reward_json = 4;
+  bool enabled = 5;
+}
+
+message GetGuideConfigRequest {}
+
+message GetGuideConfigReply {
+  repeated GuideStepInfo steps = 1;
 }

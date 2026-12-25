@@ -109,6 +109,24 @@ groups:
           summary: "道具使用发放失败"
           description: "道具消耗后效果发放失败，请检查 player/wallet 依赖与 inventory 日志。"
 
+      - alert: NgameRetentionEventConsumeFailures
+        expr: sum by (subject) (rate(player_retention_event_total{result="failed"}[5m])) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "留存事件消费持续失败"
+          description: "subject={{ $labels.subject }} 的任务/成就进度累计失败，请检查 player/config 依赖与事件载荷。"
+
+      - alert: NgameRetentionRewardClaimFailures
+        expr: sum by (__name__) (rate({__name__=~"player_(signin|quest_claim|achievement_claim|guide_advance)_total", result="failed"}[5m])) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "留存奖励发放持续失败"
+          description: "metric={{ $labels.__name__ }} 显示签到/任务/成就/引导奖励发放失败，玩家可用同一业务幂等键重试，请检查 wallet/inventory 依赖。"
+
   - name: ngame-messaging
     rules:
       - alert: NgameMQConsumeErrors

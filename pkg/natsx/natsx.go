@@ -55,7 +55,7 @@ func Connect(ctx context.Context, url, streamName string) (*Client, error) {
 	stream, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name: streamName,
 		Subjects: []string{
-			"battle.>", "player.>", "payment.>", "mail.>", "inventory.>", "risk.>",
+			"battle.>", "player.>", "payment.>", "mail.>", "inventory.>", "risk.>", "shop.>",
 		},
 	})
 	if err != nil {

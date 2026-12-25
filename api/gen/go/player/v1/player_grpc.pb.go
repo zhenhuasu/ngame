@@ -25,6 +25,14 @@ const (
 	Player_GetProgress_FullMethodName      = "/player.v1.Player/GetProgress"
 	Player_CheckStageUnlock_FullMethodName = "/player.v1.Player/CheckStageUnlock"
 	Player_ClaimStageReward_FullMethodName = "/player.v1.Player/ClaimStageReward"
+	Player_GetSignin_FullMethodName        = "/player.v1.Player/GetSignin"
+	Player_Signin_FullMethodName           = "/player.v1.Player/Signin"
+	Player_GetQuests_FullMethodName        = "/player.v1.Player/GetQuests"
+	Player_ClaimQuest_FullMethodName       = "/player.v1.Player/ClaimQuest"
+	Player_GetAchievements_FullMethodName  = "/player.v1.Player/GetAchievements"
+	Player_ClaimAchievement_FullMethodName = "/player.v1.Player/ClaimAchievement"
+	Player_GetGuide_FullMethodName         = "/player.v1.Player/GetGuide"
+	Player_AdvanceGuide_FullMethodName     = "/player.v1.Player/AdvanceGuide"
 )
 
 // PlayerClient is the client API for Player service.
@@ -42,6 +50,22 @@ type PlayerClient interface {
 	CheckStageUnlock(ctx context.Context, in *CheckStageUnlockRequest, opts ...grpc.CallOption) (*CheckStageUnlockReply, error)
 	// ClaimStageReward 领取首通/星级奖励，按 biz_id 幂等。
 	ClaimStageReward(ctx context.Context, in *ClaimStageRewardRequest, opts ...grpc.CallOption) (*ClaimStageRewardReply, error)
+	// GetSignin 查询今日签到状态与连续签到信息。
+	GetSignin(ctx context.Context, in *GetSigninRequest, opts ...grpc.CallOption) (*SigninStatus, error)
+	// Signin 执行每日签到，重复签到幂等返回 duplicate。
+	Signin(ctx context.Context, in *SigninRequest, opts ...grpc.CallOption) (*SigninReply, error)
+	// GetQuests 查询当前周期任务列表与进度。
+	GetQuests(ctx context.Context, in *GetQuestsRequest, opts ...grpc.CallOption) (*GetQuestsReply, error)
+	// ClaimQuest 领取已达成任务的奖励，按 biz_id 幂等。
+	ClaimQuest(ctx context.Context, in *ClaimQuestRequest, opts ...grpc.CallOption) (*ClaimRewardReply, error)
+	// GetAchievements 查询成就列表与进度。
+	GetAchievements(ctx context.Context, in *GetAchievementsRequest, opts ...grpc.CallOption) (*GetAchievementsReply, error)
+	// ClaimAchievement 领取已达成成就奖励，按 biz_id 幂等。
+	ClaimAchievement(ctx context.Context, in *ClaimAchievementRequest, opts ...grpc.CallOption) (*ClaimRewardReply, error)
+	// GetGuide 查询新手引导当前步骤与配置。
+	GetGuide(ctx context.Context, in *GetGuideRequest, opts ...grpc.CallOption) (*GetGuideReply, error)
+	// AdvanceGuide 顺序推进新手引导步骤，重复推进幂等。
+	AdvanceGuide(ctx context.Context, in *AdvanceGuideRequest, opts ...grpc.CallOption) (*AdvanceGuideReply, error)
 }
 
 type playerClient struct {
@@ -112,6 +136,86 @@ func (c *playerClient) ClaimStageReward(ctx context.Context, in *ClaimStageRewar
 	return out, nil
 }
 
+func (c *playerClient) GetSignin(ctx context.Context, in *GetSigninRequest, opts ...grpc.CallOption) (*SigninStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SigninStatus)
+	err := c.cc.Invoke(ctx, Player_GetSignin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *playerClient) Signin(ctx context.Context, in *SigninRequest, opts ...grpc.CallOption) (*SigninReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SigninReply)
+	err := c.cc.Invoke(ctx, Player_Signin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *playerClient) GetQuests(ctx context.Context, in *GetQuestsRequest, opts ...grpc.CallOption) (*GetQuestsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetQuestsReply)
+	err := c.cc.Invoke(ctx, Player_GetQuests_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *playerClient) ClaimQuest(ctx context.Context, in *ClaimQuestRequest, opts ...grpc.CallOption) (*ClaimRewardReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClaimRewardReply)
+	err := c.cc.Invoke(ctx, Player_ClaimQuest_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *playerClient) GetAchievements(ctx context.Context, in *GetAchievementsRequest, opts ...grpc.CallOption) (*GetAchievementsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetAchievementsReply)
+	err := c.cc.Invoke(ctx, Player_GetAchievements_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *playerClient) ClaimAchievement(ctx context.Context, in *ClaimAchievementRequest, opts ...grpc.CallOption) (*ClaimRewardReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClaimRewardReply)
+	err := c.cc.Invoke(ctx, Player_ClaimAchievement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *playerClient) GetGuide(ctx context.Context, in *GetGuideRequest, opts ...grpc.CallOption) (*GetGuideReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetGuideReply)
+	err := c.cc.Invoke(ctx, Player_GetGuide_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *playerClient) AdvanceGuide(ctx context.Context, in *AdvanceGuideRequest, opts ...grpc.CallOption) (*AdvanceGuideReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdvanceGuideReply)
+	err := c.cc.Invoke(ctx, Player_AdvanceGuide_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PlayerServer is the server API for Player service.
 // All implementations must embed UnimplementedPlayerServer
 // for forward compatibility.
@@ -127,6 +231,22 @@ type PlayerServer interface {
 	CheckStageUnlock(context.Context, *CheckStageUnlockRequest) (*CheckStageUnlockReply, error)
 	// ClaimStageReward 领取首通/星级奖励，按 biz_id 幂等。
 	ClaimStageReward(context.Context, *ClaimStageRewardRequest) (*ClaimStageRewardReply, error)
+	// GetSignin 查询今日签到状态与连续签到信息。
+	GetSignin(context.Context, *GetSigninRequest) (*SigninStatus, error)
+	// Signin 执行每日签到，重复签到幂等返回 duplicate。
+	Signin(context.Context, *SigninRequest) (*SigninReply, error)
+	// GetQuests 查询当前周期任务列表与进度。
+	GetQuests(context.Context, *GetQuestsRequest) (*GetQuestsReply, error)
+	// ClaimQuest 领取已达成任务的奖励，按 biz_id 幂等。
+	ClaimQuest(context.Context, *ClaimQuestRequest) (*ClaimRewardReply, error)
+	// GetAchievements 查询成就列表与进度。
+	GetAchievements(context.Context, *GetAchievementsRequest) (*GetAchievementsReply, error)
+	// ClaimAchievement 领取已达成成就奖励，按 biz_id 幂等。
+	ClaimAchievement(context.Context, *ClaimAchievementRequest) (*ClaimRewardReply, error)
+	// GetGuide 查询新手引导当前步骤与配置。
+	GetGuide(context.Context, *GetGuideRequest) (*GetGuideReply, error)
+	// AdvanceGuide 顺序推进新手引导步骤，重复推进幂等。
+	AdvanceGuide(context.Context, *AdvanceGuideRequest) (*AdvanceGuideReply, error)
 	mustEmbedUnimplementedPlayerServer()
 }
 
@@ -154,6 +274,30 @@ func (UnimplementedPlayerServer) CheckStageUnlock(context.Context, *CheckStageUn
 }
 func (UnimplementedPlayerServer) ClaimStageReward(context.Context, *ClaimStageRewardRequest) (*ClaimStageRewardReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method ClaimStageReward not implemented")
+}
+func (UnimplementedPlayerServer) GetSignin(context.Context, *GetSigninRequest) (*SigninStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSignin not implemented")
+}
+func (UnimplementedPlayerServer) Signin(context.Context, *SigninRequest) (*SigninReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method Signin not implemented")
+}
+func (UnimplementedPlayerServer) GetQuests(context.Context, *GetQuestsRequest) (*GetQuestsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetQuests not implemented")
+}
+func (UnimplementedPlayerServer) ClaimQuest(context.Context, *ClaimQuestRequest) (*ClaimRewardReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClaimQuest not implemented")
+}
+func (UnimplementedPlayerServer) GetAchievements(context.Context, *GetAchievementsRequest) (*GetAchievementsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAchievements not implemented")
+}
+func (UnimplementedPlayerServer) ClaimAchievement(context.Context, *ClaimAchievementRequest) (*ClaimRewardReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClaimAchievement not implemented")
+}
+func (UnimplementedPlayerServer) GetGuide(context.Context, *GetGuideRequest) (*GetGuideReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetGuide not implemented")
+}
+func (UnimplementedPlayerServer) AdvanceGuide(context.Context, *AdvanceGuideRequest) (*AdvanceGuideReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdvanceGuide not implemented")
 }
 func (UnimplementedPlayerServer) mustEmbedUnimplementedPlayerServer() {}
 func (UnimplementedPlayerServer) testEmbeddedByValue()                {}
@@ -284,6 +428,150 @@ func _Player_ClaimStageReward_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Player_GetSignin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSigninRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).GetSignin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_GetSignin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).GetSignin(ctx, req.(*GetSigninRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Player_Signin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SigninRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).Signin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_Signin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).Signin(ctx, req.(*SigninRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Player_GetQuests_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetQuestsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).GetQuests(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_GetQuests_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).GetQuests(ctx, req.(*GetQuestsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Player_ClaimQuest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClaimQuestRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).ClaimQuest(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_ClaimQuest_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).ClaimQuest(ctx, req.(*ClaimQuestRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Player_GetAchievements_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAchievementsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).GetAchievements(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_GetAchievements_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).GetAchievements(ctx, req.(*GetAchievementsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Player_ClaimAchievement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClaimAchievementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).ClaimAchievement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_ClaimAchievement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).ClaimAchievement(ctx, req.(*ClaimAchievementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Player_GetGuide_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetGuideRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).GetGuide(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_GetGuide_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).GetGuide(ctx, req.(*GetGuideRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Player_AdvanceGuide_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdvanceGuideRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).AdvanceGuide(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_AdvanceGuide_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).AdvanceGuide(ctx, req.(*AdvanceGuideRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Player_ServiceDesc is the grpc.ServiceDesc for Player service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -314,6 +602,38 @@ var Player_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ClaimStageReward",
 			Handler:    _Player_ClaimStageReward_Handler,
+		},
+		{
+			MethodName: "GetSignin",
+			Handler:    _Player_GetSignin_Handler,
+		},
+		{
+			MethodName: "Signin",
+			Handler:    _Player_Signin_Handler,
+		},
+		{
+			MethodName: "GetQuests",
+			Handler:    _Player_GetQuests_Handler,
+		},
+		{
+			MethodName: "ClaimQuest",
+			Handler:    _Player_ClaimQuest_Handler,
+		},
+		{
+			MethodName: "GetAchievements",
+			Handler:    _Player_GetAchievements_Handler,
+		},
+		{
+			MethodName: "ClaimAchievement",
+			Handler:    _Player_ClaimAchievement_Handler,
+		},
+		{
+			MethodName: "GetGuide",
+			Handler:    _Player_GetGuide_Handler,
+		},
+		{
+			MethodName: "AdvanceGuide",
+			Handler:    _Player_AdvanceGuide_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

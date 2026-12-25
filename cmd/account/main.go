@@ -13,6 +13,7 @@ import (
 	"ngame/internal/account/repo"
 	"ngame/internal/account/service"
 	"ngame/pkg/app"
+	"ngame/pkg/broker"
 	"ngame/pkg/config"
 	"ngame/pkg/grpcx"
 	"ngame/pkg/idgen"
@@ -55,8 +56,15 @@ func main() {
 		}
 	}
 
+	// 登录成功事件用于任务/活动进度，失败只降级不影响登录。
+	mq, err := broker.Open(ctx, cfg, logger)
+	if err != nil {
+		logger.Fatal("open broker", zap.Error(err))
+	}
+	defer mq.Close()
+
 	// node 编号 1 分配给 account 服务，其他服务使用各自编号避免 ID 冲突
-	svc := service.New(r, idgen.NewSnowflake(idgen.NodeFromHost(1)), cfg.JWT, cfg.Region, logger)
+	svc := service.New(r, idgen.NewSnowflake(idgen.NodeFromHost(1)), cfg.JWT, cfg.Region, mq, logger)
 
 	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
 	if err != nil {

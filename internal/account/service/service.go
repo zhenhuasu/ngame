@@ -3,6 +3,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,7 +18,9 @@ import (
 	"ngame/internal/account/model"
 	"ngame/internal/account/repo"
 	"ngame/pkg/auth"
+	"ngame/pkg/broker"
 	"ngame/pkg/config"
+	"ngame/pkg/event"
 	"ngame/pkg/idgen"
 )
 
@@ -27,12 +32,14 @@ type Service struct {
 	ids    *idgen.Snowflake
 	jwtCfg config.JWTConfig
 	region string
+	mq     broker.Broker
 	logger *zap.Logger
 }
 
 // New 构造 account 服务。region 会写入签发的 JWT，供网关/后端做多 Region 路由。
-func New(r *repo.Repository, ids *idgen.Snowflake, jwtCfg config.JWTConfig, region string, logger *zap.Logger) *Service {
-	return &Service{repo: r, ids: ids, jwtCfg: jwtCfg, region: region, logger: logger}
+// mq 可为 nil（单测或未配置消息中间件时跳过登录事件发布）。
+func New(r *repo.Repository, ids *idgen.Snowflake, jwtCfg config.JWTConfig, region string, mq broker.Broker, logger *zap.Logger) *Service {
+	return &Service{repo: r, ids: ids, jwtCfg: jwtCfg, region: region, mq: mq, logger: logger}
 }
 
 // GuestLogin 游客登录：按设备号查找或创建账号，返回 JWT。
@@ -58,7 +65,12 @@ func (s *Service) GuestLogin(ctx context.Context, req *accountv1.GuestLoginReque
 	if acc.Status != 0 {
 		return nil, status.Error(codes.PermissionDenied, "account banned")
 	}
-	return s.loginReply(acc.ID)
+	reply, err := s.loginReply(acc.ID)
+	if err != nil {
+		return nil, err
+	}
+	s.publishLogin(ctx, acc.ID)
+	return reply, nil
 }
 
 // Register 用户名密码注册。
@@ -107,7 +119,33 @@ func (s *Service) Login(ctx context.Context, req *accountv1.LoginRequest) (*acco
 	if acc.Status != 0 {
 		return nil, status.Error(codes.PermissionDenied, "account banned")
 	}
-	return s.loginReply(acc.ID)
+	reply, err := s.loginReply(acc.ID)
+	if err != nil {
+		return nil, err
+	}
+	s.publishLogin(ctx, acc.ID)
+	return reply, nil
+}
+
+// publishLogin 发布登录成功事件；消息中间件异常只记录日志，不阻断登录主链路。
+func (s *Service) publishLogin(ctx context.Context, playerID int64) {
+	if s.mq == nil {
+		return
+	}
+	now := time.Now()
+	evt := event.PlayerLogin{
+		EventID:  fmt.Sprintf("player:login:%d:%d", playerID, now.UnixNano()),
+		PlayerID: playerID,
+		LoginAt:  now.Unix(),
+	}
+	payload, err := json.Marshal(evt)
+	if err != nil {
+		s.logger.Error("marshal player.login", zap.Int64("player_id", playerID), zap.Error(err))
+		return
+	}
+	if err := s.mq.Publish(ctx, event.SubjectPlayerLogin, strconv.FormatInt(playerID, 10), payload); err != nil {
+		s.logger.Warn("publish player.login failed", zap.Int64("player_id", playerID), zap.Error(err))
+	}
 }
 
 func (s *Service) loginReply(playerID int64) (*accountv1.LoginReply, error) {

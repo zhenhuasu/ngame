@@ -130,6 +130,36 @@ func main() {
 	}); err != nil {
 		logger.Fatal("subscribe battle.settled", zap.Error(err))
 	}
+	if err := mq.Subscribe(ctx, event.SubjectPaymentSuccess, "player-payment", func(c context.Context, data []byte) error {
+		var evt event.PaymentSucceeded
+		if err := json.Unmarshal(data, &evt); err != nil {
+			logger.Error("decode payment.succeeded", zap.Error(err))
+			return nil
+		}
+		return svc.HandlePaymentSucceeded(c, evt)
+	}); err != nil {
+		logger.Fatal("subscribe payment.succeeded", zap.Error(err))
+	}
+	if err := mq.Subscribe(ctx, event.SubjectShopPurchased, "player-shop-purchased", func(c context.Context, data []byte) error {
+		var evt event.ShopPurchased
+		if err := json.Unmarshal(data, &evt); err != nil {
+			logger.Error("decode shop.purchased", zap.Error(err))
+			return nil
+		}
+		return svc.HandleShopPurchased(c, evt)
+	}); err != nil {
+		logger.Fatal("subscribe shop.purchased", zap.Error(err))
+	}
+	if err := mq.Subscribe(ctx, event.SubjectPlayerLogin, "player-login", func(c context.Context, data []byte) error {
+		var evt event.PlayerLogin
+		if err := json.Unmarshal(data, &evt); err != nil {
+			logger.Error("decode player.login", zap.Error(err))
+			return nil
+		}
+		return svc.HandlePlayerLogin(c, evt)
+	}); err != nil {
+		logger.Fatal("subscribe player.login", zap.Error(err))
+	}
 
 	reg, err := registry.Register(etcdCli, cfg.Env, "player", cfg.GRPCAddr, cfg.Etcd.TTL)
 	if err != nil {
