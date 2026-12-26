@@ -21,11 +21,63 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// RankBoard 区分赛季榜维度：默认总星级榜。
+type RankBoard int32
+
+const (
+	RankBoard_RANK_BOARD_TOTAL_STARS RankBoard = 0
+	RankBoard_RANK_BOARD_STAGE       RankBoard = 1
+	RankBoard_RANK_BOARD_MODE        RankBoard = 2
+)
+
+// Enum value maps for RankBoard.
+var (
+	RankBoard_name = map[int32]string{
+		0: "RANK_BOARD_TOTAL_STARS",
+		1: "RANK_BOARD_STAGE",
+		2: "RANK_BOARD_MODE",
+	}
+	RankBoard_value = map[string]int32{
+		"RANK_BOARD_TOTAL_STARS": 0,
+		"RANK_BOARD_STAGE":       1,
+		"RANK_BOARD_MODE":        2,
+	}
+)
+
+func (x RankBoard) Enum() *RankBoard {
+	p := new(RankBoard)
+	*p = x
+	return p
+}
+
+func (x RankBoard) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RankBoard) Descriptor() protoreflect.EnumDescriptor {
+	return file_rank_v1_rank_proto_enumTypes[0].Descriptor()
+}
+
+func (RankBoard) Type() protoreflect.EnumType {
+	return &file_rank_v1_rank_proto_enumTypes[0]
+}
+
+func (x RankBoard) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RankBoard.Descriptor instead.
+func (RankBoard) EnumDescriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{0}
+}
+
 type UpdateScoreRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	StageId       int32                  `protobuf:"varint,1,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
-	PlayerId      int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	Score         int32                  `protobuf:"varint,3,opt,name=score,proto3" json:"score,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	StageId  int32                  `protobuf:"varint,1,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
+	PlayerId int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Score    int32                  `protobuf:"varint,3,opt,name=score,proto3" json:"score,omitempty"`
+	// season_id > 0 时写入赛季关卡榜；0 保持旧 key 兼容。
+	SeasonId      int64 `protobuf:"varint,4,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -81,6 +133,13 @@ func (x *UpdateScoreRequest) GetScore() int32 {
 	return 0
 }
 
+func (x *UpdateScoreRequest) GetSeasonId() int64 {
+	if x != nil {
+		return x.SeasonId
+	}
+	return 0
+}
+
 type UpdateScoreReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
@@ -126,9 +185,13 @@ func (x *UpdateScoreReply) GetOk() bool {
 }
 
 type GetTopRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	StageId       int32                  `protobuf:"varint,1,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
-	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	StageId int32                  `protobuf:"varint,1,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
+	Limit   int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	// season_id > 0 查询指定赛季，0 查询当前赛季（无赛季时回退旧 key）。
+	SeasonId int64 `protobuf:"varint,3,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
+	// player_id > 0 时返回该玩家的自身排名与分数。
+	PlayerId      int64 `protobuf:"varint,4,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -177,10 +240,26 @@ func (x *GetTopRequest) GetLimit() int32 {
 	return 0
 }
 
+func (x *GetTopRequest) GetSeasonId() int64 {
+	if x != nil {
+		return x.SeasonId
+	}
+	return 0
+}
+
+func (x *GetTopRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
 type RankEntry struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	Score         int32                  `protobuf:"varint,2,opt,name=score,proto3" json:"score,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Score    int32                  `protobuf:"varint,2,opt,name=score,proto3" json:"score,omitempty"`
+	// rank 为 1 起始排名，按分数倒序计算。
+	Rank          int32 `protobuf:"varint,3,opt,name=rank,proto3" json:"rank,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -229,9 +308,21 @@ func (x *RankEntry) GetScore() int32 {
 	return 0
 }
 
+func (x *RankEntry) GetRank() int32 {
+	if x != nil {
+		return x.Rank
+	}
+	return 0
+}
+
 type GetTopReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entries       []*RankEntry           `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Entries []*RankEntry           `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	// season_id 为实际查询的赛季（0 表示兼容旧单关榜）。
+	SeasonId      int64 `protobuf:"varint,2,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
+	SelfPlayerId  int64 `protobuf:"varint,3,opt,name=self_player_id,json=selfPlayerId,proto3" json:"self_player_id,omitempty"`
+	SelfRank      int32 `protobuf:"varint,4,opt,name=self_rank,json=selfRank,proto3" json:"self_rank,omitempty"`
+	SelfScore     int32 `protobuf:"varint,5,opt,name=self_score,json=selfScore,proto3" json:"self_score,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -273,28 +364,1096 @@ func (x *GetTopReply) GetEntries() []*RankEntry {
 	return nil
 }
 
+func (x *GetTopReply) GetSeasonId() int64 {
+	if x != nil {
+		return x.SeasonId
+	}
+	return 0
+}
+
+func (x *GetTopReply) GetSelfPlayerId() int64 {
+	if x != nil {
+		return x.SelfPlayerId
+	}
+	return 0
+}
+
+func (x *GetTopReply) GetSelfRank() int32 {
+	if x != nil {
+		return x.SelfRank
+	}
+	return 0
+}
+
+func (x *GetTopReply) GetSelfScore() int32 {
+	if x != nil {
+		return x.SelfScore
+	}
+	return 0
+}
+
+type SeasonInfo struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	SeasonId        int64                  `protobuf:"varint,1,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
+	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	StartAt         int64                  `protobuf:"varint,3,opt,name=start_at,json=startAt,proto3" json:"start_at,omitempty"`
+	EndAt           int64                  `protobuf:"varint,4,opt,name=end_at,json=endAt,proto3" json:"end_at,omitempty"`
+	StageMin        int32                  `protobuf:"varint,5,opt,name=stage_min,json=stageMin,proto3" json:"stage_min,omitempty"`
+	StageMax        int32                  `protobuf:"varint,6,opt,name=stage_max,json=stageMax,proto3" json:"stage_max,omitempty"`
+	Modes           []string               `protobuf:"bytes,7,rep,name=modes,proto3" json:"modes,omitempty"`
+	RewardRulesJson string                 `protobuf:"bytes,8,opt,name=reward_rules_json,json=rewardRulesJson,proto3" json:"reward_rules_json,omitempty"`
+	TopN            int32                  `protobuf:"varint,9,opt,name=top_n,json=topN,proto3" json:"top_n,omitempty"`
+	Status          string                 `protobuf:"bytes,10,opt,name=status,proto3" json:"status,omitempty"`
+	SettledAt       int64                  `protobuf:"varint,11,opt,name=settled_at,json=settledAt,proto3" json:"settled_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SeasonInfo) Reset() {
+	*x = SeasonInfo{}
+	mi := &file_rank_v1_rank_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SeasonInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SeasonInfo) ProtoMessage() {}
+
+func (x *SeasonInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SeasonInfo.ProtoReflect.Descriptor instead.
+func (*SeasonInfo) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SeasonInfo) GetSeasonId() int64 {
+	if x != nil {
+		return x.SeasonId
+	}
+	return 0
+}
+
+func (x *SeasonInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SeasonInfo) GetStartAt() int64 {
+	if x != nil {
+		return x.StartAt
+	}
+	return 0
+}
+
+func (x *SeasonInfo) GetEndAt() int64 {
+	if x != nil {
+		return x.EndAt
+	}
+	return 0
+}
+
+func (x *SeasonInfo) GetStageMin() int32 {
+	if x != nil {
+		return x.StageMin
+	}
+	return 0
+}
+
+func (x *SeasonInfo) GetStageMax() int32 {
+	if x != nil {
+		return x.StageMax
+	}
+	return 0
+}
+
+func (x *SeasonInfo) GetModes() []string {
+	if x != nil {
+		return x.Modes
+	}
+	return nil
+}
+
+func (x *SeasonInfo) GetRewardRulesJson() string {
+	if x != nil {
+		return x.RewardRulesJson
+	}
+	return ""
+}
+
+func (x *SeasonInfo) GetTopN() int32 {
+	if x != nil {
+		return x.TopN
+	}
+	return 0
+}
+
+func (x *SeasonInfo) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *SeasonInfo) GetSettledAt() int64 {
+	if x != nil {
+		return x.SettledAt
+	}
+	return 0
+}
+
+type GetSeasonRankRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// season_id=0 表示当前生效赛季。
+	SeasonId      int64     `protobuf:"varint,1,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
+	Board         RankBoard `protobuf:"varint,2,opt,name=board,proto3,enum=rank.v1.RankBoard" json:"board,omitempty"`
+	StageId       int32     `protobuf:"varint,3,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
+	Mode          string    `protobuf:"bytes,4,opt,name=mode,proto3" json:"mode,omitempty"`
+	Limit         int32     `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	PlayerId      int64     `protobuf:"varint,6,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSeasonRankRequest) Reset() {
+	*x = GetSeasonRankRequest{}
+	mi := &file_rank_v1_rank_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSeasonRankRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSeasonRankRequest) ProtoMessage() {}
+
+func (x *GetSeasonRankRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSeasonRankRequest.ProtoReflect.Descriptor instead.
+func (*GetSeasonRankRequest) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GetSeasonRankRequest) GetSeasonId() int64 {
+	if x != nil {
+		return x.SeasonId
+	}
+	return 0
+}
+
+func (x *GetSeasonRankRequest) GetBoard() RankBoard {
+	if x != nil {
+		return x.Board
+	}
+	return RankBoard_RANK_BOARD_TOTAL_STARS
+}
+
+func (x *GetSeasonRankRequest) GetStageId() int32 {
+	if x != nil {
+		return x.StageId
+	}
+	return 0
+}
+
+func (x *GetSeasonRankRequest) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *GetSeasonRankRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *GetSeasonRankRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+type GetSeasonRankReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Season        *SeasonInfo            `protobuf:"bytes,1,opt,name=season,proto3" json:"season,omitempty"`
+	Entries       []*RankEntry           `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	SelfPlayerId  int64                  `protobuf:"varint,3,opt,name=self_player_id,json=selfPlayerId,proto3" json:"self_player_id,omitempty"`
+	SelfRank      int32                  `protobuf:"varint,4,opt,name=self_rank,json=selfRank,proto3" json:"self_rank,omitempty"`
+	SelfScore     int32                  `protobuf:"varint,5,opt,name=self_score,json=selfScore,proto3" json:"self_score,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSeasonRankReply) Reset() {
+	*x = GetSeasonRankReply{}
+	mi := &file_rank_v1_rank_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSeasonRankReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSeasonRankReply) ProtoMessage() {}
+
+func (x *GetSeasonRankReply) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSeasonRankReply.ProtoReflect.Descriptor instead.
+func (*GetSeasonRankReply) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetSeasonRankReply) GetSeason() *SeasonInfo {
+	if x != nil {
+		return x.Season
+	}
+	return nil
+}
+
+func (x *GetSeasonRankReply) GetEntries() []*RankEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *GetSeasonRankReply) GetSelfPlayerId() int64 {
+	if x != nil {
+		return x.SelfPlayerId
+	}
+	return 0
+}
+
+func (x *GetSeasonRankReply) GetSelfRank() int32 {
+	if x != nil {
+		return x.SelfRank
+	}
+	return 0
+}
+
+func (x *GetSeasonRankReply) GetSelfScore() int32 {
+	if x != nil {
+		return x.SelfScore
+	}
+	return 0
+}
+
+type SnapshotEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rank          int32                  `protobuf:"varint,1,opt,name=rank,proto3" json:"rank,omitempty"`
+	PlayerId      int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Score         int32                  `protobuf:"varint,3,opt,name=score,proto3" json:"score,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnapshotEntry) Reset() {
+	*x = SnapshotEntry{}
+	mi := &file_rank_v1_rank_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotEntry) ProtoMessage() {}
+
+func (x *SnapshotEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotEntry.ProtoReflect.Descriptor instead.
+func (*SnapshotEntry) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SnapshotEntry) GetRank() int32 {
+	if x != nil {
+		return x.Rank
+	}
+	return 0
+}
+
+func (x *SnapshotEntry) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SnapshotEntry) GetScore() int32 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+type ListSeasonSnapshotsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SeasonId      int64                  `protobuf:"varint,1,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
+	Board         RankBoard              `protobuf:"varint,2,opt,name=board,proto3,enum=rank.v1.RankBoard" json:"board,omitempty"`
+	StageId       int32                  `protobuf:"varint,3,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
+	Mode          string                 `protobuf:"bytes,4,opt,name=mode,proto3" json:"mode,omitempty"`
+	Page          int32                  `protobuf:"varint,5,opt,name=page,proto3" json:"page,omitempty"`
+	PageSize      int32                  `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSeasonSnapshotsRequest) Reset() {
+	*x = ListSeasonSnapshotsRequest{}
+	mi := &file_rank_v1_rank_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSeasonSnapshotsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSeasonSnapshotsRequest) ProtoMessage() {}
+
+func (x *ListSeasonSnapshotsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSeasonSnapshotsRequest.ProtoReflect.Descriptor instead.
+func (*ListSeasonSnapshotsRequest) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListSeasonSnapshotsRequest) GetSeasonId() int64 {
+	if x != nil {
+		return x.SeasonId
+	}
+	return 0
+}
+
+func (x *ListSeasonSnapshotsRequest) GetBoard() RankBoard {
+	if x != nil {
+		return x.Board
+	}
+	return RankBoard_RANK_BOARD_TOTAL_STARS
+}
+
+func (x *ListSeasonSnapshotsRequest) GetStageId() int32 {
+	if x != nil {
+		return x.StageId
+	}
+	return 0
+}
+
+func (x *ListSeasonSnapshotsRequest) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *ListSeasonSnapshotsRequest) GetPage() int32 {
+	if x != nil {
+		return x.Page
+	}
+	return 0
+}
+
+func (x *ListSeasonSnapshotsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+type ListSeasonSnapshotsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entries       []*SnapshotEntry       `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	Total         int64                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	Page          int32                  `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`
+	PageSize      int32                  `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSeasonSnapshotsReply) Reset() {
+	*x = ListSeasonSnapshotsReply{}
+	mi := &file_rank_v1_rank_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSeasonSnapshotsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSeasonSnapshotsReply) ProtoMessage() {}
+
+func (x *ListSeasonSnapshotsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSeasonSnapshotsReply.ProtoReflect.Descriptor instead.
+func (*ListSeasonSnapshotsReply) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListSeasonSnapshotsReply) GetEntries() []*SnapshotEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *ListSeasonSnapshotsReply) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *ListSeasonSnapshotsReply) GetPage() int32 {
+	if x != nil {
+		return x.Page
+	}
+	return 0
+}
+
+func (x *ListSeasonSnapshotsReply) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+type CreateSeasonRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// season_id=0 时由服务端生成雪花 ID。
+	SeasonId        int64    `protobuf:"varint,1,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
+	Name            string   `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	StartAt         int64    `protobuf:"varint,3,opt,name=start_at,json=startAt,proto3" json:"start_at,omitempty"`
+	EndAt           int64    `protobuf:"varint,4,opt,name=end_at,json=endAt,proto3" json:"end_at,omitempty"`
+	StageMin        int32    `protobuf:"varint,5,opt,name=stage_min,json=stageMin,proto3" json:"stage_min,omitempty"`
+	StageMax        int32    `protobuf:"varint,6,opt,name=stage_max,json=stageMax,proto3" json:"stage_max,omitempty"`
+	Modes           []string `protobuf:"bytes,7,rep,name=modes,proto3" json:"modes,omitempty"`
+	RewardRulesJson string   `protobuf:"bytes,8,opt,name=reward_rules_json,json=rewardRulesJson,proto3" json:"reward_rules_json,omitempty"`
+	TopN            int32    `protobuf:"varint,9,opt,name=top_n,json=topN,proto3" json:"top_n,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *CreateSeasonRequest) Reset() {
+	*x = CreateSeasonRequest{}
+	mi := &file_rank_v1_rank_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateSeasonRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateSeasonRequest) ProtoMessage() {}
+
+func (x *CreateSeasonRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateSeasonRequest.ProtoReflect.Descriptor instead.
+func (*CreateSeasonRequest) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CreateSeasonRequest) GetSeasonId() int64 {
+	if x != nil {
+		return x.SeasonId
+	}
+	return 0
+}
+
+func (x *CreateSeasonRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateSeasonRequest) GetStartAt() int64 {
+	if x != nil {
+		return x.StartAt
+	}
+	return 0
+}
+
+func (x *CreateSeasonRequest) GetEndAt() int64 {
+	if x != nil {
+		return x.EndAt
+	}
+	return 0
+}
+
+func (x *CreateSeasonRequest) GetStageMin() int32 {
+	if x != nil {
+		return x.StageMin
+	}
+	return 0
+}
+
+func (x *CreateSeasonRequest) GetStageMax() int32 {
+	if x != nil {
+		return x.StageMax
+	}
+	return 0
+}
+
+func (x *CreateSeasonRequest) GetModes() []string {
+	if x != nil {
+		return x.Modes
+	}
+	return nil
+}
+
+func (x *CreateSeasonRequest) GetRewardRulesJson() string {
+	if x != nil {
+		return x.RewardRulesJson
+	}
+	return ""
+}
+
+func (x *CreateSeasonRequest) GetTopN() int32 {
+	if x != nil {
+		return x.TopN
+	}
+	return 0
+}
+
+type CreateSeasonReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Season        *SeasonInfo            `protobuf:"bytes,1,opt,name=season,proto3" json:"season,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateSeasonReply) Reset() {
+	*x = CreateSeasonReply{}
+	mi := &file_rank_v1_rank_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateSeasonReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateSeasonReply) ProtoMessage() {}
+
+func (x *CreateSeasonReply) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateSeasonReply.ProtoReflect.Descriptor instead.
+func (*CreateSeasonReply) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *CreateSeasonReply) GetSeason() *SeasonInfo {
+	if x != nil {
+		return x.Season
+	}
+	return nil
+}
+
+type UpdateSeasonStatusRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	SeasonId int64                  `protobuf:"varint,1,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
+	// status 仅支持 active（启用）或 disabled（下架）。
+	Status        string `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateSeasonStatusRequest) Reset() {
+	*x = UpdateSeasonStatusRequest{}
+	mi := &file_rank_v1_rank_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateSeasonStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateSeasonStatusRequest) ProtoMessage() {}
+
+func (x *UpdateSeasonStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateSeasonStatusRequest.ProtoReflect.Descriptor instead.
+func (*UpdateSeasonStatusRequest) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *UpdateSeasonStatusRequest) GetSeasonId() int64 {
+	if x != nil {
+		return x.SeasonId
+	}
+	return 0
+}
+
+func (x *UpdateSeasonStatusRequest) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+type UpdateSeasonStatusReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Season        *SeasonInfo            `protobuf:"bytes,1,opt,name=season,proto3" json:"season,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateSeasonStatusReply) Reset() {
+	*x = UpdateSeasonStatusReply{}
+	mi := &file_rank_v1_rank_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateSeasonStatusReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateSeasonStatusReply) ProtoMessage() {}
+
+func (x *UpdateSeasonStatusReply) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateSeasonStatusReply.ProtoReflect.Descriptor instead.
+func (*UpdateSeasonStatusReply) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *UpdateSeasonStatusReply) GetSeason() *SeasonInfo {
+	if x != nil {
+		return x.Season
+	}
+	return nil
+}
+
+type ListSeasonsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ActiveOnly    bool                   `protobuf:"varint,1,opt,name=active_only,json=activeOnly,proto3" json:"active_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSeasonsRequest) Reset() {
+	*x = ListSeasonsRequest{}
+	mi := &file_rank_v1_rank_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSeasonsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSeasonsRequest) ProtoMessage() {}
+
+func (x *ListSeasonsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSeasonsRequest.ProtoReflect.Descriptor instead.
+func (*ListSeasonsRequest) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ListSeasonsRequest) GetActiveOnly() bool {
+	if x != nil {
+		return x.ActiveOnly
+	}
+	return false
+}
+
+type ListSeasonsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Seasons       []*SeasonInfo          `protobuf:"bytes,1,rep,name=seasons,proto3" json:"seasons,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSeasonsReply) Reset() {
+	*x = ListSeasonsReply{}
+	mi := &file_rank_v1_rank_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSeasonsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSeasonsReply) ProtoMessage() {}
+
+func (x *ListSeasonsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSeasonsReply.ProtoReflect.Descriptor instead.
+func (*ListSeasonsReply) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ListSeasonsReply) GetSeasons() []*SeasonInfo {
+	if x != nil {
+		return x.Seasons
+	}
+	return nil
+}
+
+type SettleSeasonRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SeasonId      int64                  `protobuf:"varint,1,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettleSeasonRequest) Reset() {
+	*x = SettleSeasonRequest{}
+	mi := &file_rank_v1_rank_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettleSeasonRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettleSeasonRequest) ProtoMessage() {}
+
+func (x *SettleSeasonRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettleSeasonRequest.ProtoReflect.Descriptor instead.
+func (*SettleSeasonRequest) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SettleSeasonRequest) GetSeasonId() int64 {
+	if x != nil {
+		return x.SeasonId
+	}
+	return 0
+}
+
+type SettleSeasonReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Rewarded      int32                  `protobuf:"varint,2,opt,name=rewarded,proto3" json:"rewarded,omitempty"`
+	SnapshotRows  int32                  `protobuf:"varint,3,opt,name=snapshot_rows,json=snapshotRows,proto3" json:"snapshot_rows,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettleSeasonReply) Reset() {
+	*x = SettleSeasonReply{}
+	mi := &file_rank_v1_rank_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettleSeasonReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettleSeasonReply) ProtoMessage() {}
+
+func (x *SettleSeasonReply) ProtoReflect() protoreflect.Message {
+	mi := &file_rank_v1_rank_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettleSeasonReply.ProtoReflect.Descriptor instead.
+func (*SettleSeasonReply) Descriptor() ([]byte, []int) {
+	return file_rank_v1_rank_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SettleSeasonReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SettleSeasonReply) GetRewarded() int32 {
+	if x != nil {
+		return x.Rewarded
+	}
+	return 0
+}
+
+func (x *SettleSeasonReply) GetSnapshotRows() int32 {
+	if x != nil {
+		return x.SnapshotRows
+	}
+	return 0
+}
+
+func (x *SettleSeasonReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 var File_rank_v1_rank_proto protoreflect.FileDescriptor
 
 const file_rank_v1_rank_proto_rawDesc = "" +
 	"\n" +
-	"\x12rank/v1/rank.proto\x12\arank.v1\"b\n" +
+	"\x12rank/v1/rank.proto\x12\arank.v1\"\x7f\n" +
 	"\x12UpdateScoreRequest\x12\x19\n" +
 	"\bstage_id\x18\x01 \x01(\x05R\astageId\x12\x1b\n" +
 	"\tplayer_id\x18\x02 \x01(\x03R\bplayerId\x12\x14\n" +
-	"\x05score\x18\x03 \x01(\x05R\x05score\"\"\n" +
+	"\x05score\x18\x03 \x01(\x05R\x05score\x12\x1b\n" +
+	"\tseason_id\x18\x04 \x01(\x03R\bseasonId\"\"\n" +
 	"\x10UpdateScoreReply\x12\x0e\n" +
-	"\x02ok\x18\x01 \x01(\bR\x02ok\"@\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"z\n" +
 	"\rGetTopRequest\x12\x19\n" +
 	"\bstage_id\x18\x01 \x01(\x05R\astageId\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x05R\x05limit\">\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x1b\n" +
+	"\tseason_id\x18\x03 \x01(\x03R\bseasonId\x12\x1b\n" +
+	"\tplayer_id\x18\x04 \x01(\x03R\bplayerId\"R\n" +
 	"\tRankEntry\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x14\n" +
-	"\x05score\x18\x02 \x01(\x05R\x05score\";\n" +
+	"\x05score\x18\x02 \x01(\x05R\x05score\x12\x12\n" +
+	"\x04rank\x18\x03 \x01(\x05R\x04rank\"\xba\x01\n" +
 	"\vGetTopReply\x12,\n" +
-	"\aentries\x18\x01 \x03(\v2\x12.rank.v1.RankEntryR\aentries2\x85\x01\n" +
+	"\aentries\x18\x01 \x03(\v2\x12.rank.v1.RankEntryR\aentries\x12\x1b\n" +
+	"\tseason_id\x18\x02 \x01(\x03R\bseasonId\x12$\n" +
+	"\x0eself_player_id\x18\x03 \x01(\x03R\fselfPlayerId\x12\x1b\n" +
+	"\tself_rank\x18\x04 \x01(\x05R\bselfRank\x12\x1d\n" +
+	"\n" +
+	"self_score\x18\x05 \x01(\x05R\tselfScore\"\xb7\x02\n" +
+	"\n" +
+	"SeasonInfo\x12\x1b\n" +
+	"\tseason_id\x18\x01 \x01(\x03R\bseasonId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x19\n" +
+	"\bstart_at\x18\x03 \x01(\x03R\astartAt\x12\x15\n" +
+	"\x06end_at\x18\x04 \x01(\x03R\x05endAt\x12\x1b\n" +
+	"\tstage_min\x18\x05 \x01(\x05R\bstageMin\x12\x1b\n" +
+	"\tstage_max\x18\x06 \x01(\x05R\bstageMax\x12\x14\n" +
+	"\x05modes\x18\a \x03(\tR\x05modes\x12*\n" +
+	"\x11reward_rules_json\x18\b \x01(\tR\x0frewardRulesJson\x12\x13\n" +
+	"\x05top_n\x18\t \x01(\x05R\x04topN\x12\x16\n" +
+	"\x06status\x18\n" +
+	" \x01(\tR\x06status\x12\x1d\n" +
+	"\n" +
+	"settled_at\x18\v \x01(\x03R\tsettledAt\"\xbf\x01\n" +
+	"\x14GetSeasonRankRequest\x12\x1b\n" +
+	"\tseason_id\x18\x01 \x01(\x03R\bseasonId\x12(\n" +
+	"\x05board\x18\x02 \x01(\x0e2\x12.rank.v1.RankBoardR\x05board\x12\x19\n" +
+	"\bstage_id\x18\x03 \x01(\x05R\astageId\x12\x12\n" +
+	"\x04mode\x18\x04 \x01(\tR\x04mode\x12\x14\n" +
+	"\x05limit\x18\x05 \x01(\x05R\x05limit\x12\x1b\n" +
+	"\tplayer_id\x18\x06 \x01(\x03R\bplayerId\"\xd1\x01\n" +
+	"\x12GetSeasonRankReply\x12+\n" +
+	"\x06season\x18\x01 \x01(\v2\x13.rank.v1.SeasonInfoR\x06season\x12,\n" +
+	"\aentries\x18\x02 \x03(\v2\x12.rank.v1.RankEntryR\aentries\x12$\n" +
+	"\x0eself_player_id\x18\x03 \x01(\x03R\fselfPlayerId\x12\x1b\n" +
+	"\tself_rank\x18\x04 \x01(\x05R\bselfRank\x12\x1d\n" +
+	"\n" +
+	"self_score\x18\x05 \x01(\x05R\tselfScore\"V\n" +
+	"\rSnapshotEntry\x12\x12\n" +
+	"\x04rank\x18\x01 \x01(\x05R\x04rank\x12\x1b\n" +
+	"\tplayer_id\x18\x02 \x01(\x03R\bplayerId\x12\x14\n" +
+	"\x05score\x18\x03 \x01(\x05R\x05score\"\xc3\x01\n" +
+	"\x1aListSeasonSnapshotsRequest\x12\x1b\n" +
+	"\tseason_id\x18\x01 \x01(\x03R\bseasonId\x12(\n" +
+	"\x05board\x18\x02 \x01(\x0e2\x12.rank.v1.RankBoardR\x05board\x12\x19\n" +
+	"\bstage_id\x18\x03 \x01(\x05R\astageId\x12\x12\n" +
+	"\x04mode\x18\x04 \x01(\tR\x04mode\x12\x12\n" +
+	"\x04page\x18\x05 \x01(\x05R\x04page\x12\x1b\n" +
+	"\tpage_size\x18\x06 \x01(\x05R\bpageSize\"\x93\x01\n" +
+	"\x18ListSeasonSnapshotsReply\x120\n" +
+	"\aentries\x18\x01 \x03(\v2\x16.rank.v1.SnapshotEntryR\aentries\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x12\n" +
+	"\x04page\x18\x03 \x01(\x05R\x04page\x12\x1b\n" +
+	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\"\x89\x02\n" +
+	"\x13CreateSeasonRequest\x12\x1b\n" +
+	"\tseason_id\x18\x01 \x01(\x03R\bseasonId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x19\n" +
+	"\bstart_at\x18\x03 \x01(\x03R\astartAt\x12\x15\n" +
+	"\x06end_at\x18\x04 \x01(\x03R\x05endAt\x12\x1b\n" +
+	"\tstage_min\x18\x05 \x01(\x05R\bstageMin\x12\x1b\n" +
+	"\tstage_max\x18\x06 \x01(\x05R\bstageMax\x12\x14\n" +
+	"\x05modes\x18\a \x03(\tR\x05modes\x12*\n" +
+	"\x11reward_rules_json\x18\b \x01(\tR\x0frewardRulesJson\x12\x13\n" +
+	"\x05top_n\x18\t \x01(\x05R\x04topN\"@\n" +
+	"\x11CreateSeasonReply\x12+\n" +
+	"\x06season\x18\x01 \x01(\v2\x13.rank.v1.SeasonInfoR\x06season\"P\n" +
+	"\x19UpdateSeasonStatusRequest\x12\x1b\n" +
+	"\tseason_id\x18\x01 \x01(\x03R\bseasonId\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\"F\n" +
+	"\x17UpdateSeasonStatusReply\x12+\n" +
+	"\x06season\x18\x01 \x01(\v2\x13.rank.v1.SeasonInfoR\x06season\"5\n" +
+	"\x12ListSeasonsRequest\x12\x1f\n" +
+	"\vactive_only\x18\x01 \x01(\bR\n" +
+	"activeOnly\"A\n" +
+	"\x10ListSeasonsReply\x12-\n" +
+	"\aseasons\x18\x01 \x03(\v2\x13.rank.v1.SeasonInfoR\aseasons\"2\n" +
+	"\x13SettleSeasonRequest\x12\x1b\n" +
+	"\tseason_id\x18\x01 \x01(\x03R\bseasonId\"|\n" +
+	"\x11SettleSeasonReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1a\n" +
+	"\brewarded\x18\x02 \x01(\x05R\brewarded\x12#\n" +
+	"\rsnapshot_rows\x18\x03 \x01(\x05R\fsnapshotRows\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason*R\n" +
+	"\tRankBoard\x12\x1a\n" +
+	"\x16RANK_BOARD_TOTAL_STARS\x10\x00\x12\x14\n" +
+	"\x10RANK_BOARD_STAGE\x10\x01\x12\x13\n" +
+	"\x0fRANK_BOARD_MODE\x10\x022\xe8\x04\n" +
 	"\x04Rank\x12E\n" +
 	"\vUpdateScore\x12\x1b.rank.v1.UpdateScoreRequest\x1a\x19.rank.v1.UpdateScoreReply\x126\n" +
-	"\x06GetTop\x12\x16.rank.v1.GetTopRequest\x1a\x14.rank.v1.GetTopReplyB!Z\x1fngame/api/gen/go/rank/v1;rankv1b\x06proto3"
+	"\x06GetTop\x12\x16.rank.v1.GetTopRequest\x1a\x14.rank.v1.GetTopReply\x12K\n" +
+	"\rGetSeasonRank\x12\x1d.rank.v1.GetSeasonRankRequest\x1a\x1b.rank.v1.GetSeasonRankReply\x12]\n" +
+	"\x13ListSeasonSnapshots\x12#.rank.v1.ListSeasonSnapshotsRequest\x1a!.rank.v1.ListSeasonSnapshotsReply\x12H\n" +
+	"\fCreateSeason\x12\x1c.rank.v1.CreateSeasonRequest\x1a\x1a.rank.v1.CreateSeasonReply\x12Z\n" +
+	"\x12UpdateSeasonStatus\x12\".rank.v1.UpdateSeasonStatusRequest\x1a .rank.v1.UpdateSeasonStatusReply\x12E\n" +
+	"\vListSeasons\x12\x1b.rank.v1.ListSeasonsRequest\x1a\x19.rank.v1.ListSeasonsReply\x12H\n" +
+	"\fSettleSeason\x12\x1c.rank.v1.SettleSeasonRequest\x1a\x1a.rank.v1.SettleSeasonReplyB!Z\x1fngame/api/gen/go/rank/v1;rankv1b\x06proto3"
 
 var (
 	file_rank_v1_rank_proto_rawDescOnce sync.Once
@@ -308,25 +1467,61 @@ func file_rank_v1_rank_proto_rawDescGZIP() []byte {
 	return file_rank_v1_rank_proto_rawDescData
 }
 
-var file_rank_v1_rank_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_rank_v1_rank_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_rank_v1_rank_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_rank_v1_rank_proto_goTypes = []any{
-	(*UpdateScoreRequest)(nil), // 0: rank.v1.UpdateScoreRequest
-	(*UpdateScoreReply)(nil),   // 1: rank.v1.UpdateScoreReply
-	(*GetTopRequest)(nil),      // 2: rank.v1.GetTopRequest
-	(*RankEntry)(nil),          // 3: rank.v1.RankEntry
-	(*GetTopReply)(nil),        // 4: rank.v1.GetTopReply
+	(RankBoard)(0),                     // 0: rank.v1.RankBoard
+	(*UpdateScoreRequest)(nil),         // 1: rank.v1.UpdateScoreRequest
+	(*UpdateScoreReply)(nil),           // 2: rank.v1.UpdateScoreReply
+	(*GetTopRequest)(nil),              // 3: rank.v1.GetTopRequest
+	(*RankEntry)(nil),                  // 4: rank.v1.RankEntry
+	(*GetTopReply)(nil),                // 5: rank.v1.GetTopReply
+	(*SeasonInfo)(nil),                 // 6: rank.v1.SeasonInfo
+	(*GetSeasonRankRequest)(nil),       // 7: rank.v1.GetSeasonRankRequest
+	(*GetSeasonRankReply)(nil),         // 8: rank.v1.GetSeasonRankReply
+	(*SnapshotEntry)(nil),              // 9: rank.v1.SnapshotEntry
+	(*ListSeasonSnapshotsRequest)(nil), // 10: rank.v1.ListSeasonSnapshotsRequest
+	(*ListSeasonSnapshotsReply)(nil),   // 11: rank.v1.ListSeasonSnapshotsReply
+	(*CreateSeasonRequest)(nil),        // 12: rank.v1.CreateSeasonRequest
+	(*CreateSeasonReply)(nil),          // 13: rank.v1.CreateSeasonReply
+	(*UpdateSeasonStatusRequest)(nil),  // 14: rank.v1.UpdateSeasonStatusRequest
+	(*UpdateSeasonStatusReply)(nil),    // 15: rank.v1.UpdateSeasonStatusReply
+	(*ListSeasonsRequest)(nil),         // 16: rank.v1.ListSeasonsRequest
+	(*ListSeasonsReply)(nil),           // 17: rank.v1.ListSeasonsReply
+	(*SettleSeasonRequest)(nil),        // 18: rank.v1.SettleSeasonRequest
+	(*SettleSeasonReply)(nil),          // 19: rank.v1.SettleSeasonReply
 }
 var file_rank_v1_rank_proto_depIdxs = []int32{
-	3, // 0: rank.v1.GetTopReply.entries:type_name -> rank.v1.RankEntry
-	0, // 1: rank.v1.Rank.UpdateScore:input_type -> rank.v1.UpdateScoreRequest
-	2, // 2: rank.v1.Rank.GetTop:input_type -> rank.v1.GetTopRequest
-	1, // 3: rank.v1.Rank.UpdateScore:output_type -> rank.v1.UpdateScoreReply
-	4, // 4: rank.v1.Rank.GetTop:output_type -> rank.v1.GetTopReply
-	3, // [3:5] is the sub-list for method output_type
-	1, // [1:3] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	4,  // 0: rank.v1.GetTopReply.entries:type_name -> rank.v1.RankEntry
+	0,  // 1: rank.v1.GetSeasonRankRequest.board:type_name -> rank.v1.RankBoard
+	6,  // 2: rank.v1.GetSeasonRankReply.season:type_name -> rank.v1.SeasonInfo
+	4,  // 3: rank.v1.GetSeasonRankReply.entries:type_name -> rank.v1.RankEntry
+	0,  // 4: rank.v1.ListSeasonSnapshotsRequest.board:type_name -> rank.v1.RankBoard
+	9,  // 5: rank.v1.ListSeasonSnapshotsReply.entries:type_name -> rank.v1.SnapshotEntry
+	6,  // 6: rank.v1.CreateSeasonReply.season:type_name -> rank.v1.SeasonInfo
+	6,  // 7: rank.v1.UpdateSeasonStatusReply.season:type_name -> rank.v1.SeasonInfo
+	6,  // 8: rank.v1.ListSeasonsReply.seasons:type_name -> rank.v1.SeasonInfo
+	1,  // 9: rank.v1.Rank.UpdateScore:input_type -> rank.v1.UpdateScoreRequest
+	3,  // 10: rank.v1.Rank.GetTop:input_type -> rank.v1.GetTopRequest
+	7,  // 11: rank.v1.Rank.GetSeasonRank:input_type -> rank.v1.GetSeasonRankRequest
+	10, // 12: rank.v1.Rank.ListSeasonSnapshots:input_type -> rank.v1.ListSeasonSnapshotsRequest
+	12, // 13: rank.v1.Rank.CreateSeason:input_type -> rank.v1.CreateSeasonRequest
+	14, // 14: rank.v1.Rank.UpdateSeasonStatus:input_type -> rank.v1.UpdateSeasonStatusRequest
+	16, // 15: rank.v1.Rank.ListSeasons:input_type -> rank.v1.ListSeasonsRequest
+	18, // 16: rank.v1.Rank.SettleSeason:input_type -> rank.v1.SettleSeasonRequest
+	2,  // 17: rank.v1.Rank.UpdateScore:output_type -> rank.v1.UpdateScoreReply
+	5,  // 18: rank.v1.Rank.GetTop:output_type -> rank.v1.GetTopReply
+	8,  // 19: rank.v1.Rank.GetSeasonRank:output_type -> rank.v1.GetSeasonRankReply
+	11, // 20: rank.v1.Rank.ListSeasonSnapshots:output_type -> rank.v1.ListSeasonSnapshotsReply
+	13, // 21: rank.v1.Rank.CreateSeason:output_type -> rank.v1.CreateSeasonReply
+	15, // 22: rank.v1.Rank.UpdateSeasonStatus:output_type -> rank.v1.UpdateSeasonStatusReply
+	17, // 23: rank.v1.Rank.ListSeasons:output_type -> rank.v1.ListSeasonsReply
+	19, // 24: rank.v1.Rank.SettleSeason:output_type -> rank.v1.SettleSeasonReply
+	17, // [17:25] is the sub-list for method output_type
+	9,  // [9:17] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_rank_v1_rank_proto_init() }
@@ -339,13 +1534,14 @@ func file_rank_v1_rank_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_rank_v1_rank_proto_rawDesc), len(file_rank_v1_rank_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   5,
+			NumEnums:      1,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_rank_v1_rank_proto_goTypes,
 		DependencyIndexes: file_rank_v1_rank_proto_depIdxs,
+		EnumInfos:         file_rank_v1_rank_proto_enumTypes,
 		MessageInfos:      file_rank_v1_rank_proto_msgTypes,
 	}.Build()
 	File_rank_v1_rank_proto = out.File

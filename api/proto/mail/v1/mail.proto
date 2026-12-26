@@ -4,13 +4,24 @@ package mail.v1;
 
 option go_package = "ngame/api/gen/go/mail/v1;mailv1";
 
-// Mail 管理玩家邮件（系统奖励邮件、充值到账邮件）的发送、读取与领取。
+// Mail 管理玩家邮件（系统奖励邮件、充值到账邮件、全服邮件）的读取、领取与运营公告。
 service Mail {
   rpc ListMails(ListMailsRequest) returns (ListMailsReply);
   rpc ReadMail(ReadMailRequest) returns (MailReply);
   rpc ClaimMail(ClaimMailRequest) returns (ClaimMailReply);
   // SendMail 是内部/系统发件接口，由支付成功事件等场景调用。
   rpc SendMail(SendMailRequest) returns (SendMailReply);
+  // ListAnnouncements 公开查询当前生效公告，可按渠道过滤。
+  rpc ListAnnouncements(ListAnnouncementsRequest) returns (ListAnnouncementsReply);
+  // CreateGlobalMail 管理端创建全服邮件（读时合并，不逐人 fan-out）。
+  rpc CreateGlobalMail(CreateGlobalMailRequest) returns (CreateGlobalMailReply);
+  // CreateAnnouncement 管理端创建公告。
+  rpc CreateAnnouncement(CreateAnnouncementRequest) returns (CreateAnnouncementReply);
+}
+
+message MailItem {
+  int32 item_id = 1;
+  int64 count = 2;
 }
 
 message MailInfo {
@@ -25,10 +36,16 @@ message MailInfo {
   bool read = 9;
   bool claimed = 10;
   int64 created_at = 11;
+  int64 exp = 12;
+  repeated MailItem items = 13;
+  // is_global 标记该邮件来自全服邮件，客户端可据此展示不同样式。
+  bool is_global = 14;
 }
 
 message ListMailsRequest {
   int64 player_id = 1;
+  // region 来自 JWT，用于过滤全服邮件 target_region（空或 all 表示全服）。
+  string region = 2;
 }
 
 message ListMailsReply {
@@ -38,6 +55,7 @@ message ListMailsReply {
 message ReadMailRequest {
   int64 player_id = 1;
   int64 mail_id = 2;
+  string region = 3;
 }
 
 message MailReply {
@@ -47,6 +65,7 @@ message MailReply {
 message ClaimMailRequest {
   int64 player_id = 1;
   int64 mail_id = 2;
+  string region = 3;
 }
 
 message ClaimMailReply {
@@ -56,6 +75,8 @@ message ClaimMailReply {
   int32 item_id = 4;
   int64 item_count = 5;
   string reason = 6;
+  int64 exp = 7;
+  repeated MailItem items = 8;
 }
 
 message SendMailRequest {
@@ -73,4 +94,52 @@ message SendMailRequest {
 
 message SendMailReply {
   int64 mail_id = 1;
+}
+
+message AnnouncementInfo {
+  int64 id = 1;
+  string title = 2;
+  string content = 3;
+  int64 start_at = 4;
+  int64 end_at = 5;
+  bool pinned = 6;
+  string channel = 7;
+  int32 sort_order = 8;
+  int64 created_at = 9;
+}
+
+message ListAnnouncementsRequest {
+  // channel 为空或 all 时返回所有生效公告；否则包含通用/all 与匹配 channel 的公告。
+  string channel = 1;
+}
+
+message ListAnnouncementsReply {
+  repeated AnnouncementInfo announcements = 1;
+}
+
+message CreateGlobalMailRequest {
+  string title = 1;
+  string content = 2;
+  string reward_json = 3;
+  int64 start_at = 4;
+  int64 expire_at = 5;
+  string target_region = 6;
+}
+
+message CreateGlobalMailReply {
+  int64 id = 1;
+}
+
+message CreateAnnouncementRequest {
+  string title = 1;
+  string content = 2;
+  int64 start_at = 3;
+  int64 end_at = 4;
+  bool pinned = 5;
+  string channel = 6;
+  int32 sort_order = 7;
+}
+
+message CreateAnnouncementReply {
+  int64 id = 1;
 }

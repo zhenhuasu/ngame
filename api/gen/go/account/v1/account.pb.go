@@ -265,6 +265,326 @@ func (x *RegisterReply) GetPlayerId() int64 {
 	return 0
 }
 
+type LogoutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogoutRequest) Reset() {
+	*x = LogoutRequest{}
+	mi := &file_account_v1_account_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogoutRequest) ProtoMessage() {}
+
+func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_account_v1_account_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
+func (*LogoutRequest) Descriptor() ([]byte, []int) {
+	return file_account_v1_account_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *LogoutRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+type LogoutReply struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Ok             bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	SessionVersion int64                  `protobuf:"varint,2,opt,name=session_version,json=sessionVersion,proto3" json:"session_version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *LogoutReply) Reset() {
+	*x = LogoutReply{}
+	mi := &file_account_v1_account_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogoutReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogoutReply) ProtoMessage() {}
+
+func (x *LogoutReply) ProtoReflect() protoreflect.Message {
+	mi := &file_account_v1_account_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogoutReply.ProtoReflect.Descriptor instead.
+func (*LogoutReply) Descriptor() ([]byte, []int) {
+	return file_account_v1_account_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *LogoutReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *LogoutReply) GetSessionVersion() int64 {
+	if x != nil {
+		return x.SessionVersion
+	}
+	return 0
+}
+
+type GetSessionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSessionRequest) Reset() {
+	*x = GetSessionRequest{}
+	mi := &file_account_v1_account_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSessionRequest) ProtoMessage() {}
+
+func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_account_v1_account_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSessionRequest.ProtoReflect.Descriptor instead.
+func (*GetSessionRequest) Descriptor() ([]byte, []int) {
+	return file_account_v1_account_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetSessionRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+type SessionInfo struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId       int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	SessionVersion int64                  `protobuf:"varint,2,opt,name=session_version,json=sessionVersion,proto3" json:"session_version,omitempty"`
+	Status         int32                  `protobuf:"varint,3,opt,name=status,proto3" json:"status,omitempty"`
+	Exists         bool                   `protobuf:"varint,4,opt,name=exists,proto3" json:"exists,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SessionInfo) Reset() {
+	*x = SessionInfo{}
+	mi := &file_account_v1_account_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionInfo) ProtoMessage() {}
+
+func (x *SessionInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_account_v1_account_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionInfo.ProtoReflect.Descriptor instead.
+func (*SessionInfo) Descriptor() ([]byte, []int) {
+	return file_account_v1_account_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SessionInfo) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *SessionInfo) GetSessionVersion() int64 {
+	if x != nil {
+		return x.SessionVersion
+	}
+	return 0
+}
+
+func (x *SessionInfo) GetStatus() int32 {
+	if x != nil {
+		return x.Status
+	}
+	return 0
+}
+
+func (x *SessionInfo) GetExists() bool {
+	if x != nil {
+		return x.Exists
+	}
+	return false
+}
+
+type BindAccountRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Username      string                 `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	Password      string                 `protobuf:"bytes,3,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BindAccountRequest) Reset() {
+	*x = BindAccountRequest{}
+	mi := &file_account_v1_account_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BindAccountRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BindAccountRequest) ProtoMessage() {}
+
+func (x *BindAccountRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_account_v1_account_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BindAccountRequest.ProtoReflect.Descriptor instead.
+func (*BindAccountRequest) Descriptor() ([]byte, []int) {
+	return file_account_v1_account_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *BindAccountRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *BindAccountRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *BindAccountRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type BindAccountReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Username      string                 `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BindAccountReply) Reset() {
+	*x = BindAccountReply{}
+	mi := &file_account_v1_account_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BindAccountReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BindAccountReply) ProtoMessage() {}
+
+func (x *BindAccountReply) ProtoReflect() protoreflect.Message {
+	mi := &file_account_v1_account_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BindAccountReply.ProtoReflect.Descriptor instead.
+func (*BindAccountReply) Descriptor() ([]byte, []int) {
+	return file_account_v1_account_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *BindAccountReply) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *BindAccountReply) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
 var File_account_v1_account_proto protoreflect.FileDescriptor
 
 const file_account_v1_account_proto_rawDesc = "" +
@@ -284,12 +604,35 @@ const file_account_v1_account_proto_rawDesc = "" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1b\n" +
 	"\tplayer_id\x18\x02 \x01(\x03R\bplayerId\",\n" +
 	"\rRegisterReply\x12\x1b\n" +
-	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId2\xcd\x01\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\",\n" +
+	"\rLogoutRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"F\n" +
+	"\vLogoutReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12'\n" +
+	"\x0fsession_version\x18\x02 \x01(\x03R\x0esessionVersion\"0\n" +
+	"\x11GetSessionRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\x83\x01\n" +
+	"\vSessionInfo\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12'\n" +
+	"\x0fsession_version\x18\x02 \x01(\x03R\x0esessionVersion\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\x05R\x06status\x12\x16\n" +
+	"\x06exists\x18\x04 \x01(\bR\x06exists\"i\n" +
+	"\x12BindAccountRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x1a\n" +
+	"\busername\x18\x02 \x01(\tR\busername\x12\x1a\n" +
+	"\bpassword\x18\x03 \x01(\tR\bpassword\"K\n" +
+	"\x10BindAccountReply\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x1a\n" +
+	"\busername\x18\x02 \x01(\tR\busername2\x9e\x03\n" +
 	"\aAccount\x12C\n" +
 	"\n" +
 	"GuestLogin\x12\x1d.account.v1.GuestLoginRequest\x1a\x16.account.v1.LoginReply\x12B\n" +
 	"\bRegister\x12\x1b.account.v1.RegisterRequest\x1a\x19.account.v1.RegisterReply\x129\n" +
-	"\x05Login\x12\x18.account.v1.LoginRequest\x1a\x16.account.v1.LoginReplyB'Z%ngame/api/gen/go/account/v1;accountv1b\x06proto3"
+	"\x05Login\x12\x18.account.v1.LoginRequest\x1a\x16.account.v1.LoginReply\x12<\n" +
+	"\x06Logout\x12\x19.account.v1.LogoutRequest\x1a\x17.account.v1.LogoutReply\x12D\n" +
+	"\n" +
+	"GetSession\x12\x1d.account.v1.GetSessionRequest\x1a\x17.account.v1.SessionInfo\x12K\n" +
+	"\vBindAccount\x12\x1e.account.v1.BindAccountRequest\x1a\x1c.account.v1.BindAccountReplyB'Z%ngame/api/gen/go/account/v1;accountv1b\x06proto3"
 
 var (
 	file_account_v1_account_proto_rawDescOnce sync.Once
@@ -303,26 +646,38 @@ func file_account_v1_account_proto_rawDescGZIP() []byte {
 	return file_account_v1_account_proto_rawDescData
 }
 
-var file_account_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_account_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_account_v1_account_proto_goTypes = []any{
-	(*GuestLoginRequest)(nil), // 0: account.v1.GuestLoginRequest
-	(*RegisterRequest)(nil),   // 1: account.v1.RegisterRequest
-	(*LoginRequest)(nil),      // 2: account.v1.LoginRequest
-	(*LoginReply)(nil),        // 3: account.v1.LoginReply
-	(*RegisterReply)(nil),     // 4: account.v1.RegisterReply
+	(*GuestLoginRequest)(nil),  // 0: account.v1.GuestLoginRequest
+	(*RegisterRequest)(nil),    // 1: account.v1.RegisterRequest
+	(*LoginRequest)(nil),       // 2: account.v1.LoginRequest
+	(*LoginReply)(nil),         // 3: account.v1.LoginReply
+	(*RegisterReply)(nil),      // 4: account.v1.RegisterReply
+	(*LogoutRequest)(nil),      // 5: account.v1.LogoutRequest
+	(*LogoutReply)(nil),        // 6: account.v1.LogoutReply
+	(*GetSessionRequest)(nil),  // 7: account.v1.GetSessionRequest
+	(*SessionInfo)(nil),        // 8: account.v1.SessionInfo
+	(*BindAccountRequest)(nil), // 9: account.v1.BindAccountRequest
+	(*BindAccountReply)(nil),   // 10: account.v1.BindAccountReply
 }
 var file_account_v1_account_proto_depIdxs = []int32{
-	0, // 0: account.v1.Account.GuestLogin:input_type -> account.v1.GuestLoginRequest
-	1, // 1: account.v1.Account.Register:input_type -> account.v1.RegisterRequest
-	2, // 2: account.v1.Account.Login:input_type -> account.v1.LoginRequest
-	3, // 3: account.v1.Account.GuestLogin:output_type -> account.v1.LoginReply
-	4, // 4: account.v1.Account.Register:output_type -> account.v1.RegisterReply
-	3, // 5: account.v1.Account.Login:output_type -> account.v1.LoginReply
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0,  // 0: account.v1.Account.GuestLogin:input_type -> account.v1.GuestLoginRequest
+	1,  // 1: account.v1.Account.Register:input_type -> account.v1.RegisterRequest
+	2,  // 2: account.v1.Account.Login:input_type -> account.v1.LoginRequest
+	5,  // 3: account.v1.Account.Logout:input_type -> account.v1.LogoutRequest
+	7,  // 4: account.v1.Account.GetSession:input_type -> account.v1.GetSessionRequest
+	9,  // 5: account.v1.Account.BindAccount:input_type -> account.v1.BindAccountRequest
+	3,  // 6: account.v1.Account.GuestLogin:output_type -> account.v1.LoginReply
+	4,  // 7: account.v1.Account.Register:output_type -> account.v1.RegisterReply
+	3,  // 8: account.v1.Account.Login:output_type -> account.v1.LoginReply
+	6,  // 9: account.v1.Account.Logout:output_type -> account.v1.LogoutReply
+	8,  // 10: account.v1.Account.GetSession:output_type -> account.v1.SessionInfo
+	10, // 11: account.v1.Account.BindAccount:output_type -> account.v1.BindAccountReply
+	6,  // [6:12] is the sub-list for method output_type
+	0,  // [0:6] is the sub-list for method input_type
+	0,  // [0:0] is the sub-list for extension type_name
+	0,  // [0:0] is the sub-list for extension extendee
+	0,  // [0:0] is the sub-list for field type_name
 }
 
 func init() { file_account_v1_account_proto_init() }
@@ -336,7 +691,7 @@ func file_account_v1_account_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_account_v1_account_proto_rawDesc), len(file_account_v1_account_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

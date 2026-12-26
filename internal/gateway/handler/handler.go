@@ -19,6 +19,7 @@ import (
 	shopv1 "ngame/api/gen/go/shop/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/gateway/client"
+	"ngame/internal/gateway/session"
 	"ngame/pkg/config"
 	"ngame/pkg/errcode"
 	"ngame/pkg/httpx"
@@ -38,11 +39,13 @@ type Handlers struct {
 	Wallet    walletv1.WalletClient
 	Shop      shopv1.ShopClient
 	Risk      config.RiskConfig
-	Logger    *zap.Logger
+	// Session 为可选的会话版本校验器；启用时登出后需清理其本地/Redis 缓存。
+	Session *session.Validator
+	Logger  *zap.Logger
 }
 
 // New 从客户端集合构造处理器。
-func New(c *client.Clients, riskCfg config.RiskConfig, logger *zap.Logger) *Handlers {
+func New(c *client.Clients, riskCfg config.RiskConfig, sessionValidator *session.Validator, logger *zap.Logger) *Handlers {
 	return &Handlers{
 		Account:   c.Account,
 		Player:    c.Player,
@@ -56,6 +59,7 @@ func New(c *client.Clients, riskCfg config.RiskConfig, logger *zap.Logger) *Hand
 		Wallet:    c.Wallet,
 		Shop:      c.Shop,
 		Risk:      riskCfg,
+		Session:   sessionValidator,
 		Logger:    logger,
 	}
 }

@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS account (
     username      VARCHAR(64)  NULL,
     password_hash VARCHAR(128) NOT NULL DEFAULT '',
     status        TINYINT      NOT NULL DEFAULT 0,
+    session_version BIGINT     NOT NULL DEFAULT 1,
     created_at    DATETIME(3)  NULL,
     updated_at    DATETIME(3)  NULL,
     PRIMARY KEY (id),
@@ -192,4 +193,91 @@ CREATE TABLE IF NOT EXISTS guide_config (
     enabled     TINYINT(1)   NOT NULL DEFAULT 1,
     updated_at  DATETIME(3)  NULL,
     PRIMARY KEY (step)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- 阶段二（批次 3：全服邮件与公告）global keyspace
+-- 全服邮件/公告不逐玩家扇出，读取时按时间窗口/Region/渠道过滤。
+CREATE TABLE IF NOT EXISTS global_mail (
+    id            BIGINT       NOT NULL,
+    title         VARCHAR(128) NOT NULL DEFAULT '',
+    content       TEXT         NULL,
+    reward_json   TEXT         NULL,
+    start_at      BIGINT       NOT NULL DEFAULT 0,
+    expire_at     BIGINT       NOT NULL DEFAULT 0,
+    target_region VARCHAR(64)  NOT NULL DEFAULT '',
+    status        VARCHAR(16)  NOT NULL DEFAULT 'active',
+    created_at    DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    KEY idx_global_mail_start_at (start_at),
+    KEY idx_global_mail_status (status)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS announcement (
+    id         BIGINT       NOT NULL,
+    title      VARCHAR(128) NOT NULL DEFAULT '',
+    content    TEXT         NULL,
+    start_at   BIGINT       NOT NULL DEFAULT 0,
+    end_at     BIGINT       NOT NULL DEFAULT 0,
+    pinned     TINYINT(1)   NOT NULL DEFAULT 0,
+    channel    VARCHAR(32)  NOT NULL DEFAULT '',
+    sort_order INT          NOT NULL DEFAULT 0,
+    status     VARCHAR(16)  NOT NULL DEFAULT 'active',
+    created_at DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    KEY idx_announcement_start_at (start_at),
+    KEY idx_announcement_channel (channel),
+    KEY idx_announcement_status (status)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- 阶段二（批次 4：排行榜赛季与多维榜）global keyspace
+-- 赛季配置由 rank 服务加载到内存缓存；结算发奖幂等记录与历史快照用于重试和分页查询。
+CREATE TABLE IF NOT EXISTS rank_season (
+    season_id         BIGINT       NOT NULL,
+    name              VARCHAR(128) NOT NULL DEFAULT '',
+    start_at          BIGINT       NOT NULL DEFAULT 0,
+    end_at            BIGINT       NOT NULL DEFAULT 0,
+    stage_min         INT          NOT NULL DEFAULT 0,
+    stage_max         INT          NOT NULL DEFAULT 0,
+    modes             VARCHAR(128) NOT NULL DEFAULT '',
+    reward_rules_json TEXT         NULL,
+    top_n             INT          NOT NULL DEFAULT 100,
+    status            VARCHAR(16)  NOT NULL DEFAULT 'active',
+    settled_at        BIGINT       NOT NULL DEFAULT 0,
+    created_at        DATETIME(3)  NULL,
+    updated_at        DATETIME(3)  NULL,
+    PRIMARY KEY (season_id),
+    KEY idx_rank_season_start_at (start_at),
+    KEY idx_rank_season_end_at (end_at),
+    KEY idx_rank_season_status (status)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS rank_season_reward (
+    id          BIGINT       NOT NULL AUTO_INCREMENT,
+    season_id   BIGINT       NOT NULL,
+    player_id   BIGINT       NOT NULL,
+    board_rank  INT          NOT NULL DEFAULT 0,
+    biz_id      VARCHAR(128) NOT NULL,
+    reward_json TEXT         NULL,
+    status      VARCHAR(16)  NOT NULL DEFAULT 'pending',
+    retry_count INT          NOT NULL DEFAULT 0,
+    last_error  VARCHAR(255) NOT NULL DEFAULT '',
+    created_at  DATETIME(3)  NULL,
+    updated_at  DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_rank_season_reward_player (season_id, player_id),
+    UNIQUE KEY idx_rank_season_reward_biz (biz_id),
+    KEY idx_rank_season_reward_status (status)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS rank_season_snapshot (
+    id         BIGINT      NOT NULL AUTO_INCREMENT,
+    season_id  BIGINT      NOT NULL,
+    board      VARCHAR(16) NOT NULL DEFAULT '',
+    board_key  VARCHAR(64) NOT NULL DEFAULT '',
+    board_rank INT         NOT NULL DEFAULT 0,
+    player_id  BIGINT      NOT NULL,
+    score      INT         NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_rank_season_snapshot (season_id, board, board_key, board_rank)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

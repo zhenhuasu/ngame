@@ -12,6 +12,9 @@ type Claims struct {
 	PlayerID int64 `json:"pid"`
 	// Region 是玩家归属 Region，用于多 Region 部署时把请求路由回 home Region。
 	Region string `json:"reg,omitempty"`
+	// SessionVersion 是签发时的账号会话版本；旧 token 缺少该字段时解析为 0，
+	// 网关按 1 处理以保持灰度兼容。
+	SessionVersion int64 `json:"sv"`
 	jwt.RegisteredClaims
 }
 
@@ -20,11 +23,21 @@ func Sign(secret string, playerID int64, ttl time.Duration) (string, error) {
 	return SignWithRegion(secret, playerID, "", ttl)
 }
 
-// SignWithRegion 为玩家签发带归属 Region 的 JWT。
+// SignWithRegion 为玩家签发带归属 Region 的 JWT，默认会话版本 1。
 func SignWithRegion(secret string, playerID int64, region string, ttl time.Duration) (string, error) {
+	return SignWithSession(secret, playerID, region, 1, ttl)
+}
+
+// SignWithSession 为玩家签发带归属 Region 与会话版本的 JWT。
+// 非正版本按 1 处理，避免账号旧数据缺省版本导致刚签发的 token 立即被判定过期。
+func SignWithSession(secret string, playerID int64, region string, sessionVersion int64, ttl time.Duration) (string, error) {
+	if sessionVersion <= 0 {
+		sessionVersion = 1
+	}
 	claims := Claims{
-		PlayerID: playerID,
-		Region:   region,
+		PlayerID:       playerID,
+		Region:         region,
+		SessionVersion: sessionVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl)),

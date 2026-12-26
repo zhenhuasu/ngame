@@ -93,6 +93,7 @@ retention:
   outbox_published_hours: 24
   battle_record_days: 30
   ledger_days: 180
+  global_mail_claim_days: 45
 mail:
   async_item_grant: true
 `
@@ -112,7 +113,8 @@ mail:
 	if !cfg.ClickHouse.Enabled || cfg.ClickHouse.Database != "ngame" {
 		t.Fatalf("unexpected clickhouse config: %+v", cfg.ClickHouse)
 	}
-	if cfg.Retention.OutboxPublishedHours != 24 || cfg.Retention.LedgerDays != 180 {
+	if cfg.Retention.OutboxPublishedHours != 24 || cfg.Retention.LedgerDays != 180 ||
+		cfg.Retention.GlobalMailClaimDays != 45 {
 		t.Fatalf("unexpected retention config: %+v", cfg.Retention)
 	}
 	if !cfg.Mail.AsyncItemGrant {
@@ -122,5 +124,66 @@ mail:
 	var def MySQLConfig
 	if !def.AutoMigrateEnabled() {
 		t.Fatal("default auto_migrate should be enabled")
+	}
+}
+
+// TestLoadPhase2Ops 验证批次 3 新增的 global_dsn 与会话版本校验配置可解析。
+func TestLoadPhase2Ops(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cfg.yaml")
+	content := `
+env: prod
+service: mail
+mysql:
+  dsn: "u:p@tcp(vtgate:15306)/player_sharded"
+  global_dsn: "u:p@tcp(vtgate:15306)/global"
+  auto_migrate: false
+jwt:
+  secret: "prod-secret"
+  enforce_session_version: true
+  session_local_ttl_seconds: 5
+  session_redis_ttl_seconds: 30
+`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.MySQL.GlobalDSN != "u:p@tcp(vtgate:15306)/global" {
+		t.Fatalf("unexpected global_dsn: %q", cfg.MySQL.GlobalDSN)
+	}
+	if !cfg.JWT.EnforceSessionVersion || cfg.JWT.SessionLocalTTLSeconds != 5 || cfg.JWT.SessionRedisTTLSeconds != 30 {
+		t.Fatalf("unexpected jwt session config: %+v", cfg.JWT)
+	}
+}
+
+// TestLoadPhase2Rank 验证批次 4 排行榜赛季结算与异常分数上限配置可解析。
+func TestLoadPhase2Rank(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cfg.yaml")
+	content := `
+env: local
+service: rank
+rank:
+  settlement_interval_seconds: 1
+  settlement_lock_ttl_seconds: 30
+  config_refresh_seconds: 5
+  max_stars_per_stage: 3
+  max_stage_score: 3000000
+  max_total_stars: 900000
+`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Rank.SettlementIntervalSeconds != 1 || cfg.Rank.SettlementLockTTLSeconds != 30 ||
+		cfg.Rank.ConfigRefreshSeconds != 5 || cfg.Rank.MaxStarsPerStage != 3 ||
+		cfg.Rank.MaxStageScore != 3000000 || cfg.Rank.MaxTotalStars != 900000 {
+		t.Fatalf("unexpected rank config: %+v", cfg.Rank)
 	}
 }

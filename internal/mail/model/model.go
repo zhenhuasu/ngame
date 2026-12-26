@@ -54,3 +54,70 @@ type PlayerMail struct {
 
 // TableName 指定表名。
 func (PlayerMail) TableName() string { return "player_mail" }
+
+// 全服邮件与公告状态。
+const (
+	GlobalMailActive = "active"
+	GlobalMailClosed = "closed"
+
+	GlobalClaimUnclaimed = "unclaimed"
+	GlobalClaimClaiming  = "claiming"
+	GlobalClaimCompleted = "completed"
+
+	AnnouncementActive = "active"
+	AnnouncementClosed = "closed"
+)
+
+// GlobalMail 是全服邮件内容本体（global keyspace）。
+//
+// 全服邮件不逐玩家 fan-out：读取时按 Region/时间窗口过滤并与个人邮件合并，
+// 领取状态懒写入 player_sharded 的 global_mail_claim。
+type GlobalMail struct {
+	// ID 使用雪花 ID，避免与个人 mail 表的自增 ID 冲突（两类邮件共用 /mails/:id 接口）。
+	ID           int64     `gorm:"primaryKey;autoIncrement:false"`
+	Title        string    `gorm:"column:title;size:128"`
+	Content      string    `gorm:"column:content;type:text"`
+	RewardJSON   string    `gorm:"column:reward_json;type:text"`
+	StartAt      int64     `gorm:"column:start_at;index"` // Unix 秒，0 表示立即生效
+	ExpireAt     int64     `gorm:"column:expire_at"`      // Unix 秒，0 表示永不过期
+	TargetRegion string    `gorm:"column:target_region;size:64"`
+	Status       string    `gorm:"column:status;size:16;index"`
+	CreatedAt    time.Time `gorm:"column:created_at"`
+}
+
+// TableName 指定表名。
+func (GlobalMail) TableName() string { return "global_mail" }
+
+// GlobalMailClaim 是玩家对全服邮件的已读/领取状态（player_sharded）。
+//
+// 以 (player_id, global_mail_id) 作为复合主键，既满足 Vitess 单玩家分片路由，
+// 也作为懒创建与领取幂等的唯一键。
+type GlobalMailClaim struct {
+	PlayerID     int64     `gorm:"primaryKey;autoIncrement:false"`
+	GlobalMailID int64     `gorm:"primaryKey;autoIncrement:false"`
+	Read         bool      `gorm:"column:is_read"`
+	Status       string    `gorm:"column:status;size:16"`
+	ClaimedAt    int64     `gorm:"column:claimed_at"` // 领取完成时间 Unix 秒，0 表示未领取
+	UpdatedAt    time.Time `gorm:"column:updated_at"`
+	CreatedAt    time.Time `gorm:"column:created_at"`
+}
+
+// TableName 指定表名。
+func (GlobalMailClaim) TableName() string { return "global_mail_claim" }
+
+// Announcement 是运营公告（global keyspace），公开接口按渠道与起止时间过滤。
+type Announcement struct {
+	ID        int64     `gorm:"primaryKey;autoIncrement:false"`
+	Title     string    `gorm:"column:title;size:128"`
+	Content   string    `gorm:"column:content;type:text"`
+	StartAt   int64     `gorm:"column:start_at;index"`
+	EndAt     int64     `gorm:"column:end_at"`
+	Pinned    bool      `gorm:"column:pinned"`
+	Channel   string    `gorm:"column:channel;size:32;index"`
+	SortOrder int32     `gorm:"column:sort_order"`
+	Status    string    `gorm:"column:status;size:16;index"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+}
+
+// TableName 指定表名。
+func (Announcement) TableName() string { return "announcement" }

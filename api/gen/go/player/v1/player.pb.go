@@ -73,6 +73,7 @@ type PlayerProfile struct {
 	Exp           int64                  `protobuf:"varint,4,opt,name=exp,proto3" json:"exp,omitempty"`
 	Gold          int64                  `protobuf:"varint,5,opt,name=gold,proto3" json:"gold,omitempty"`
 	Diamond       int64                  `protobuf:"varint,6,opt,name=diamond,proto3" json:"diamond,omitempty"`
+	Avatar        string                 `protobuf:"bytes,7,opt,name=avatar,proto3" json:"avatar,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -147,6 +148,13 @@ func (x *PlayerProfile) GetDiamond() int64 {
 		return x.Diamond
 	}
 	return 0
+}
+
+func (x *PlayerProfile) GetAvatar() string {
+	if x != nil {
+		return x.Avatar
+	}
+	return ""
 }
 
 type AddRewardRequest struct {
@@ -2160,20 +2168,98 @@ func (x *AdvanceGuideReply) GetItems() []*ItemReward {
 	return nil
 }
 
+type UpdateProfileRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Nickname string                 `protobuf:"bytes,2,opt,name=nickname,proto3" json:"nickname,omitempty"`
+	Avatar   string                 `protobuf:"bytes,3,opt,name=avatar,proto3" json:"avatar,omitempty"`
+	// has_nickname/has_avatar 区分“未传该字段”与“传空值清空头像”，避免误清空昵称。
+	HasNickname   bool `protobuf:"varint,4,opt,name=has_nickname,json=hasNickname,proto3" json:"has_nickname,omitempty"`
+	HasAvatar     bool `protobuf:"varint,5,opt,name=has_avatar,json=hasAvatar,proto3" json:"has_avatar,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateProfileRequest) Reset() {
+	*x = UpdateProfileRequest{}
+	mi := &file_player_v1_player_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateProfileRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateProfileRequest) ProtoMessage() {}
+
+func (x *UpdateProfileRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_player_v1_player_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateProfileRequest.ProtoReflect.Descriptor instead.
+func (*UpdateProfileRequest) Descriptor() ([]byte, []int) {
+	return file_player_v1_player_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *UpdateProfileRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *UpdateProfileRequest) GetNickname() string {
+	if x != nil {
+		return x.Nickname
+	}
+	return ""
+}
+
+func (x *UpdateProfileRequest) GetAvatar() string {
+	if x != nil {
+		return x.Avatar
+	}
+	return ""
+}
+
+func (x *UpdateProfileRequest) GetHasNickname() bool {
+	if x != nil {
+		return x.HasNickname
+	}
+	return false
+}
+
+func (x *UpdateProfileRequest) GetHasAvatar() bool {
+	if x != nil {
+		return x.HasAvatar
+	}
+	return false
+}
+
 var File_player_v1_player_proto protoreflect.FileDescriptor
 
 const file_player_v1_player_proto_rawDesc = "" +
 	"\n" +
 	"\x16player/v1/player.proto\x12\tplayer.v1\"0\n" +
 	"\x11GetProfileRequest\x12\x1b\n" +
-	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\x9e\x01\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\xb6\x01\n" +
 	"\rPlayerProfile\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x1a\n" +
 	"\bnickname\x18\x02 \x01(\tR\bnickname\x12\x14\n" +
 	"\x05level\x18\x03 \x01(\x05R\x05level\x12\x10\n" +
 	"\x03exp\x18\x04 \x01(\x03R\x03exp\x12\x12\n" +
 	"\x04gold\x18\x05 \x01(\x03R\x04gold\x12\x18\n" +
-	"\adiamond\x18\x06 \x01(\x03R\adiamond\"\x86\x01\n" +
+	"\adiamond\x18\x06 \x01(\x03R\adiamond\x12\x16\n" +
+	"\x06avatar\x18\a \x01(\tR\x06avatar\"\x86\x01\n" +
 	"\x10AddRewardRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x12\n" +
 	"\x04gold\x18\x02 \x01(\x03R\x04gold\x12\x18\n" +
@@ -2337,7 +2423,14 @@ const file_player_v1_player_proto_rawDesc = "" +
 	"\x04gold\x18\x05 \x01(\x03R\x04gold\x12\x18\n" +
 	"\adiamond\x18\x06 \x01(\x03R\adiamond\x12\x10\n" +
 	"\x03exp\x18\a \x01(\x03R\x03exp\x12+\n" +
-	"\x05items\x18\b \x03(\v2\x15.player.v1.ItemRewardR\x05items2\xae\b\n" +
+	"\x05items\x18\b \x03(\v2\x15.player.v1.ItemRewardR\x05items\"\xa9\x01\n" +
+	"\x14UpdateProfileRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x1a\n" +
+	"\bnickname\x18\x02 \x01(\tR\bnickname\x12\x16\n" +
+	"\x06avatar\x18\x03 \x01(\tR\x06avatar\x12!\n" +
+	"\fhas_nickname\x18\x04 \x01(\bR\vhasNickname\x12\x1d\n" +
+	"\n" +
+	"has_avatar\x18\x05 \x01(\bR\thasAvatar2\xfa\b\n" +
 	"\x06Player\x12D\n" +
 	"\n" +
 	"GetProfile\x12\x1c.player.v1.GetProfileRequest\x1a\x18.player.v1.PlayerProfile\x12B\n" +
@@ -2354,7 +2447,8 @@ const file_player_v1_player_proto_rawDesc = "" +
 	"\x0fGetAchievements\x12!.player.v1.GetAchievementsRequest\x1a\x1f.player.v1.GetAchievementsReply\x12S\n" +
 	"\x10ClaimAchievement\x12\".player.v1.ClaimAchievementRequest\x1a\x1b.player.v1.ClaimRewardReply\x12@\n" +
 	"\bGetGuide\x12\x1a.player.v1.GetGuideRequest\x1a\x18.player.v1.GetGuideReply\x12L\n" +
-	"\fAdvanceGuide\x12\x1e.player.v1.AdvanceGuideRequest\x1a\x1c.player.v1.AdvanceGuideReplyB%Z#ngame/api/gen/go/player/v1;playerv1b\x06proto3"
+	"\fAdvanceGuide\x12\x1e.player.v1.AdvanceGuideRequest\x1a\x1c.player.v1.AdvanceGuideReply\x12J\n" +
+	"\rUpdateProfile\x12\x1f.player.v1.UpdateProfileRequest\x1a\x18.player.v1.PlayerProfileB%Z#ngame/api/gen/go/player/v1;playerv1b\x06proto3"
 
 var (
 	file_player_v1_player_proto_rawDescOnce sync.Once
@@ -2368,7 +2462,7 @@ func file_player_v1_player_proto_rawDescGZIP() []byte {
 	return file_player_v1_player_proto_rawDescData
 }
 
-var file_player_v1_player_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_player_v1_player_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_player_v1_player_proto_goTypes = []any{
 	(*GetProfileRequest)(nil),       // 0: player.v1.GetProfileRequest
 	(*PlayerProfile)(nil),           // 1: player.v1.PlayerProfile
@@ -2402,6 +2496,7 @@ var file_player_v1_player_proto_goTypes = []any{
 	(*GetGuideReply)(nil),           // 29: player.v1.GetGuideReply
 	(*AdvanceGuideRequest)(nil),     // 30: player.v1.AdvanceGuideRequest
 	(*AdvanceGuideReply)(nil),       // 31: player.v1.AdvanceGuideReply
+	(*UpdateProfileRequest)(nil),    // 32: player.v1.UpdateProfileRequest
 }
 var file_player_v1_player_proto_depIdxs = []int32{
 	6,  // 0: player.v1.GetProgressReply.progresses:type_name -> player.v1.StageProgressInfo
@@ -2427,22 +2522,24 @@ var file_player_v1_player_proto_depIdxs = []int32{
 	26, // 20: player.v1.Player.ClaimAchievement:input_type -> player.v1.ClaimAchievementRequest
 	27, // 21: player.v1.Player.GetGuide:input_type -> player.v1.GetGuideRequest
 	30, // 22: player.v1.Player.AdvanceGuide:input_type -> player.v1.AdvanceGuideRequest
-	1,  // 23: player.v1.Player.GetProfile:output_type -> player.v1.PlayerProfile
-	1,  // 24: player.v1.Player.AddReward:output_type -> player.v1.PlayerProfile
-	4,  // 25: player.v1.Player.UpdateProgress:output_type -> player.v1.UpdateProgressReply
-	8,  // 26: player.v1.Player.GetProgress:output_type -> player.v1.GetProgressReply
-	10, // 27: player.v1.Player.CheckStageUnlock:output_type -> player.v1.CheckStageUnlockReply
-	13, // 28: player.v1.Player.ClaimStageReward:output_type -> player.v1.ClaimStageRewardReply
-	15, // 29: player.v1.Player.GetSignin:output_type -> player.v1.SigninStatus
-	17, // 30: player.v1.Player.Signin:output_type -> player.v1.SigninReply
-	20, // 31: player.v1.Player.GetQuests:output_type -> player.v1.GetQuestsReply
-	22, // 32: player.v1.Player.ClaimQuest:output_type -> player.v1.ClaimRewardReply
-	25, // 33: player.v1.Player.GetAchievements:output_type -> player.v1.GetAchievementsReply
-	22, // 34: player.v1.Player.ClaimAchievement:output_type -> player.v1.ClaimRewardReply
-	29, // 35: player.v1.Player.GetGuide:output_type -> player.v1.GetGuideReply
-	31, // 36: player.v1.Player.AdvanceGuide:output_type -> player.v1.AdvanceGuideReply
-	23, // [23:37] is the sub-list for method output_type
-	9,  // [9:23] is the sub-list for method input_type
+	32, // 23: player.v1.Player.UpdateProfile:input_type -> player.v1.UpdateProfileRequest
+	1,  // 24: player.v1.Player.GetProfile:output_type -> player.v1.PlayerProfile
+	1,  // 25: player.v1.Player.AddReward:output_type -> player.v1.PlayerProfile
+	4,  // 26: player.v1.Player.UpdateProgress:output_type -> player.v1.UpdateProgressReply
+	8,  // 27: player.v1.Player.GetProgress:output_type -> player.v1.GetProgressReply
+	10, // 28: player.v1.Player.CheckStageUnlock:output_type -> player.v1.CheckStageUnlockReply
+	13, // 29: player.v1.Player.ClaimStageReward:output_type -> player.v1.ClaimStageRewardReply
+	15, // 30: player.v1.Player.GetSignin:output_type -> player.v1.SigninStatus
+	17, // 31: player.v1.Player.Signin:output_type -> player.v1.SigninReply
+	20, // 32: player.v1.Player.GetQuests:output_type -> player.v1.GetQuestsReply
+	22, // 33: player.v1.Player.ClaimQuest:output_type -> player.v1.ClaimRewardReply
+	25, // 34: player.v1.Player.GetAchievements:output_type -> player.v1.GetAchievementsReply
+	22, // 35: player.v1.Player.ClaimAchievement:output_type -> player.v1.ClaimRewardReply
+	29, // 36: player.v1.Player.GetGuide:output_type -> player.v1.GetGuideReply
+	31, // 37: player.v1.Player.AdvanceGuide:output_type -> player.v1.AdvanceGuideReply
+	1,  // 38: player.v1.Player.UpdateProfile:output_type -> player.v1.PlayerProfile
+	24, // [24:39] is the sub-list for method output_type
+	9,  // [9:24] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
 	9,  // [9:9] is the sub-list for extension extendee
 	0,  // [0:9] is the sub-list for field type_name
@@ -2459,7 +2556,7 @@ func file_player_v1_player_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_player_v1_player_proto_rawDesc), len(file_player_v1_player_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   32,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

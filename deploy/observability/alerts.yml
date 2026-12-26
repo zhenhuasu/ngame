@@ -127,6 +127,60 @@ groups:
           summary: "留存奖励发放持续失败"
           description: "metric={{ $labels.__name__ }} 显示签到/任务/成就/引导奖励发放失败，玩家可用同一业务幂等键重试，请检查 wallet/inventory 依赖。"
 
+      - alert: NgameGlobalMailClaimFailures
+        expr: rate(mail_global_claim_total{result="failed"}[5m]) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "全服邮件领取持续失败"
+          description: "全服邮件领取校验或奖励发放失败，玩家重试依赖下游幂等键补齐，请检查 mail/wallet/inventory/player 依赖与日志。"
+
+      - alert: NgameAnnouncementListFailures
+        expr: rate(announcement_list_total{result="failed"}[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "公告列表查询持续失败"
+          description: "公告查询回源或缓存异常，请检查 mail 服务与 global keyspace 连接。"
+
+      - alert: NgameSessionCheckFailOpen
+        expr: rate(gateway_session_check_total{result="fail_open"}[5m]) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "网关会话校验降级放行"
+          description: "account 或 Redis 会话缓存不可用，网关已 fail-open 放行请求，登出/封禁校验暂时失效，请立即检查依赖。"
+
+      - alert: NgameRankSettlementFailures
+        expr: sum by (result) (rate(rank_settlement_total{result="failed"}[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "排行榜赛季结算持续失败"
+          description: "赛季结算发奖或榜单快照落库失败并将在下轮重试，请检查 rank 服务的 MySQL 与 player/wallet/inventory 依赖。"
+
+      - alert: NgameRankScoreAnomaly
+        expr: rate(rank_updates_total{result="rejected"}[5m]) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "排行榜异常分数被持续拦截"
+          description: "battle.settled 事件中的成绩超过上限或非法，rank 已记录 rank_score_anomaly 风控事件，请排查作弊或上游校验异常。"
+
+      - alert: NgameSessionCheckRejectedSpike
+        expr: sum by (result) (rate(gateway_session_check_total{result=~"mismatch|banned"}[5m])) > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "网关会话拒绝速率异常"
+          description: "result={{ $labels.result }} 的会话校验拒绝速率超过 50/s，可能存在批量旧 token 请求或封禁账号重试。"
+
   - name: ngame-messaging
     rules:
       - alert: NgameMQConsumeErrors

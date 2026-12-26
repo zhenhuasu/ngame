@@ -571,5 +571,6 @@ func toProfile(p *model.Player) *playerv1.PlayerProfile {
 		Exp:      p.Exp,
 		Gold:     p.Gold,
 		Diamond:  p.Diamond,
+		Avatar:   p.Avatar,
 	}
 }

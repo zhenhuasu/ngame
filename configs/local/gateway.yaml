@@ -9,6 +9,10 @@ etcd:
 jwt:
   secret: "${JWT_SECRET:-ngame-local-dev-secret-change-me}"
   expire_hours: 24
+  # 校验 JWT sv 与 account.session_version；account/Redis 故障时 fail-open
+  enforce_session_version: true
+  session_local_ttl_seconds: 5
+  session_redis_ttl_seconds: 30
 log:
   level: "info"
   development: true

@@ -21,26 +21,82 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type MailInfo struct {
+type MailItem struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	Content       string                 `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
-	Gold          int64                  `protobuf:"varint,4,opt,name=gold,proto3" json:"gold,omitempty"`
-	Diamond       int64                  `protobuf:"varint,5,opt,name=diamond,proto3" json:"diamond,omitempty"`
-	ItemId        int32                  `protobuf:"varint,6,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
-	ItemCount     int64                  `protobuf:"varint,7,opt,name=item_count,json=itemCount,proto3" json:"item_count,omitempty"`
-	ExpireAt      int64                  `protobuf:"varint,8,opt,name=expire_at,json=expireAt,proto3" json:"expire_at,omitempty"`
-	Read          bool                   `protobuf:"varint,9,opt,name=read,proto3" json:"read,omitempty"`
-	Claimed       bool                   `protobuf:"varint,10,opt,name=claimed,proto3" json:"claimed,omitempty"`
-	CreatedAt     int64                  `protobuf:"varint,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	ItemId        int32                  `protobuf:"varint,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Count         int64                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MailItem) Reset() {
+	*x = MailItem{}
+	mi := &file_mail_v1_mail_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MailItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MailItem) ProtoMessage() {}
+
+func (x *MailItem) ProtoReflect() protoreflect.Message {
+	mi := &file_mail_v1_mail_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MailItem.ProtoReflect.Descriptor instead.
+func (*MailItem) Descriptor() ([]byte, []int) {
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *MailItem) GetItemId() int32 {
+	if x != nil {
+		return x.ItemId
+	}
+	return 0
+}
+
+func (x *MailItem) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type MailInfo struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Title     string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Content   string                 `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
+	Gold      int64                  `protobuf:"varint,4,opt,name=gold,proto3" json:"gold,omitempty"`
+	Diamond   int64                  `protobuf:"varint,5,opt,name=diamond,proto3" json:"diamond,omitempty"`
+	ItemId    int32                  `protobuf:"varint,6,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	ItemCount int64                  `protobuf:"varint,7,opt,name=item_count,json=itemCount,proto3" json:"item_count,omitempty"`
+	ExpireAt  int64                  `protobuf:"varint,8,opt,name=expire_at,json=expireAt,proto3" json:"expire_at,omitempty"`
+	Read      bool                   `protobuf:"varint,9,opt,name=read,proto3" json:"read,omitempty"`
+	Claimed   bool                   `protobuf:"varint,10,opt,name=claimed,proto3" json:"claimed,omitempty"`
+	CreatedAt int64                  `protobuf:"varint,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Exp       int64                  `protobuf:"varint,12,opt,name=exp,proto3" json:"exp,omitempty"`
+	Items     []*MailItem            `protobuf:"bytes,13,rep,name=items,proto3" json:"items,omitempty"`
+	// is_global 标记该邮件来自全服邮件，客户端可据此展示不同样式。
+	IsGlobal      bool `protobuf:"varint,14,opt,name=is_global,json=isGlobal,proto3" json:"is_global,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MailInfo) Reset() {
 	*x = MailInfo{}
-	mi := &file_mail_v1_mail_proto_msgTypes[0]
+	mi := &file_mail_v1_mail_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52,7 +108,7 @@ func (x *MailInfo) String() string {
 func (*MailInfo) ProtoMessage() {}
 
 func (x *MailInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_mail_v1_mail_proto_msgTypes[0]
+	mi := &file_mail_v1_mail_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -65,7 +121,7 @@ func (x *MailInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailInfo.ProtoReflect.Descriptor instead.
 func (*MailInfo) Descriptor() ([]byte, []int) {
-	return file_mail_v1_mail_proto_rawDescGZIP(), []int{0}
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *MailInfo) GetId() int64 {
@@ -145,16 +201,39 @@ func (x *MailInfo) GetCreatedAt() int64 {
 	return 0
 }
 
+func (x *MailInfo) GetExp() int64 {
+	if x != nil {
+		return x.Exp
+	}
+	return 0
+}
+
+func (x *MailInfo) GetItems() []*MailItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *MailInfo) GetIsGlobal() bool {
+	if x != nil {
+		return x.IsGlobal
+	}
+	return false
+}
+
 type ListMailsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	// region 来自 JWT，用于过滤全服邮件 target_region（空或 all 表示全服）。
+	Region        string `protobuf:"bytes,2,opt,name=region,proto3" json:"region,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListMailsRequest) Reset() {
 	*x = ListMailsRequest{}
-	mi := &file_mail_v1_mail_proto_msgTypes[1]
+	mi := &file_mail_v1_mail_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -166,7 +245,7 @@ func (x *ListMailsRequest) String() string {
 func (*ListMailsRequest) ProtoMessage() {}
 
 func (x *ListMailsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mail_v1_mail_proto_msgTypes[1]
+	mi := &file_mail_v1_mail_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -179,7 +258,7 @@ func (x *ListMailsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMailsRequest.ProtoReflect.Descriptor instead.
 func (*ListMailsRequest) Descriptor() ([]byte, []int) {
-	return file_mail_v1_mail_proto_rawDescGZIP(), []int{1}
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ListMailsRequest) GetPlayerId() int64 {
@@ -187,6 +266,13 @@ func (x *ListMailsRequest) GetPlayerId() int64 {
 		return x.PlayerId
 	}
 	return 0
+}
+
+func (x *ListMailsRequest) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
 }
 
 type ListMailsReply struct {
@@ -198,7 +284,7 @@ type ListMailsReply struct {
 
 func (x *ListMailsReply) Reset() {
 	*x = ListMailsReply{}
-	mi := &file_mail_v1_mail_proto_msgTypes[2]
+	mi := &file_mail_v1_mail_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -210,7 +296,7 @@ func (x *ListMailsReply) String() string {
 func (*ListMailsReply) ProtoMessage() {}
 
 func (x *ListMailsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_mail_v1_mail_proto_msgTypes[2]
+	mi := &file_mail_v1_mail_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -223,7 +309,7 @@ func (x *ListMailsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMailsReply.ProtoReflect.Descriptor instead.
 func (*ListMailsReply) Descriptor() ([]byte, []int) {
-	return file_mail_v1_mail_proto_rawDescGZIP(), []int{2}
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListMailsReply) GetMails() []*MailInfo {
@@ -237,13 +323,14 @@ type ReadMailRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
 	MailId        int64                  `protobuf:"varint,2,opt,name=mail_id,json=mailId,proto3" json:"mail_id,omitempty"`
+	Region        string                 `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReadMailRequest) Reset() {
 	*x = ReadMailRequest{}
-	mi := &file_mail_v1_mail_proto_msgTypes[3]
+	mi := &file_mail_v1_mail_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -255,7 +342,7 @@ func (x *ReadMailRequest) String() string {
 func (*ReadMailRequest) ProtoMessage() {}
 
 func (x *ReadMailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mail_v1_mail_proto_msgTypes[3]
+	mi := &file_mail_v1_mail_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -268,7 +355,7 @@ func (x *ReadMailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadMailRequest.ProtoReflect.Descriptor instead.
 func (*ReadMailRequest) Descriptor() ([]byte, []int) {
-	return file_mail_v1_mail_proto_rawDescGZIP(), []int{3}
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ReadMailRequest) GetPlayerId() int64 {
@@ -285,6 +372,13 @@ func (x *ReadMailRequest) GetMailId() int64 {
 	return 0
 }
 
+func (x *ReadMailRequest) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
 type MailReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
@@ -294,7 +388,7 @@ type MailReply struct {
 
 func (x *MailReply) Reset() {
 	*x = MailReply{}
-	mi := &file_mail_v1_mail_proto_msgTypes[4]
+	mi := &file_mail_v1_mail_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -306,7 +400,7 @@ func (x *MailReply) String() string {
 func (*MailReply) ProtoMessage() {}
 
 func (x *MailReply) ProtoReflect() protoreflect.Message {
-	mi := &file_mail_v1_mail_proto_msgTypes[4]
+	mi := &file_mail_v1_mail_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -319,7 +413,7 @@ func (x *MailReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailReply.ProtoReflect.Descriptor instead.
 func (*MailReply) Descriptor() ([]byte, []int) {
-	return file_mail_v1_mail_proto_rawDescGZIP(), []int{4}
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *MailReply) GetOk() bool {
@@ -333,13 +427,14 @@ type ClaimMailRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
 	MailId        int64                  `protobuf:"varint,2,opt,name=mail_id,json=mailId,proto3" json:"mail_id,omitempty"`
+	Region        string                 `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ClaimMailRequest) Reset() {
 	*x = ClaimMailRequest{}
-	mi := &file_mail_v1_mail_proto_msgTypes[5]
+	mi := &file_mail_v1_mail_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -351,7 +446,7 @@ func (x *ClaimMailRequest) String() string {
 func (*ClaimMailRequest) ProtoMessage() {}
 
 func (x *ClaimMailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mail_v1_mail_proto_msgTypes[5]
+	mi := &file_mail_v1_mail_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -364,7 +459,7 @@ func (x *ClaimMailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimMailRequest.ProtoReflect.Descriptor instead.
 func (*ClaimMailRequest) Descriptor() ([]byte, []int) {
-	return file_mail_v1_mail_proto_rawDescGZIP(), []int{5}
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ClaimMailRequest) GetPlayerId() int64 {
@@ -381,6 +476,13 @@ func (x *ClaimMailRequest) GetMailId() int64 {
 	return 0
 }
 
+func (x *ClaimMailRequest) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
 type ClaimMailReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
@@ -389,13 +491,15 @@ type ClaimMailReply struct {
 	ItemId        int32                  `protobuf:"varint,4,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	ItemCount     int64                  `protobuf:"varint,5,opt,name=item_count,json=itemCount,proto3" json:"item_count,omitempty"`
 	Reason        string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
+	Exp           int64                  `protobuf:"varint,7,opt,name=exp,proto3" json:"exp,omitempty"`
+	Items         []*MailItem            `protobuf:"bytes,8,rep,name=items,proto3" json:"items,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ClaimMailReply) Reset() {
 	*x = ClaimMailReply{}
-	mi := &file_mail_v1_mail_proto_msgTypes[6]
+	mi := &file_mail_v1_mail_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -407,7 +511,7 @@ func (x *ClaimMailReply) String() string {
 func (*ClaimMailReply) ProtoMessage() {}
 
 func (x *ClaimMailReply) ProtoReflect() protoreflect.Message {
-	mi := &file_mail_v1_mail_proto_msgTypes[6]
+	mi := &file_mail_v1_mail_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -420,7 +524,7 @@ func (x *ClaimMailReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimMailReply.ProtoReflect.Descriptor instead.
 func (*ClaimMailReply) Descriptor() ([]byte, []int) {
-	return file_mail_v1_mail_proto_rawDescGZIP(), []int{6}
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ClaimMailReply) GetOk() bool {
@@ -465,6 +569,20 @@ func (x *ClaimMailReply) GetReason() string {
 	return ""
 }
 
+func (x *ClaimMailReply) GetExp() int64 {
+	if x != nil {
+		return x.Exp
+	}
+	return 0
+}
+
+func (x *ClaimMailReply) GetItems() []*MailItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 type SendMailRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	PlayerId  int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
@@ -483,7 +601,7 @@ type SendMailRequest struct {
 
 func (x *SendMailRequest) Reset() {
 	*x = SendMailRequest{}
-	mi := &file_mail_v1_mail_proto_msgTypes[7]
+	mi := &file_mail_v1_mail_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -495,7 +613,7 @@ func (x *SendMailRequest) String() string {
 func (*SendMailRequest) ProtoMessage() {}
 
 func (x *SendMailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mail_v1_mail_proto_msgTypes[7]
+	mi := &file_mail_v1_mail_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -508,7 +626,7 @@ func (x *SendMailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMailRequest.ProtoReflect.Descriptor instead.
 func (*SendMailRequest) Descriptor() ([]byte, []int) {
-	return file_mail_v1_mail_proto_rawDescGZIP(), []int{7}
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SendMailRequest) GetPlayerId() int64 {
@@ -583,7 +701,7 @@ type SendMailReply struct {
 
 func (x *SendMailReply) Reset() {
 	*x = SendMailReply{}
-	mi := &file_mail_v1_mail_proto_msgTypes[8]
+	mi := &file_mail_v1_mail_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -595,7 +713,7 @@ func (x *SendMailReply) String() string {
 func (*SendMailReply) ProtoMessage() {}
 
 func (x *SendMailReply) ProtoReflect() protoreflect.Message {
-	mi := &file_mail_v1_mail_proto_msgTypes[8]
+	mi := &file_mail_v1_mail_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -608,7 +726,7 @@ func (x *SendMailReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMailReply.ProtoReflect.Descriptor instead.
 func (*SendMailReply) Descriptor() ([]byte, []int) {
-	return file_mail_v1_mail_proto_rawDescGZIP(), []int{8}
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SendMailReply) GetMailId() int64 {
@@ -618,11 +736,475 @@ func (x *SendMailReply) GetMailId() int64 {
 	return 0
 }
 
+type AnnouncementInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Content       string                 `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
+	StartAt       int64                  `protobuf:"varint,4,opt,name=start_at,json=startAt,proto3" json:"start_at,omitempty"`
+	EndAt         int64                  `protobuf:"varint,5,opt,name=end_at,json=endAt,proto3" json:"end_at,omitempty"`
+	Pinned        bool                   `protobuf:"varint,6,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	Channel       string                 `protobuf:"bytes,7,opt,name=channel,proto3" json:"channel,omitempty"`
+	SortOrder     int32                  `protobuf:"varint,8,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
+	CreatedAt     int64                  `protobuf:"varint,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnouncementInfo) Reset() {
+	*x = AnnouncementInfo{}
+	mi := &file_mail_v1_mail_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnouncementInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnouncementInfo) ProtoMessage() {}
+
+func (x *AnnouncementInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_mail_v1_mail_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnouncementInfo.ProtoReflect.Descriptor instead.
+func (*AnnouncementInfo) Descriptor() ([]byte, []int) {
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *AnnouncementInfo) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *AnnouncementInfo) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *AnnouncementInfo) GetContent() string {
+	if x != nil {
+		return x.Content
+	}
+	return ""
+}
+
+func (x *AnnouncementInfo) GetStartAt() int64 {
+	if x != nil {
+		return x.StartAt
+	}
+	return 0
+}
+
+func (x *AnnouncementInfo) GetEndAt() int64 {
+	if x != nil {
+		return x.EndAt
+	}
+	return 0
+}
+
+func (x *AnnouncementInfo) GetPinned() bool {
+	if x != nil {
+		return x.Pinned
+	}
+	return false
+}
+
+func (x *AnnouncementInfo) GetChannel() string {
+	if x != nil {
+		return x.Channel
+	}
+	return ""
+}
+
+func (x *AnnouncementInfo) GetSortOrder() int32 {
+	if x != nil {
+		return x.SortOrder
+	}
+	return 0
+}
+
+func (x *AnnouncementInfo) GetCreatedAt() int64 {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return 0
+}
+
+type ListAnnouncementsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// channel 为空或 all 时返回所有生效公告；否则包含通用/all 与匹配 channel 的公告。
+	Channel       string `protobuf:"bytes,1,opt,name=channel,proto3" json:"channel,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAnnouncementsRequest) Reset() {
+	*x = ListAnnouncementsRequest{}
+	mi := &file_mail_v1_mail_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAnnouncementsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAnnouncementsRequest) ProtoMessage() {}
+
+func (x *ListAnnouncementsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mail_v1_mail_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAnnouncementsRequest.ProtoReflect.Descriptor instead.
+func (*ListAnnouncementsRequest) Descriptor() ([]byte, []int) {
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ListAnnouncementsRequest) GetChannel() string {
+	if x != nil {
+		return x.Channel
+	}
+	return ""
+}
+
+type ListAnnouncementsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Announcements []*AnnouncementInfo    `protobuf:"bytes,1,rep,name=announcements,proto3" json:"announcements,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAnnouncementsReply) Reset() {
+	*x = ListAnnouncementsReply{}
+	mi := &file_mail_v1_mail_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAnnouncementsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAnnouncementsReply) ProtoMessage() {}
+
+func (x *ListAnnouncementsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_mail_v1_mail_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAnnouncementsReply.ProtoReflect.Descriptor instead.
+func (*ListAnnouncementsReply) Descriptor() ([]byte, []int) {
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ListAnnouncementsReply) GetAnnouncements() []*AnnouncementInfo {
+	if x != nil {
+		return x.Announcements
+	}
+	return nil
+}
+
+type CreateGlobalMailRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Title         string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	Content       string                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	RewardJson    string                 `protobuf:"bytes,3,opt,name=reward_json,json=rewardJson,proto3" json:"reward_json,omitempty"`
+	StartAt       int64                  `protobuf:"varint,4,opt,name=start_at,json=startAt,proto3" json:"start_at,omitempty"`
+	ExpireAt      int64                  `protobuf:"varint,5,opt,name=expire_at,json=expireAt,proto3" json:"expire_at,omitempty"`
+	TargetRegion  string                 `protobuf:"bytes,6,opt,name=target_region,json=targetRegion,proto3" json:"target_region,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateGlobalMailRequest) Reset() {
+	*x = CreateGlobalMailRequest{}
+	mi := &file_mail_v1_mail_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateGlobalMailRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateGlobalMailRequest) ProtoMessage() {}
+
+func (x *CreateGlobalMailRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mail_v1_mail_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateGlobalMailRequest.ProtoReflect.Descriptor instead.
+func (*CreateGlobalMailRequest) Descriptor() ([]byte, []int) {
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *CreateGlobalMailRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *CreateGlobalMailRequest) GetContent() string {
+	if x != nil {
+		return x.Content
+	}
+	return ""
+}
+
+func (x *CreateGlobalMailRequest) GetRewardJson() string {
+	if x != nil {
+		return x.RewardJson
+	}
+	return ""
+}
+
+func (x *CreateGlobalMailRequest) GetStartAt() int64 {
+	if x != nil {
+		return x.StartAt
+	}
+	return 0
+}
+
+func (x *CreateGlobalMailRequest) GetExpireAt() int64 {
+	if x != nil {
+		return x.ExpireAt
+	}
+	return 0
+}
+
+func (x *CreateGlobalMailRequest) GetTargetRegion() string {
+	if x != nil {
+		return x.TargetRegion
+	}
+	return ""
+}
+
+type CreateGlobalMailReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateGlobalMailReply) Reset() {
+	*x = CreateGlobalMailReply{}
+	mi := &file_mail_v1_mail_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateGlobalMailReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateGlobalMailReply) ProtoMessage() {}
+
+func (x *CreateGlobalMailReply) ProtoReflect() protoreflect.Message {
+	mi := &file_mail_v1_mail_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateGlobalMailReply.ProtoReflect.Descriptor instead.
+func (*CreateGlobalMailReply) Descriptor() ([]byte, []int) {
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *CreateGlobalMailReply) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+type CreateAnnouncementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Title         string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	Content       string                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	StartAt       int64                  `protobuf:"varint,3,opt,name=start_at,json=startAt,proto3" json:"start_at,omitempty"`
+	EndAt         int64                  `protobuf:"varint,4,opt,name=end_at,json=endAt,proto3" json:"end_at,omitempty"`
+	Pinned        bool                   `protobuf:"varint,5,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	Channel       string                 `protobuf:"bytes,6,opt,name=channel,proto3" json:"channel,omitempty"`
+	SortOrder     int32                  `protobuf:"varint,7,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAnnouncementRequest) Reset() {
+	*x = CreateAnnouncementRequest{}
+	mi := &file_mail_v1_mail_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAnnouncementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAnnouncementRequest) ProtoMessage() {}
+
+func (x *CreateAnnouncementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mail_v1_mail_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAnnouncementRequest.ProtoReflect.Descriptor instead.
+func (*CreateAnnouncementRequest) Descriptor() ([]byte, []int) {
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *CreateAnnouncementRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *CreateAnnouncementRequest) GetContent() string {
+	if x != nil {
+		return x.Content
+	}
+	return ""
+}
+
+func (x *CreateAnnouncementRequest) GetStartAt() int64 {
+	if x != nil {
+		return x.StartAt
+	}
+	return 0
+}
+
+func (x *CreateAnnouncementRequest) GetEndAt() int64 {
+	if x != nil {
+		return x.EndAt
+	}
+	return 0
+}
+
+func (x *CreateAnnouncementRequest) GetPinned() bool {
+	if x != nil {
+		return x.Pinned
+	}
+	return false
+}
+
+func (x *CreateAnnouncementRequest) GetChannel() string {
+	if x != nil {
+		return x.Channel
+	}
+	return ""
+}
+
+func (x *CreateAnnouncementRequest) GetSortOrder() int32 {
+	if x != nil {
+		return x.SortOrder
+	}
+	return 0
+}
+
+type CreateAnnouncementReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAnnouncementReply) Reset() {
+	*x = CreateAnnouncementReply{}
+	mi := &file_mail_v1_mail_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAnnouncementReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAnnouncementReply) ProtoMessage() {}
+
+func (x *CreateAnnouncementReply) ProtoReflect() protoreflect.Message {
+	mi := &file_mail_v1_mail_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAnnouncementReply.ProtoReflect.Descriptor instead.
+func (*CreateAnnouncementReply) Descriptor() ([]byte, []int) {
+	return file_mail_v1_mail_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *CreateAnnouncementReply) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
 var File_mail_v1_mail_proto protoreflect.FileDescriptor
 
 const file_mail_v1_mail_proto_rawDesc = "" +
 	"\n" +
-	"\x12mail/v1/mail.proto\x12\amail.v1\"\x9a\x02\n" +
+	"\x12mail/v1/mail.proto\x12\amail.v1\"9\n" +
+	"\bMailItem\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\x05R\x06itemId\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\"\xf2\x02\n" +
 	"\bMailInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
@@ -637,19 +1219,25 @@ const file_mail_v1_mail_proto_rawDesc = "" +
 	"\aclaimed\x18\n" +
 	" \x01(\bR\aclaimed\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\v \x01(\x03R\tcreatedAt\"/\n" +
+	"created_at\x18\v \x01(\x03R\tcreatedAt\x12\x10\n" +
+	"\x03exp\x18\f \x01(\x03R\x03exp\x12'\n" +
+	"\x05items\x18\r \x03(\v2\x11.mail.v1.MailItemR\x05items\x12\x1b\n" +
+	"\tis_global\x18\x0e \x01(\bR\bisGlobal\"G\n" +
 	"\x10ListMailsRequest\x12\x1b\n" +
-	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"9\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x16\n" +
+	"\x06region\x18\x02 \x01(\tR\x06region\"9\n" +
 	"\x0eListMailsReply\x12'\n" +
-	"\x05mails\x18\x01 \x03(\v2\x11.mail.v1.MailInfoR\x05mails\"G\n" +
+	"\x05mails\x18\x01 \x03(\v2\x11.mail.v1.MailInfoR\x05mails\"_\n" +
 	"\x0fReadMailRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x17\n" +
-	"\amail_id\x18\x02 \x01(\x03R\x06mailId\"\x1b\n" +
+	"\amail_id\x18\x02 \x01(\x03R\x06mailId\x12\x16\n" +
+	"\x06region\x18\x03 \x01(\tR\x06region\"\x1b\n" +
 	"\tMailReply\x12\x0e\n" +
-	"\x02ok\x18\x01 \x01(\bR\x02ok\"H\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"`\n" +
 	"\x10ClaimMailRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x17\n" +
-	"\amail_id\x18\x02 \x01(\x03R\x06mailId\"\x9e\x01\n" +
+	"\amail_id\x18\x02 \x01(\x03R\x06mailId\x12\x16\n" +
+	"\x06region\x18\x03 \x01(\tR\x06region\"\xd9\x01\n" +
 	"\x0eClaimMailReply\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x12\n" +
 	"\x04gold\x18\x02 \x01(\x03R\x04gold\x12\x18\n" +
@@ -657,7 +1245,9 @@ const file_mail_v1_mail_proto_rawDesc = "" +
 	"\aitem_id\x18\x04 \x01(\x05R\x06itemId\x12\x1d\n" +
 	"\n" +
 	"item_count\x18\x05 \x01(\x03R\titemCount\x12\x16\n" +
-	"\x06reason\x18\x06 \x01(\tR\x06reason\"\xf8\x01\n" +
+	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x10\n" +
+	"\x03exp\x18\a \x01(\x03R\x03exp\x12'\n" +
+	"\x05items\x18\b \x03(\v2\x11.mail.v1.MailItemR\x05items\"\xf8\x01\n" +
 	"\x0fSendMailRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
@@ -670,12 +1260,52 @@ const file_mail_v1_mail_proto_rawDesc = "" +
 	"\texpire_at\x18\b \x01(\x03R\bexpireAt\x12\x15\n" +
 	"\x06biz_id\x18\t \x01(\tR\x05bizId\"(\n" +
 	"\rSendMailReply\x12\x17\n" +
-	"\amail_id\x18\x01 \x01(\x03R\x06mailId2\x80\x02\n" +
+	"\amail_id\x18\x01 \x01(\x03R\x06mailId\"\xf4\x01\n" +
+	"\x10AnnouncementInfo\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
+	"\acontent\x18\x03 \x01(\tR\acontent\x12\x19\n" +
+	"\bstart_at\x18\x04 \x01(\x03R\astartAt\x12\x15\n" +
+	"\x06end_at\x18\x05 \x01(\x03R\x05endAt\x12\x16\n" +
+	"\x06pinned\x18\x06 \x01(\bR\x06pinned\x12\x18\n" +
+	"\achannel\x18\a \x01(\tR\achannel\x12\x1d\n" +
+	"\n" +
+	"sort_order\x18\b \x01(\x05R\tsortOrder\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\t \x01(\x03R\tcreatedAt\"4\n" +
+	"\x18ListAnnouncementsRequest\x12\x18\n" +
+	"\achannel\x18\x01 \x01(\tR\achannel\"Y\n" +
+	"\x16ListAnnouncementsReply\x12?\n" +
+	"\rannouncements\x18\x01 \x03(\v2\x19.mail.v1.AnnouncementInfoR\rannouncements\"\xc7\x01\n" +
+	"\x17CreateGlobalMailRequest\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\tR\acontent\x12\x1f\n" +
+	"\vreward_json\x18\x03 \x01(\tR\n" +
+	"rewardJson\x12\x19\n" +
+	"\bstart_at\x18\x04 \x01(\x03R\astartAt\x12\x1b\n" +
+	"\texpire_at\x18\x05 \x01(\x03R\bexpireAt\x12#\n" +
+	"\rtarget_region\x18\x06 \x01(\tR\ftargetRegion\"'\n" +
+	"\x15CreateGlobalMailReply\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"\xce\x01\n" +
+	"\x19CreateAnnouncementRequest\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\tR\acontent\x12\x19\n" +
+	"\bstart_at\x18\x03 \x01(\x03R\astartAt\x12\x15\n" +
+	"\x06end_at\x18\x04 \x01(\x03R\x05endAt\x12\x16\n" +
+	"\x06pinned\x18\x05 \x01(\bR\x06pinned\x12\x18\n" +
+	"\achannel\x18\x06 \x01(\tR\achannel\x12\x1d\n" +
+	"\n" +
+	"sort_order\x18\a \x01(\x05R\tsortOrder\")\n" +
+	"\x17CreateAnnouncementReply\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id2\x8b\x04\n" +
 	"\x04Mail\x12?\n" +
 	"\tListMails\x12\x19.mail.v1.ListMailsRequest\x1a\x17.mail.v1.ListMailsReply\x128\n" +
 	"\bReadMail\x12\x18.mail.v1.ReadMailRequest\x1a\x12.mail.v1.MailReply\x12?\n" +
 	"\tClaimMail\x12\x19.mail.v1.ClaimMailRequest\x1a\x17.mail.v1.ClaimMailReply\x12<\n" +
-	"\bSendMail\x12\x18.mail.v1.SendMailRequest\x1a\x16.mail.v1.SendMailReplyB!Z\x1fngame/api/gen/go/mail/v1;mailv1b\x06proto3"
+	"\bSendMail\x12\x18.mail.v1.SendMailRequest\x1a\x16.mail.v1.SendMailReply\x12W\n" +
+	"\x11ListAnnouncements\x12!.mail.v1.ListAnnouncementsRequest\x1a\x1f.mail.v1.ListAnnouncementsReply\x12T\n" +
+	"\x10CreateGlobalMail\x12 .mail.v1.CreateGlobalMailRequest\x1a\x1e.mail.v1.CreateGlobalMailReply\x12Z\n" +
+	"\x12CreateAnnouncement\x12\".mail.v1.CreateAnnouncementRequest\x1a .mail.v1.CreateAnnouncementReplyB!Z\x1fngame/api/gen/go/mail/v1;mailv1b\x06proto3"
 
 var (
 	file_mail_v1_mail_proto_rawDescOnce sync.Once
@@ -689,33 +1319,50 @@ func file_mail_v1_mail_proto_rawDescGZIP() []byte {
 	return file_mail_v1_mail_proto_rawDescData
 }
 
-var file_mail_v1_mail_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_mail_v1_mail_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_mail_v1_mail_proto_goTypes = []any{
-	(*MailInfo)(nil),         // 0: mail.v1.MailInfo
-	(*ListMailsRequest)(nil), // 1: mail.v1.ListMailsRequest
-	(*ListMailsReply)(nil),   // 2: mail.v1.ListMailsReply
-	(*ReadMailRequest)(nil),  // 3: mail.v1.ReadMailRequest
-	(*MailReply)(nil),        // 4: mail.v1.MailReply
-	(*ClaimMailRequest)(nil), // 5: mail.v1.ClaimMailRequest
-	(*ClaimMailReply)(nil),   // 6: mail.v1.ClaimMailReply
-	(*SendMailRequest)(nil),  // 7: mail.v1.SendMailRequest
-	(*SendMailReply)(nil),    // 8: mail.v1.SendMailReply
+	(*MailItem)(nil),                  // 0: mail.v1.MailItem
+	(*MailInfo)(nil),                  // 1: mail.v1.MailInfo
+	(*ListMailsRequest)(nil),          // 2: mail.v1.ListMailsRequest
+	(*ListMailsReply)(nil),            // 3: mail.v1.ListMailsReply
+	(*ReadMailRequest)(nil),           // 4: mail.v1.ReadMailRequest
+	(*MailReply)(nil),                 // 5: mail.v1.MailReply
+	(*ClaimMailRequest)(nil),          // 6: mail.v1.ClaimMailRequest
+	(*ClaimMailReply)(nil),            // 7: mail.v1.ClaimMailReply
+	(*SendMailRequest)(nil),           // 8: mail.v1.SendMailRequest
+	(*SendMailReply)(nil),             // 9: mail.v1.SendMailReply
+	(*AnnouncementInfo)(nil),          // 10: mail.v1.AnnouncementInfo
+	(*ListAnnouncementsRequest)(nil),  // 11: mail.v1.ListAnnouncementsRequest
+	(*ListAnnouncementsReply)(nil),    // 12: mail.v1.ListAnnouncementsReply
+	(*CreateGlobalMailRequest)(nil),   // 13: mail.v1.CreateGlobalMailRequest
+	(*CreateGlobalMailReply)(nil),     // 14: mail.v1.CreateGlobalMailReply
+	(*CreateAnnouncementRequest)(nil), // 15: mail.v1.CreateAnnouncementRequest
+	(*CreateAnnouncementReply)(nil),   // 16: mail.v1.CreateAnnouncementReply
 }
 var file_mail_v1_mail_proto_depIdxs = []int32{
-	0, // 0: mail.v1.ListMailsReply.mails:type_name -> mail.v1.MailInfo
-	1, // 1: mail.v1.Mail.ListMails:input_type -> mail.v1.ListMailsRequest
-	3, // 2: mail.v1.Mail.ReadMail:input_type -> mail.v1.ReadMailRequest
-	5, // 3: mail.v1.Mail.ClaimMail:input_type -> mail.v1.ClaimMailRequest
-	7, // 4: mail.v1.Mail.SendMail:input_type -> mail.v1.SendMailRequest
-	2, // 5: mail.v1.Mail.ListMails:output_type -> mail.v1.ListMailsReply
-	4, // 6: mail.v1.Mail.ReadMail:output_type -> mail.v1.MailReply
-	6, // 7: mail.v1.Mail.ClaimMail:output_type -> mail.v1.ClaimMailReply
-	8, // 8: mail.v1.Mail.SendMail:output_type -> mail.v1.SendMailReply
-	5, // [5:9] is the sub-list for method output_type
-	1, // [1:5] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	0,  // 0: mail.v1.MailInfo.items:type_name -> mail.v1.MailItem
+	1,  // 1: mail.v1.ListMailsReply.mails:type_name -> mail.v1.MailInfo
+	0,  // 2: mail.v1.ClaimMailReply.items:type_name -> mail.v1.MailItem
+	10, // 3: mail.v1.ListAnnouncementsReply.announcements:type_name -> mail.v1.AnnouncementInfo
+	2,  // 4: mail.v1.Mail.ListMails:input_type -> mail.v1.ListMailsRequest
+	4,  // 5: mail.v1.Mail.ReadMail:input_type -> mail.v1.ReadMailRequest
+	6,  // 6: mail.v1.Mail.ClaimMail:input_type -> mail.v1.ClaimMailRequest
+	8,  // 7: mail.v1.Mail.SendMail:input_type -> mail.v1.SendMailRequest
+	11, // 8: mail.v1.Mail.ListAnnouncements:input_type -> mail.v1.ListAnnouncementsRequest
+	13, // 9: mail.v1.Mail.CreateGlobalMail:input_type -> mail.v1.CreateGlobalMailRequest
+	15, // 10: mail.v1.Mail.CreateAnnouncement:input_type -> mail.v1.CreateAnnouncementRequest
+	3,  // 11: mail.v1.Mail.ListMails:output_type -> mail.v1.ListMailsReply
+	5,  // 12: mail.v1.Mail.ReadMail:output_type -> mail.v1.MailReply
+	7,  // 13: mail.v1.Mail.ClaimMail:output_type -> mail.v1.ClaimMailReply
+	9,  // 14: mail.v1.Mail.SendMail:output_type -> mail.v1.SendMailReply
+	12, // 15: mail.v1.Mail.ListAnnouncements:output_type -> mail.v1.ListAnnouncementsReply
+	14, // 16: mail.v1.Mail.CreateGlobalMail:output_type -> mail.v1.CreateGlobalMailReply
+	16, // 17: mail.v1.Mail.CreateAnnouncement:output_type -> mail.v1.CreateAnnouncementReply
+	11, // [11:18] is the sub-list for method output_type
+	4,  // [4:11] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_mail_v1_mail_proto_init() }
@@ -729,7 +1376,7 @@ func file_mail_v1_mail_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mail_v1_mail_proto_rawDesc), len(file_mail_v1_mail_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

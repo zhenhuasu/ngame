@@ -157,11 +157,20 @@ services:
     command: ["-config", "/configs/local/rank.yaml"]
     environment: *common-env
     depends_on:
+      mysql:
+        condition: service_healthy
       redis:
         condition: service_healthy
       etcd:
         condition: service_started
       nats:
+        condition: service_started
+      # 赛季结算发奖依赖 wallet/player/inventory gRPC（懒连接，仅要求进程先起）
+      wallet:
+        condition: service_started
+      player:
+        condition: service_started
+      inventory:
         condition: service_started
 
   # presence 仅依赖 Redis：在线心跳与人数统计，数据可丢失/重建
@@ -212,6 +221,11 @@ services:
       nats:
         condition: service_started
       wallet:
+        condition: service_started
+      # 领取全服/个人邮件经验与道具依赖 player/inventory gRPC（懒连接，仅要求进程先起）
+      player:
+        condition: service_started
+      inventory:
         condition: service_started
 
   payment:

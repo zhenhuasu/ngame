@@ -11,6 +11,8 @@ mysql:
   max_open: 50
   max_idle: 10
   max_lifetime: 3600
+  # 本地自动建表并写入默认赛季，便于冒烟直接体验赛季榜
+  auto_migrate: true
 redis:
   addr: "${REDIS_ADDR:-127.0.0.1:6379}"
   password: "${REDIS_PASSWORD:-}"
@@ -43,6 +45,15 @@ circuitbreaker:
   timeout_seconds: 10
   failure_ratio: 0.5
   min_requests: 10
+
+# 排行榜赛季：本地缩短结算扫描周期，便于冒烟快速验证到期结算与重试
+rank:
+  settlement_interval_seconds: 1
+  settlement_lock_ttl_seconds: 30
+  config_refresh_seconds: 5
+  max_stars_per_stage: 3
+  max_stage_score: 3000000
+  max_total_stars: 1000000
 
 # 消息中间件：本地默认 NATS，设置 MQ_DRIVER=kafka 可切换到 Kafka
 mq:

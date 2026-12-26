@@ -19,18 +19,36 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Rank_UpdateScore_FullMethodName = "/rank.v1.Rank/UpdateScore"
-	Rank_GetTop_FullMethodName      = "/rank.v1.Rank/GetTop"
+	Rank_UpdateScore_FullMethodName         = "/rank.v1.Rank/UpdateScore"
+	Rank_GetTop_FullMethodName              = "/rank.v1.Rank/GetTop"
+	Rank_GetSeasonRank_FullMethodName       = "/rank.v1.Rank/GetSeasonRank"
+	Rank_ListSeasonSnapshots_FullMethodName = "/rank.v1.Rank/ListSeasonSnapshots"
+	Rank_CreateSeason_FullMethodName        = "/rank.v1.Rank/CreateSeason"
+	Rank_UpdateSeasonStatus_FullMethodName  = "/rank.v1.Rank/UpdateSeasonStatus"
+	Rank_ListSeasons_FullMethodName         = "/rank.v1.Rank/ListSeasons"
+	Rank_SettleSeason_FullMethodName        = "/rank.v1.Rank/SettleSeason"
 )
 
 // RankClient is the client API for Rank service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Rank 管理关卡排行榜。
+// Rank 管理关卡/赛季排行榜与赛季结算。
 type RankClient interface {
 	UpdateScore(ctx context.Context, in *UpdateScoreRequest, opts ...grpc.CallOption) (*UpdateScoreReply, error)
 	GetTop(ctx context.Context, in *GetTopRequest, opts ...grpc.CallOption) (*GetTopReply, error)
+	// GetSeasonRank 查询赛季多维榜（总星级榜/关卡榜/模式榜）及玩家自身排名。
+	GetSeasonRank(ctx context.Context, in *GetSeasonRankRequest, opts ...grpc.CallOption) (*GetSeasonRankReply, error)
+	// ListSeasonSnapshots 分页查询赛季结算后落库的历史榜单快照。
+	ListSeasonSnapshots(ctx context.Context, in *ListSeasonSnapshotsRequest, opts ...grpc.CallOption) (*ListSeasonSnapshotsReply, error)
+	// CreateSeason 管理端创建赛季配置。
+	CreateSeason(ctx context.Context, in *CreateSeasonRequest, opts ...grpc.CallOption) (*CreateSeasonReply, error)
+	// UpdateSeasonStatus 管理端启用/下架赛季（active/disabled），已结算赛季不可变更。
+	UpdateSeasonStatus(ctx context.Context, in *UpdateSeasonStatusRequest, opts ...grpc.CallOption) (*UpdateSeasonStatusReply, error)
+	// ListSeasons 查询赛季配置列表。
+	ListSeasons(ctx context.Context, in *ListSeasonsRequest, opts ...grpc.CallOption) (*ListSeasonsReply, error)
+	// SettleSeason 手动触发已结束赛季结算（与后台任务同一幂等流程）。
+	SettleSeason(ctx context.Context, in *SettleSeasonRequest, opts ...grpc.CallOption) (*SettleSeasonReply, error)
 }
 
 type rankClient struct {
@@ -61,14 +79,86 @@ func (c *rankClient) GetTop(ctx context.Context, in *GetTopRequest, opts ...grpc
 	return out, nil
 }
 
+func (c *rankClient) GetSeasonRank(ctx context.Context, in *GetSeasonRankRequest, opts ...grpc.CallOption) (*GetSeasonRankReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSeasonRankReply)
+	err := c.cc.Invoke(ctx, Rank_GetSeasonRank_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *rankClient) ListSeasonSnapshots(ctx context.Context, in *ListSeasonSnapshotsRequest, opts ...grpc.CallOption) (*ListSeasonSnapshotsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSeasonSnapshotsReply)
+	err := c.cc.Invoke(ctx, Rank_ListSeasonSnapshots_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *rankClient) CreateSeason(ctx context.Context, in *CreateSeasonRequest, opts ...grpc.CallOption) (*CreateSeasonReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateSeasonReply)
+	err := c.cc.Invoke(ctx, Rank_CreateSeason_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *rankClient) UpdateSeasonStatus(ctx context.Context, in *UpdateSeasonStatusRequest, opts ...grpc.CallOption) (*UpdateSeasonStatusReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateSeasonStatusReply)
+	err := c.cc.Invoke(ctx, Rank_UpdateSeasonStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *rankClient) ListSeasons(ctx context.Context, in *ListSeasonsRequest, opts ...grpc.CallOption) (*ListSeasonsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSeasonsReply)
+	err := c.cc.Invoke(ctx, Rank_ListSeasons_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *rankClient) SettleSeason(ctx context.Context, in *SettleSeasonRequest, opts ...grpc.CallOption) (*SettleSeasonReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SettleSeasonReply)
+	err := c.cc.Invoke(ctx, Rank_SettleSeason_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RankServer is the server API for Rank service.
 // All implementations must embed UnimplementedRankServer
 // for forward compatibility.
 //
-// Rank 管理关卡排行榜。
+// Rank 管理关卡/赛季排行榜与赛季结算。
 type RankServer interface {
 	UpdateScore(context.Context, *UpdateScoreRequest) (*UpdateScoreReply, error)
 	GetTop(context.Context, *GetTopRequest) (*GetTopReply, error)
+	// GetSeasonRank 查询赛季多维榜（总星级榜/关卡榜/模式榜）及玩家自身排名。
+	GetSeasonRank(context.Context, *GetSeasonRankRequest) (*GetSeasonRankReply, error)
+	// ListSeasonSnapshots 分页查询赛季结算后落库的历史榜单快照。
+	ListSeasonSnapshots(context.Context, *ListSeasonSnapshotsRequest) (*ListSeasonSnapshotsReply, error)
+	// CreateSeason 管理端创建赛季配置。
+	CreateSeason(context.Context, *CreateSeasonRequest) (*CreateSeasonReply, error)
+	// UpdateSeasonStatus 管理端启用/下架赛季（active/disabled），已结算赛季不可变更。
+	UpdateSeasonStatus(context.Context, *UpdateSeasonStatusRequest) (*UpdateSeasonStatusReply, error)
+	// ListSeasons 查询赛季配置列表。
+	ListSeasons(context.Context, *ListSeasonsRequest) (*ListSeasonsReply, error)
+	// SettleSeason 手动触发已结束赛季结算（与后台任务同一幂等流程）。
+	SettleSeason(context.Context, *SettleSeasonRequest) (*SettleSeasonReply, error)
 	mustEmbedUnimplementedRankServer()
 }
 
@@ -84,6 +174,24 @@ func (UnimplementedRankServer) UpdateScore(context.Context, *UpdateScoreRequest)
 }
 func (UnimplementedRankServer) GetTop(context.Context, *GetTopRequest) (*GetTopReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetTop not implemented")
+}
+func (UnimplementedRankServer) GetSeasonRank(context.Context, *GetSeasonRankRequest) (*GetSeasonRankReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSeasonRank not implemented")
+}
+func (UnimplementedRankServer) ListSeasonSnapshots(context.Context, *ListSeasonSnapshotsRequest) (*ListSeasonSnapshotsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSeasonSnapshots not implemented")
+}
+func (UnimplementedRankServer) CreateSeason(context.Context, *CreateSeasonRequest) (*CreateSeasonReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateSeason not implemented")
+}
+func (UnimplementedRankServer) UpdateSeasonStatus(context.Context, *UpdateSeasonStatusRequest) (*UpdateSeasonStatusReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateSeasonStatus not implemented")
+}
+func (UnimplementedRankServer) ListSeasons(context.Context, *ListSeasonsRequest) (*ListSeasonsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSeasons not implemented")
+}
+func (UnimplementedRankServer) SettleSeason(context.Context, *SettleSeasonRequest) (*SettleSeasonReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method SettleSeason not implemented")
 }
 func (UnimplementedRankServer) mustEmbedUnimplementedRankServer() {}
 func (UnimplementedRankServer) testEmbeddedByValue()              {}
@@ -142,6 +250,114 @@ func _Rank_GetTop_Handler(srv interface{}, ctx context.Context, dec func(interfa
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Rank_GetSeasonRank_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSeasonRankRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RankServer).GetSeasonRank(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Rank_GetSeasonRank_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RankServer).GetSeasonRank(ctx, req.(*GetSeasonRankRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Rank_ListSeasonSnapshots_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSeasonSnapshotsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RankServer).ListSeasonSnapshots(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Rank_ListSeasonSnapshots_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RankServer).ListSeasonSnapshots(ctx, req.(*ListSeasonSnapshotsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Rank_CreateSeason_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateSeasonRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RankServer).CreateSeason(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Rank_CreateSeason_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RankServer).CreateSeason(ctx, req.(*CreateSeasonRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Rank_UpdateSeasonStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateSeasonStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RankServer).UpdateSeasonStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Rank_UpdateSeasonStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RankServer).UpdateSeasonStatus(ctx, req.(*UpdateSeasonStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Rank_ListSeasons_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSeasonsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RankServer).ListSeasons(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Rank_ListSeasons_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RankServer).ListSeasons(ctx, req.(*ListSeasonsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Rank_SettleSeason_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SettleSeasonRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RankServer).SettleSeason(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Rank_SettleSeason_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RankServer).SettleSeason(ctx, req.(*SettleSeasonRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Rank_ServiceDesc is the grpc.ServiceDesc for Rank service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -156,6 +372,30 @@ var Rank_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetTop",
 			Handler:    _Rank_GetTop_Handler,
+		},
+		{
+			MethodName: "GetSeasonRank",
+			Handler:    _Rank_GetSeasonRank_Handler,
+		},
+		{
+			MethodName: "ListSeasonSnapshots",
+			Handler:    _Rank_ListSeasonSnapshots_Handler,
+		},
+		{
+			MethodName: "CreateSeason",
+			Handler:    _Rank_CreateSeason_Handler,
+		},
+		{
+			MethodName: "UpdateSeasonStatus",
+			Handler:    _Rank_UpdateSeasonStatus_Handler,
+		},
+		{
+			MethodName: "ListSeasons",
+			Handler:    _Rank_ListSeasons_Handler,
+		},
+		{
+			MethodName: "SettleSeason",
+			Handler:    _Rank_SettleSeason_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

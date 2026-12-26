@@ -32,13 +32,15 @@
      --vschema-file deploy/vitess/vschema.json player_sharded
    ```
    将 `player_sharded` 的 VSchema 应用后，再对 `global` keyspace 应用其表定义。
-3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`、`0003_phase1_playable.sql`、`0004_phase2_engine.sql`、`0005_phase2_retention.sql`；新库直接使用 `schema/*.sql`。
+3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`、`0003_phase1_playable.sql`、`0004_phase2_engine.sql`、`0005_phase2_retention.sql`、`0006_phase2_ops_account.sql`、`0007_phase2_rank_season.sql`；新库直接使用 `schema/*.sql`。
 4. 修改服务配置：DSN 的 database 段按服务指向对应 keyspace，`auto_migrate: false`：
    - `player_sharded`：`player`、`battle`、`inventory`、`mail`、`wallet`、`shop`、`reconcile`；
-   - `global`：`account`、`config`、`payment`。
+   - `global`：`account`、`config`、`payment`、`rank`。
 
    阶段一新增表路由：`player_sharded` 包含 `stage_reward_claim`、`tower_upgrade_ledger`、`item_use_ledger`、`diamond_account`、`diamond_ledger`、`shop_order`、`shop_purchase_limit`；`global` 包含 `stage_meta`、`tower_level_config`、`shop_product`、`item_config`（`vschema.json` 已更新）。
    阶段二批次 2 新增表路由：`player_sharded` 包含 `player_signin`、`player_quest_progress`、`player_guide`、`player_event_ledger`（均以 `player_id` 为分片键）；`global` 包含 `signin_config`、`quest_config`、`achievement_config`、`guide_config`。
+   阶段二批次 3 新增表路由：`player_sharded` 包含 `global_mail_claim`（主键 `player_id, global_mail_id`）；`global` 包含 `global_mail`、`announcement`。`mail` 服务同时使用两类 keyspace：`mysql.dsn` 指向 `player_sharded`，`mysql.global_dsn` 指向 `global`；未配置 `global_dsn` 时回退复用 `dsn`（本地单库）。全服邮件领取状态清理任务先查 `global.global_mail` 过期 ID，再按 `global_mail_id IN (...)` 删除 `global_mail_claim`；该 DELETE 无 `player_id` 会广播全部分片，属于低频后台批处理（每批 500 个 ID），启用 `retention.global_mail_claim_days` 前请评估分片数。
+   阶段二批次 4 新增表路由：`global` 包含 `rank_season`、`rank_season_reward`、`rank_season_snapshot`；`rank` 服务只访问 `global` keyspace（`mysql.dsn` 指向 `global`），排行榜实时榜仍在 Redis。
 
    ```yaml
    # 以玩家维度服务为例
@@ -50,7 +52,7 @@
    `battle` 同时需要写 `global.outbox_event`：其默认库为 `player_sharded`，通过
    `mysql.outbox_table: "global.outbox_event"`（或环境变量 `MYSQL_OUTBOX_TABLE=global.outbox_event`）
    生成限定表名 SQL，GORM 会按 `` `global`.`outbox_event` `` 路由到未分片 keyspace。
-   其他服务只访问单一 keyspace，无需额外配置。
+   除 `mail` 同时读取 `global`（`global_mail`/`announcement`）与 `player_sharded`（`mail`/`player_mail`/`global_mail_claim`）外，其他服务只访问单一 keyspace，无需额外配置。
 
    所有玩家维度查询都已带 `player_id`/`id` 条件（邮件查询、幂等发件、唯一约束均已按玩家维度调整），
    VTGate 可直接路由到单分片。
@@ -66,6 +68,8 @@
 - **邮件**：`mail` 表已增加 `player_id` 并作为幂等唯一键 `(player_id, biz_id)` 的第一列；
   `player_mail` 唯一键为 `(player_id, mail_id)`，与分片键一致。
 - **留存**：`player_signin`、`player_quest_progress`、`player_guide`、`player_event_ledger` 所有查询均带 `player_id`，主键均以 `player_id` 为第一列，可单分片路由。
+- **全服邮件与公告**：`global_mail`/`announcement` 位于 `global` 未分片 keyspace，按主键/状态查询；`global_mail_claim` 位于 `player_sharded`，按 `(player_id, global_mail_id)` 主键单分片读写，不跨分片查询。
+- **赛季排行榜**：`rank_season`、`rank_season_reward`、`rank_season_snapshot` 均位于 `global` 未分片 keyspace，分别按赛季 ID、`(season_id, player_id)` 唯一键与 `(season_id, board, board_key, board_rank)` 唯一键查询；结算扫描只命中到期且未结算的少量赛季。
 - **自增主键**：`reward_ledger`、`inventory_ledger`、`gold_ledger`、`mail`、`player_mail` 仍使用自增 ID，
   在 Vitess sharded keyspace 中需要配置 sequence（或由后续改造改用雪花 ID）。若未配置 sequence，
   上线前应切换为应用层 ID。

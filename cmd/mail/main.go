@@ -24,6 +24,7 @@ import (
 	"ngame/pkg/config"
 	"ngame/pkg/event"
 	"ngame/pkg/grpcx"
+	"ngame/pkg/idgen"
 	zlog "ngame/pkg/log"
 	"ngame/pkg/mysql"
 	"ngame/pkg/redis"
@@ -56,7 +57,21 @@ func main() {
 	if err != nil {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
-	r := repo.New(db)
+	// 全服邮件与公告位于 global keyspace；未配置 global_dsn 时复用玩家库连接（本地单库）。
+	globalDB := db
+	if cfg.MySQL.GlobalDSN != "" {
+		gcfg := config.MySQLConfig{
+			DSN:         cfg.MySQL.GlobalDSN,
+			MaxOpen:     cfg.MySQL.MaxOpen,
+			MaxIdle:     cfg.MySQL.MaxIdle,
+			MaxLifetime: cfg.MySQL.MaxLifetime,
+		}
+		globalDB, err = mysql.Open(gcfg)
+		if err != nil {
+			logger.Fatal("open global mysql", zap.Error(err))
+		}
+	}
+	r := repo.NewWithGlobal(db, globalDB)
 	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
 	if cfg.MySQL.AutoMigrateEnabled() {
 		if err := r.AutoMigrate(); err != nil {
@@ -100,11 +115,18 @@ func main() {
 	}
 	defer mq.Close()
 
+	// 节点编号 7 分配给 mail 服务（避开 account=1/battle=3/payment=6/shop=9），
+	// 全服邮件与公告使用雪花 ID，避免与个人 mail 自增 ID 冲突。
 	svc := service.New(r,
+		idgen.NewSnowflake(idgen.NodeFromHost(7)),
 		playerv1.NewPlayerClient(playerConn),
 		inventoryv1.NewInventoryClient(inventoryConn),
 		walletv1.NewWalletClient(walletConn),
 		mq, rdb, cfg.Cache, cfg.Mail, logger)
+
+	// 过期全服邮件领取状态清理：默认关闭（retention.global_mail_claim_days=0），
+	// 启用后按保留天数删除已过期邮件的 claim 行，释放 player_sharded 空间。
+	go svc.RunExpiredClaimCleanup(ctx, cfg.Retention.GlobalMailClaimDays, 0, logger)
 
 	// 消费支付成功事件并发送到账邮件，按 order_id 去重保证幂等
 	if err := mq.Subscribe(ctx, event.SubjectPaymentSuccess, "mail-payment", func(c context.Context, data []byte) error {

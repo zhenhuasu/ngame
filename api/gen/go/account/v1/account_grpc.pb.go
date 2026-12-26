@@ -19,20 +19,29 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Account_GuestLogin_FullMethodName = "/account.v1.Account/GuestLogin"
-	Account_Register_FullMethodName   = "/account.v1.Account/Register"
-	Account_Login_FullMethodName      = "/account.v1.Account/Login"
+	Account_GuestLogin_FullMethodName  = "/account.v1.Account/GuestLogin"
+	Account_Register_FullMethodName    = "/account.v1.Account/Register"
+	Account_Login_FullMethodName       = "/account.v1.Account/Login"
+	Account_Logout_FullMethodName      = "/account.v1.Account/Logout"
+	Account_GetSession_FullMethodName  = "/account.v1.Account/GetSession"
+	Account_BindAccount_FullMethodName = "/account.v1.Account/BindAccount"
 )
 
 // AccountClient is the client API for Account service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Account 负责游客/账号的注册与登录，签发 JWT。
+// Account 负责游客/账号的注册与登录，签发 JWT，并管理会话版本与游客绑定。
 type AccountClient interface {
 	GuestLogin(ctx context.Context, in *GuestLoginRequest, opts ...grpc.CallOption) (*LoginReply, error)
 	Register(ctx context.Context, in *RegisterRequest, opts ...grpc.CallOption) (*RegisterReply, error)
 	Login(ctx context.Context, in *LoginRequest, opts ...grpc.CallOption) (*LoginReply, error)
+	// Logout 递增 session_version，使该账号此前签发的全部 JWT 失效（多端互踢）。
+	Logout(ctx context.Context, in *LogoutRequest, opts ...grpc.CallOption) (*LogoutReply, error)
+	// GetSession 返回会话版本与封禁状态，供网关缓存校验。
+	GetSession(ctx context.Context, in *GetSessionRequest, opts ...grpc.CallOption) (*SessionInfo, error)
+	// BindAccount 将游客账号绑定用户名/密码；保留 device_id，不合并其他账号。
+	BindAccount(ctx context.Context, in *BindAccountRequest, opts ...grpc.CallOption) (*BindAccountReply, error)
 }
 
 type accountClient struct {
@@ -73,15 +82,51 @@ func (c *accountClient) Login(ctx context.Context, in *LoginRequest, opts ...grp
 	return out, nil
 }
 
+func (c *accountClient) Logout(ctx context.Context, in *LogoutRequest, opts ...grpc.CallOption) (*LogoutReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LogoutReply)
+	err := c.cc.Invoke(ctx, Account_Logout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountClient) GetSession(ctx context.Context, in *GetSessionRequest, opts ...grpc.CallOption) (*SessionInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SessionInfo)
+	err := c.cc.Invoke(ctx, Account_GetSession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountClient) BindAccount(ctx context.Context, in *BindAccountRequest, opts ...grpc.CallOption) (*BindAccountReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BindAccountReply)
+	err := c.cc.Invoke(ctx, Account_BindAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccountServer is the server API for Account service.
 // All implementations must embed UnimplementedAccountServer
 // for forward compatibility.
 //
-// Account 负责游客/账号的注册与登录，签发 JWT。
+// Account 负责游客/账号的注册与登录，签发 JWT，并管理会话版本与游客绑定。
 type AccountServer interface {
 	GuestLogin(context.Context, *GuestLoginRequest) (*LoginReply, error)
 	Register(context.Context, *RegisterRequest) (*RegisterReply, error)
 	Login(context.Context, *LoginRequest) (*LoginReply, error)
+	// Logout 递增 session_version，使该账号此前签发的全部 JWT 失效（多端互踢）。
+	Logout(context.Context, *LogoutRequest) (*LogoutReply, error)
+	// GetSession 返回会话版本与封禁状态，供网关缓存校验。
+	GetSession(context.Context, *GetSessionRequest) (*SessionInfo, error)
+	// BindAccount 将游客账号绑定用户名/密码；保留 device_id，不合并其他账号。
+	BindAccount(context.Context, *BindAccountRequest) (*BindAccountReply, error)
 	mustEmbedUnimplementedAccountServer()
 }
 
@@ -100,6 +145,15 @@ func (UnimplementedAccountServer) Register(context.Context, *RegisterRequest) (*
 }
 func (UnimplementedAccountServer) Login(context.Context, *LoginRequest) (*LoginReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method Login not implemented")
+}
+func (UnimplementedAccountServer) Logout(context.Context, *LogoutRequest) (*LogoutReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method Logout not implemented")
+}
+func (UnimplementedAccountServer) GetSession(context.Context, *GetSessionRequest) (*SessionInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSession not implemented")
+}
+func (UnimplementedAccountServer) BindAccount(context.Context, *BindAccountRequest) (*BindAccountReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method BindAccount not implemented")
 }
 func (UnimplementedAccountServer) mustEmbedUnimplementedAccountServer() {}
 func (UnimplementedAccountServer) testEmbeddedByValue()                 {}
@@ -176,6 +230,60 @@ func _Account_Login_Handler(srv interface{}, ctx context.Context, dec func(inter
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Account_Logout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LogoutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServer).Logout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Account_Logout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServer).Logout(ctx, req.(*LogoutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Account_GetSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServer).GetSession(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Account_GetSession_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServer).GetSession(ctx, req.(*GetSessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Account_BindAccount_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BindAccountRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServer).BindAccount(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Account_BindAccount_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServer).BindAccount(ctx, req.(*BindAccountRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Account_ServiceDesc is the grpc.ServiceDesc for Account service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -194,6 +302,18 @@ var Account_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Login",
 			Handler:    _Account_Login_Handler,
+		},
+		{
+			MethodName: "Logout",
+			Handler:    _Account_Logout_Handler,
+		},
+		{
+			MethodName: "GetSession",
+			Handler:    _Account_GetSession_Handler,
+		},
+		{
+			MethodName: "BindAccount",
+			Handler:    _Account_BindAccount_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

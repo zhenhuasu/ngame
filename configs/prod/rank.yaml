@@ -50,6 +50,15 @@ circuitbreaker:
   failure_ratio: 0.5
   min_requests: 10
 
+# 排行榜赛季：后台每 5s 扫描到期赛季，分布式锁选主并幂等重试结算
+rank:
+  settlement_interval_seconds: 5
+  settlement_lock_ttl_seconds: 30
+  config_refresh_seconds: 10
+  max_stars_per_stage: 3
+  max_stage_score: 3000000
+  max_total_stars: 1000000
+
 # 消息中间件：生产默认 Kafka，设置 MQ_DRIVER=nats 可临时回退 NATS
 mq:
   driver: "${MQ_DRIVER:-kafka}"

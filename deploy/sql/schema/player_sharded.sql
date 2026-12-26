@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS player (
     id         BIGINT      NOT NULL,
     account_id BIGINT      NOT NULL DEFAULT 0,
     nickname   VARCHAR(64) NOT NULL DEFAULT '',
+    avatar     VARCHAR(255) NOT NULL DEFAULT '',
+    nickname_updated_at BIGINT NOT NULL DEFAULT 0,
     level      INT         NOT NULL DEFAULT 1,
     exp        BIGINT      NOT NULL DEFAULT 0,
     gold       BIGINT      NOT NULL DEFAULT 0,
@@ -274,4 +276,18 @@ CREATE TABLE IF NOT EXISTS player_event_ledger (
     created_at DATETIME(3)  NULL,
     PRIMARY KEY (player_id, event_id),
     KEY idx_player_event_created (created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- 阶段二（批次 3：全服邮件懒创建领取状态）player_sharded keyspace
+-- 以 (player_id, global_mail_id) 主键同时承载分片路由与领取幂等。
+CREATE TABLE IF NOT EXISTS global_mail_claim (
+    player_id      BIGINT      NOT NULL,
+    global_mail_id BIGINT      NOT NULL,
+    is_read        TINYINT(1)  NOT NULL DEFAULT 0,
+    status         VARCHAR(16) NOT NULL DEFAULT 'unclaimed',
+    claimed_at     BIGINT      NOT NULL DEFAULT 0,
+    updated_at     DATETIME(3) NULL,
+    created_at     DATETIME(3) NULL,
+    PRIMARY KEY (player_id, global_mail_id),
+    KEY idx_global_mail_claim_claimed_at (claimed_at)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

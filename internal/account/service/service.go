@@ -4,11 +4,13 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 	"google.golang.org/grpc/codes"
@@ -24,12 +26,19 @@ import (
 	"ngame/pkg/idgen"
 )
 
+const (
+	// sessionCachePrefix 是网关会话校验使用的 Redis 缓存 key 前缀。
+	// 登出时主动删除它，让其他网关实例在本地缓存过期后立刻回源拿到新版本。
+	sessionCachePrefix = "account:session:"
+)
+
 // Service 实现 account.v1.Account 服务。
 type Service struct {
 	accountv1.UnimplementedAccountServer
 
 	repo   *repo.Repository
 	ids    *idgen.Snowflake
+	rdb    redis.UniversalClient
 	jwtCfg config.JWTConfig
 	region string
 	mq     broker.Broker
@@ -37,9 +46,10 @@ type Service struct {
 }
 
 // New 构造 account 服务。region 会写入签发的 JWT，供网关/后端做多 Region 路由。
-// mq 可为 nil（单测或未配置消息中间件时跳过登录事件发布）。
-func New(r *repo.Repository, ids *idgen.Snowflake, jwtCfg config.JWTConfig, region string, mq broker.Broker, logger *zap.Logger) *Service {
-	return &Service{repo: r, ids: ids, jwtCfg: jwtCfg, region: region, mq: mq, logger: logger}
+// mq 可为 nil（单测或未配置消息中间件时跳过登录事件发布）；
+// rdb 可为 nil（单测或未配置 Redis 时跳过期缓存清理）。
+func New(r *repo.Repository, ids *idgen.Snowflake, jwtCfg config.JWTConfig, region string, mq broker.Broker, rdb redis.UniversalClient, logger *zap.Logger) *Service {
+	return &Service{repo: r, ids: ids, jwtCfg: jwtCfg, region: region, mq: mq, rdb: rdb, logger: logger}
 }
 
 // GuestLogin 游客登录：按设备号查找或创建账号，返回 JWT。
@@ -53,7 +63,7 @@ func (s *Service) GuestLogin(ctx context.Context, req *accountv1.GuestLoginReque
 		return nil, status.Error(codes.Internal, "query account failed")
 	}
 	if acc == nil {
-		acc = &model.Account{ID: s.ids.Next(), DeviceID: &deviceID}
+		acc = &model.Account{ID: s.ids.Next(), DeviceID: &deviceID, SessionVersion: 1}
 		if err := s.repo.Create(ctx, acc); err != nil {
 			// 并发下同设备可能同时创建，冲突后回查一次即可
 			acc, err = s.repo.FindByDeviceID(ctx, deviceID)
@@ -65,7 +75,7 @@ func (s *Service) GuestLogin(ctx context.Context, req *accountv1.GuestLoginReque
 	if acc.Status != 0 {
 		return nil, status.Error(codes.PermissionDenied, "account banned")
 	}
-	reply, err := s.loginReply(acc.ID)
+	reply, err := s.loginReply(acc)
 	if err != nil {
 		return nil, err
 	}
@@ -95,9 +105,10 @@ func (s *Service) Register(ctx context.Context, req *accountv1.RegisterRequest) 
 	}
 	u := username
 	acc := &model.Account{
-		ID:           s.ids.Next(),
-		Username:     &u,
-		PasswordHash: string(hash),
+		ID:             s.ids.Next(),
+		Username:       &u,
+		PasswordHash:   string(hash),
+		SessionVersion: 1,
 	}
 	if err := s.repo.Create(ctx, acc); err != nil {
 		return nil, status.Error(codes.Internal, "create account failed")
@@ -119,12 +130,120 @@ func (s *Service) Login(ctx context.Context, req *accountv1.LoginRequest) (*acco
 	if acc.Status != 0 {
 		return nil, status.Error(codes.PermissionDenied, "account banned")
 	}
-	reply, err := s.loginReply(acc.ID)
+	reply, err := s.loginReply(acc)
 	if err != nil {
 		return nil, err
 	}
 	s.publishLogin(ctx, acc.ID)
 	return reply, nil
+}
+
+// Logout 递增账号会话版本，使此前签发的全部 JWT 失效（多端下线）。
+// 同时尽力删除网关共享的会话缓存，缓存删除失败不影响登出结果，最多等待本地 TTL 过期。
+func (s *Service) Logout(ctx context.Context, req *accountv1.LogoutRequest) (*accountv1.LogoutReply, error) {
+	playerID := req.GetPlayerId()
+	if playerID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "player_id required")
+	}
+	version, found, err := s.repo.IncrementSessionVersion(ctx, playerID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "logout failed")
+	}
+	if !found {
+		return nil, status.Error(codes.NotFound, "account not found")
+	}
+	if s.rdb != nil {
+		if err := s.rdb.Del(ctx, sessionCacheKey(playerID)).Err(); err != nil {
+			s.logger.Warn("delete session cache failed",
+				zap.Int64("player_id", playerID), zap.Error(err))
+		}
+	}
+	return &accountv1.LogoutReply{Ok: true, SessionVersion: version}, nil
+}
+
+// GetSession 返回账号当前会话版本与封禁状态，供网关缓存校验。
+func (s *Service) GetSession(ctx context.Context, req *accountv1.GetSessionRequest) (*accountv1.SessionInfo, error) {
+	playerID := req.GetPlayerId()
+	if playerID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "player_id required")
+	}
+	acc, err := s.repo.GetByID(ctx, playerID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "query account failed")
+	}
+	if acc == nil {
+		return &accountv1.SessionInfo{PlayerId: playerID, Exists: false}, nil
+	}
+	version := acc.SessionVersion
+	if version <= 0 {
+		version = 1
+	}
+	return &accountv1.SessionInfo{
+		PlayerId:       playerID,
+		SessionVersion: version,
+		Status:         int32(acc.Status),
+		Exists:         true,
+	}, nil
+}
+
+// BindAccount 将未绑定用户名的游客账号绑定为正式账号。
+//
+// 仅允许游客态且未绑定用户名的账号；写入用户名/密码并保留 device_id。
+// 不做跨账号合并，避免资金/进度迁移风险；用户名冲突返回 AlreadyExists，
+// 已绑定或非游客账号返回 FailedPrecondition。
+func (s *Service) BindAccount(ctx context.Context, req *accountv1.BindAccountRequest) (*accountv1.BindAccountReply, error) {
+	playerID := req.GetPlayerId()
+	if playerID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "player_id required")
+	}
+	username := strings.TrimSpace(req.GetUsername())
+	if len(username) < 3 || len(username) > 64 {
+		return nil, status.Error(codes.InvalidArgument, "username must be 3-64 chars")
+	}
+	password := req.GetPassword()
+	// bcrypt 只处理前 72 字节，过长密码直接拒绝，避免注册/登录行为不一致。
+	if len(password) < 6 || len(password) > 72 {
+		return nil, status.Error(codes.InvalidArgument, "password must be 6-72 bytes")
+	}
+	acc, err := s.repo.GetByID(ctx, playerID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "query account failed")
+	}
+	if acc == nil {
+		return nil, status.Error(codes.NotFound, "account not found")
+	}
+	if acc.Status != 0 {
+		return nil, status.Error(codes.PermissionDenied, "account banned")
+	}
+	if acc.DeviceID == nil || (acc.Username != nil && strings.TrimSpace(*acc.Username) != "") {
+		return nil, status.Error(codes.FailedPrecondition, "account already bound")
+	}
+	existing, err := s.repo.FindByUsername(ctx, username)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "query account failed")
+	}
+	if existing != nil {
+		return nil, status.Error(codes.AlreadyExists, "username taken")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "hash password failed")
+	}
+	if err := s.repo.BindAccount(ctx, playerID, username, string(hash)); err != nil {
+		switch {
+		case errors.Is(err, repo.ErrAccountNotFound):
+			return nil, status.Error(codes.NotFound, "account not found")
+		case errors.Is(err, repo.ErrAccountAlreadyBound):
+			return nil, status.Error(codes.FailedPrecondition, "account already bound")
+		default:
+			// 并发绑定可能撞用户名唯一索引：回查用户名区分冲突与其它数据库错误。
+			if found, qerr := s.repo.FindByUsername(ctx, username); qerr == nil && found != nil && found.ID != playerID {
+				return nil, status.Error(codes.AlreadyExists, "username taken")
+			}
+			return nil, status.Error(codes.Internal, "bind account failed")
+		}
+	}
+	return &accountv1.BindAccountReply{PlayerId: playerID, Username: username}, nil
 }
 
 // publishLogin 发布登录成功事件；消息中间件异常只记录日志，不阻断登录主链路。
@@ -148,14 +267,24 @@ func (s *Service) publishLogin(ctx context.Context, playerID int64) {
 	}
 }
 
-func (s *Service) loginReply(playerID int64) (*accountv1.LoginReply, error) {
+// loginReply 使用账号当前会话版本签发 JWT，登出后旧版本 token 校验将失败。
+func (s *Service) loginReply(acc *model.Account) (*accountv1.LoginReply, error) {
 	ttl := time.Duration(s.jwtCfg.ExpireHours) * time.Hour
 	if ttl <= 0 {
 		ttl = 24 * time.Hour
 	}
-	token, err := auth.SignWithRegion(s.jwtCfg.Secret, playerID, s.region, ttl)
+	version := acc.SessionVersion
+	if version <= 0 {
+		version = 1
+	}
+	token, err := auth.SignWithSession(s.jwtCfg.Secret, acc.ID, s.region, version, ttl)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "sign token failed")
 	}
-	return &accountv1.LoginReply{Token: token, PlayerId: playerID}, nil
+	return &accountv1.LoginReply{Token: token, PlayerId: acc.ID}, nil
+}
+
+// sessionCacheKey 构造网关共享会话缓存 key。
+func sessionCacheKey(playerID int64) string {
+	return sessionCachePrefix + strconv.FormatInt(playerID, 10)
 }

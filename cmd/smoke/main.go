@@ -101,6 +101,25 @@ type stageCatalog struct {
 	Stages []stageCatalogItem `json:"stages"`
 }
 
+type announcementList struct {
+	Announcements []struct {
+		ID      int64  `json:"id"`
+		Title   string `json:"title"`
+		Channel string `json:"channel"`
+		Pinned  bool   `json:"pinned"`
+	} `json:"announcements"`
+}
+
+// hasAnnouncement 判断公告是否存在于列表；冒烟复用本地库，不按总数断言以免受历史公告影响。
+func hasAnnouncement(list announcementList, id int64) bool {
+	for _, a := range list.Announcements {
+		if a.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 // fetchStages 查询关卡目录（含玩家解锁与可领奖状态）。
 func fetchStages(c *client) (*stageCatalog, error) {
 	var catalog stageCatalog
@@ -1438,6 +1457,634 @@ func run(c *client, device string) error {
 	}
 	fmt.Printf("34. retention guide ok: steps 1->2->3 completed, skip rejected, duplicate idempotent, gold %d -> %d\n", goldRet3, goldRet4)
 
+	// 35. 全服邮件与公告：管理端创建 → 玩家列表合并展示 → 已读/幂等领取 → 奖励入账；Region 过滤与公告渠道过滤
+	var createdMail struct {
+		ID int64 `json:"id"`
+	}
+	nowUnix := time.Now().Unix()
+	resp, err = c.do(http.MethodPost, "/api/v1/admin/global-mails", map[string]any{
+		"title":         fmt.Sprintf("全服补偿-%d", time.Now().UnixNano()),
+		"content":       "全服补偿邮件",
+		"reward_json":   `{"gold":123,"diamond":7,"exp":20,"items":[{"item_id":1,"count":2}]}`,
+		"target_region": "local",
+		"expire_at":     nowUnix + 3600,
+	}, &createdMail)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || createdMail.ID <= 0 {
+		return fmt.Errorf("admin create global mail: code=%d msg=%s data=%+v", resp.Code, resp.Msg, createdMail)
+	}
+	var otherRegionMail struct {
+		ID int64 `json:"id"`
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/admin/global-mails", map[string]any{
+		"title":         "其他区服邮件",
+		"content":       "不应出现在 local",
+		"reward_json":   `{"gold":1}`,
+		"target_region": "other-region",
+	}, &otherRegionMail)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || otherRegionMail.ID <= 0 {
+		return fmt.Errorf("admin create other-region global mail: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+
+	var annAll, annIOS struct {
+		ID int64 `json:"id"`
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/admin/announcements", map[string]any{
+		"title":      "全渠道公告",
+		"content":    "停服维护通知",
+		"pinned":     true,
+		"channel":    "all",
+		"sort_order": 1,
+	}, &annAll)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || annAll.ID <= 0 {
+		return fmt.Errorf("admin create all-channel announcement: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	resp, err = c.do(http.MethodPost, "/api/v1/admin/announcements", map[string]any{
+		"title":      "iOS 公告",
+		"content":    "iOS 活动",
+		"channel":    "ios",
+		"sort_order": 2,
+	}, &annIOS)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || annIOS.ID <= 0 {
+		return fmt.Errorf("admin create ios announcement: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	var androidAnn, iosAnn announcementList
+	resp, err = rc.do(http.MethodGet, "/api/v1/announcements?channel=android", nil, &androidAnn)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !hasAnnouncement(androidAnn, annAll.ID) || hasAnnouncement(androidAnn, annIOS.ID) {
+		return fmt.Errorf("android announcements unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, androidAnn)
+	}
+	for _, a := range androidAnn.Announcements {
+		if a.ID == annAll.ID && !a.Pinned {
+			return fmt.Errorf("all-channel announcement should be pinned: %+v", a)
+		}
+	}
+	resp, err = rc.do(http.MethodGet, "/api/v1/announcements?channel=ios", nil, &iosAnn)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !hasAnnouncement(iosAnn, annAll.ID) || !hasAnnouncement(iosAnn, annIOS.ID) {
+		return fmt.Errorf("ios announcements unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, iosAnn)
+	}
+
+	type mailListResp struct {
+		Mails []struct {
+			ID        int64  `json:"id"`
+			Title     string `json:"title"`
+			Gold      int64  `json:"gold"`
+			Diamond   int64  `json:"diamond"`
+			Exp       int64  `json:"exp"`
+			Read      bool   `json:"read"`
+			Claimed   bool   `json:"claimed"`
+			IsGlobal  bool   `json:"is_global"`
+			CreatedAt int64  `json:"created_at"`
+			Items     []struct {
+				ItemID int32 `json:"item_id"`
+				Count  int64 `json:"count"`
+			} `json:"items"`
+		} `json:"mails"`
+	}
+	findMail := func(list *mailListResp, id int64) (int, bool) {
+		for i := range list.Mails {
+			if list.Mails[i].ID == id {
+				return i, true
+			}
+		}
+		return -1, false
+	}
+	var mailList mailListResp
+	resp, err = rc.do(http.MethodGet, "/api/v1/mails", nil, &mailList)
+	if err != nil {
+		return err
+	}
+	idx, ok := findMail(&mailList, createdMail.ID)
+	if resp.Code != 0 || !ok {
+		return fmt.Errorf("global mail not in list: code=%d msg=%s id=%d list=%+v", resp.Code, resp.Msg, createdMail.ID, mailList)
+	}
+	gm := mailList.Mails[idx]
+	if !gm.IsGlobal || gm.Read || gm.Claimed || gm.Gold != 123 || gm.Diamond != 7 || gm.Exp != 20 ||
+		len(gm.Items) != 1 || gm.Items[0].ItemID != 1 || gm.Items[0].Count != 2 {
+		return fmt.Errorf("global mail fields unexpected: %+v", gm)
+	}
+	if _, leaked := findMail(&mailList, otherRegionMail.ID); leaked {
+		return fmt.Errorf("other-region global mail leaked into local player list")
+	}
+
+	resp, err = rc.do(http.MethodPost, fmt.Sprintf("/api/v1/mails/%d/read", createdMail.ID), map[string]any{}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("read global mail: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	goldBeforeGlobal, err := walletGold(rc)
+	if err != nil {
+		return err
+	}
+	var globalClaim struct {
+		Ok      bool  `json:"ok"`
+		Gold    int64 `json:"gold"`
+		Diamond int64 `json:"diamond"`
+		Exp     int64 `json:"exp"`
+		Items   []struct {
+			ItemID int32 `json:"item_id"`
+			Count  int64 `json:"count"`
+		} `json:"items"`
+	}
+	resp, err = rc.do(http.MethodPost, fmt.Sprintf("/api/v1/mails/%d/claim", createdMail.ID), map[string]any{}, &globalClaim)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !globalClaim.Ok || globalClaim.Gold != 123 || globalClaim.Diamond != 7 || globalClaim.Exp != 20 ||
+		len(globalClaim.Items) != 1 || globalClaim.Items[0].ItemID != 1 || globalClaim.Items[0].Count != 2 {
+		return fmt.Errorf("claim global mail unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, globalClaim)
+	}
+	goldAfterGlobal, err := walletGold(rc)
+	if err != nil {
+		return err
+	}
+	if goldAfterGlobal != goldBeforeGlobal+123 {
+		return fmt.Errorf("global mail gold credit mismatch: before=%d after=%d", goldBeforeGlobal, goldAfterGlobal)
+	}
+	// 重复领取必须被拒绝且不重复入账。
+	resp, err = rc.do(http.MethodPost, fmt.Sprintf("/api/v1/mails/%d/claim", createdMail.ID), map[string]any{}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("duplicate global mail claim was accepted")
+	}
+	if err := waitUntil(8*time.Second, func() (bool, error) {
+		var inv struct {
+			Items []struct {
+				ItemID int32 `json:"item_id"`
+				Count  int64 `json:"count"`
+			} `json:"items"`
+		}
+		r, err := rc.do(http.MethodGet, "/api/v1/inventory", nil, &inv)
+		if err != nil {
+			return false, err
+		}
+		if r.Code != 0 {
+			return false, fmt.Errorf("get inventory: code=%d msg=%s", r.Code, r.Msg)
+		}
+		for _, it := range inv.Items {
+			if it.ItemID == 1 && it.Count >= 2 {
+				return true, nil
+			}
+		}
+		return false, nil
+	}); err != nil {
+		return fmt.Errorf("global mail item not credited into inventory: %w", err)
+	}
+	resp, err = rc.do(http.MethodGet, "/api/v1/mails", nil, &mailList)
+	if err != nil {
+		return err
+	}
+	idx, ok = findMail(&mailList, createdMail.ID)
+	if resp.Code != 0 || !ok || !mailList.Mails[idx].Read || !mailList.Mails[idx].Claimed {
+		return fmt.Errorf("global mail should be read+claimed after claim: code=%d list=%+v", resp.Code, mails)
+	}
+	fmt.Printf("35. phase2 ops mail/announcement ok: global mail claimed +123 gold, duplicate rejected, announcements filtered by channel\n")
+
+	// 36. 账号基础：游客绑定正式账号 → 登出递增会话版本使旧 token 立即失效 → 新密码登录可用
+	ac := &client{base: c.base, hc: c.hc}
+	var acLogin struct {
+		Token    string `json:"token"`
+		PlayerID int64  `json:"player_id"`
+	}
+	resp, err = ac.do(http.MethodPost, "/api/v1/auth/guest", map[string]string{
+		"device_id": fmt.Sprintf("smoke-account-%d", time.Now().UnixNano()),
+	}, &acLogin)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || acLogin.Token == "" || acLogin.PlayerID <= 0 {
+		return fmt.Errorf("account guest login: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	ac.token = acLogin.Token
+	username := fmt.Sprintf("smoke_user_%d", time.Now().UnixNano()%100000000)
+	resp, err = ac.do(http.MethodPost, "/api/v1/auth/bind", map[string]string{
+		"username": username,
+		"password": "smoke-pass-1",
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("bind account: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	// 重复绑定返回冲突。
+	resp, err = ac.do(http.MethodPost, "/api/v1/auth/bind", map[string]string{
+		"username": username + "_x",
+		"password": "smoke-pass-1",
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("duplicate bind was accepted")
+	}
+	var oldToken = ac.token
+	var logoutResp struct {
+		Ok             bool  `json:"ok"`
+		SessionVersion int64 `json:"session_version"`
+	}
+	resp, err = ac.do(http.MethodPost, "/api/v1/auth/logout", map[string]any{}, &logoutResp)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !logoutResp.Ok || logoutResp.SessionVersion < 2 {
+		return fmt.Errorf("logout unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, logoutResp)
+	}
+	// 当前请求所持旧 token 立即失效（网关会话版本校验返回 401 业务码）。
+	resp, err = ac.do(http.MethodGet, "/api/v1/player/profile", nil, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("old token still accepted after logout")
+	}
+	// 使用绑定后的账号密码登录，player_id 保持不变，新 token 可用。
+	var relogin struct {
+		Token    string `json:"token"`
+		PlayerID int64  `json:"player_id"`
+	}
+	resp, err = ac.do(http.MethodPost, "/api/v1/auth/login", map[string]string{
+		"username": username,
+		"password": "smoke-pass-1",
+	}, &relogin)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || relogin.Token == "" || relogin.PlayerID != acLogin.PlayerID {
+		return fmt.Errorf("login bound account unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, relogin)
+	}
+	ac.token = relogin.Token
+	resp, err = ac.do(http.MethodGet, "/api/v1/player/profile", nil, &struct {
+		PlayerID int64 `json:"player_id"`
+	}{})
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("new token rejected after relogin: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	oldClient := &client{base: c.base, hc: c.hc, token: oldToken}
+	resp, err = oldClient.do(http.MethodGet, "/api/v1/player/profile", nil, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("old token accepted again after relogin")
+	}
+	fmt.Printf("36. phase2 ops account ok: bind=%s logout sv=%d old token rejected, relogin works\n", username, logoutResp.SessionVersion)
+
+	// 37. 昵称与头像：字符/敏感词校验、修改生效、冷却期内换昵称拒绝、仅改头像允许
+	pc := &client{base: c.base, hc: c.hc}
+	var pcLogin struct {
+		Token    string `json:"token"`
+		PlayerID int64  `json:"player_id"`
+	}
+	resp, err = pc.do(http.MethodPost, "/api/v1/auth/guest", map[string]string{
+		"device_id": fmt.Sprintf("smoke-profile-%d", time.Now().UnixNano()),
+	}, &pcLogin)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || pcLogin.Token == "" {
+		return fmt.Errorf("profile guest login: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	pc.token = pcLogin.Token
+	resp, err = pc.do(http.MethodPatch, "/api/v1/player/profile", map[string]any{"nickname": "x"}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("too-short nickname was accepted")
+	}
+	resp, err = pc.do(http.MethodPatch, "/api/v1/player/profile", map[string]any{"nickname": "管理员"}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("sensitive nickname was accepted")
+	}
+	type profileResp struct {
+		PlayerID int64  `json:"player_id"`
+		Nickname string `json:"nickname"`
+		Avatar   string `json:"avatar"`
+	}
+	var prof profileResp
+	resp, err = pc.do(http.MethodPatch, "/api/v1/player/profile", map[string]any{
+		"nickname": "勇者小明",
+		"avatar":   "https://cdn.example.com/avatar.png",
+	}, &prof)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || prof.Nickname != "勇者小明" || prof.Avatar != "https://cdn.example.com/avatar.png" {
+		return fmt.Errorf("update profile unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, prof)
+	}
+	resp, err = pc.do(http.MethodPatch, "/api/v1/player/profile", map[string]any{"nickname": "另一个昵称"}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("nickname change during cooldown was accepted")
+	}
+	resp, err = pc.do(http.MethodPatch, "/api/v1/player/profile", map[string]any{
+		"avatar": "https://cdn.example.com/avatar2.png",
+	}, &prof)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || prof.Nickname != "勇者小明" || prof.Avatar != "https://cdn.example.com/avatar2.png" {
+		return fmt.Errorf("avatar-only update unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, prof)
+	}
+	var gotProfile profileResp
+	resp, err = pc.do(http.MethodGet, "/api/v1/player/profile", nil, &gotProfile)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || gotProfile.Nickname != "勇者小明" || gotProfile.Avatar != "https://cdn.example.com/avatar2.png" {
+		return fmt.Errorf("profile after update unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, gotProfile)
+	}
+	fmt.Printf("37. phase2 ops profile ok: nickname=%s avatar updated, cooldown enforced\n", gotProfile.Nickname)
+
+	// 38. 排行榜赛季：管理端创建短赛季 → 挑战模式通关写入多维榜与自身排名 →
+	// 到期自动结算发奖/快照落库 → 重复结算幂等与历史快照分页。
+	type seasonEntry struct {
+		PlayerID int64 `json:"player_id"`
+		Score    int32 `json:"score"`
+		Rank     int32 `json:"rank"`
+	}
+	type seasonRankData struct {
+		Season struct {
+			SeasonID  int64  `json:"season_id"`
+			Status    string `json:"status"`
+			SettledAt int64  `json:"settled_at"`
+		} `json:"season"`
+		Entries      []seasonEntry `json:"entries"`
+		SelfPlayerID int64         `json:"self_player_id"`
+		SelfRank     int32         `json:"self_rank"`
+		SelfScore    int32         `json:"self_score"`
+	}
+	var createdSeason struct {
+		Season struct {
+			SeasonID int64  `json:"season_id"`
+			Status   string `json:"status"`
+		} `json:"season"`
+	}
+	// 短赛季窗口留出约 15 秒完成“创建 → 战斗结算 → 事件异步写榜”，
+	// 到期后由后台结算任务（本地扫描周期 1s）自动发奖与落快照。
+	seasonStart := time.Now().Unix() - 2
+	seasonEnd := time.Now().Unix() + 15
+	resp, err = c.do(http.MethodPost, "/api/v1/admin/rank/seasons", map[string]any{
+		"name":              fmt.Sprintf("smoke-season-%d", time.Now().UnixNano()),
+		"start_at":          seasonStart,
+		"end_at":            seasonEnd,
+		"modes":             []string{"normal", "challenge"},
+		"reward_rules_json": `[{"rank_from":1,"rank_to":1,"reward":{"gold":77,"diamond":3,"exp":9,"items":[{"item_id":1,"count":1}]}}]`,
+		"top_n":             10,
+	}, &createdSeason)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || createdSeason.Season.SeasonID <= 0 || createdSeason.Season.Status != "active" {
+		return fmt.Errorf("admin create rank season: code=%d msg=%s data=%+v", resp.Code, resp.Msg, createdSeason)
+	}
+	seasonID := createdSeason.Season.SeasonID
+	// 奖励名次区间重叠的配置必须被拒绝。
+	resp, err = c.do(http.MethodPost, "/api/v1/admin/rank/seasons", map[string]any{
+		"name":              "smoke-bad-season",
+		"start_at":          seasonStart,
+		"end_at":            seasonEnd,
+		"reward_rules_json": `[{"rank_from":1,"rank_to":3,"reward":{"gold":1}},{"rank_from":3,"rank_to":5,"reward":{"gold":2}}]`,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("overlapping reward rules season was accepted")
+	}
+
+	// 挑战模式关卡 4 通关，为赛季写入总星级榜、关卡 4 榜与 challenge 模式榜。
+	startSeason, err := startBattleStage(c, 4)
+	if err != nil {
+		return err
+	}
+	var cfgSeason engine.Config
+	if err := json.Unmarshal([]byte(startSeason.ConfigJSON), &cfgSeason); err != nil {
+		return fmt.Errorf("parse season stage config: %w", err)
+	}
+	if cfgSeason.Mode != engine.ModeChallenge {
+		return fmt.Errorf("season stage mode=%s want challenge", cfgSeason.Mode)
+	}
+	actionsSeason := phase2Actions()
+	resultSeason := engine.Run(startSeason.Seed, cfgSeason, actionsSeason)
+	time.Sleep(1100 * time.Millisecond)
+	resp, err = c.do(http.MethodPost, "/api/v1/battle/settle", map[string]any{
+		"battle_id":      startSeason.BattleID,
+		"actions":        actionsSeason,
+		"claimed_result": resultSeason,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("settle season battle: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+
+	fetchSeasonRank := func(board string, stageID int32, mode string) (*seasonRankData, error) {
+		path := fmt.Sprintf("/api/v1/rank/seasons/%d?board=%s&limit=10", seasonID, board)
+		if stageID > 0 {
+			path += fmt.Sprintf("&stage_id=%d", stageID)
+		}
+		if mode != "" {
+			path += "&mode=" + mode
+		}
+		var data seasonRankData
+		r, err := c.do(http.MethodGet, path, nil, &data)
+		if err != nil {
+			return nil, err
+		}
+		if r.Code != 0 {
+			return nil, fmt.Errorf("get season rank board=%s: code=%d msg=%s", board, r.Code, r.Msg)
+		}
+		return &data, nil
+	}
+	findEntry := func(entries []seasonEntry, pid int64) (seasonEntry, bool) {
+		for _, e := range entries {
+			if e.PlayerID == pid {
+				return e, true
+			}
+		}
+		return seasonEntry{}, false
+	}
+
+	// 等待 battle.settled 异步消费者写入赛季总星级榜并校验自身排名。
+	err = waitUntil(10*time.Second, func() (bool, error) {
+		tr, err := fetchSeasonRank("total_stars", 0, "")
+		if err != nil {
+			return false, err
+		}
+		e, ok := findEntry(tr.Entries, login.PlayerID)
+		if !ok {
+			return false, nil
+		}
+		if e.Rank != 1 || e.Score <= 0 || tr.SelfPlayerID != login.PlayerID || tr.SelfRank != 1 || tr.SelfScore != e.Score {
+			return false, fmt.Errorf("season total board self unexpected: entry=%+v self=(%d,%d) data=%+v",
+				e, tr.SelfRank, tr.SelfScore, tr)
+		}
+		return true, nil
+	})
+	if err != nil {
+		return fmt.Errorf("season total board not updated: %w", err)
+	}
+	stageBoard, err := fetchSeasonRank("stage", 4, "")
+	if err != nil {
+		return err
+	}
+	if _, ok := findEntry(stageBoard.Entries, login.PlayerID); !ok || stageBoard.SelfRank != 1 {
+		return fmt.Errorf("season stage board missing player: data=%+v", stageBoard)
+	}
+	modeBoard, err := fetchSeasonRank("mode", 0, "challenge")
+	if err != nil {
+		return err
+	}
+	if _, ok := findEntry(modeBoard.Entries, login.PlayerID); !ok || modeBoard.SelfRank != 1 {
+		return fmt.Errorf("season challenge mode board missing player: data=%+v", modeBoard)
+	}
+	// 旧排行接口附 season 参数也能查到赛季榜并带出自身排名。
+	var legacySeasonRank struct {
+		SeasonID  int64         `json:"season_id"`
+		Entries   []seasonEntry `json:"entries"`
+		SelfRank  int32         `json:"self_rank"`
+		SelfScore int32         `json:"self_score"`
+	}
+	resp, err = c.do(http.MethodGet, fmt.Sprintf("/api/v1/rank/4?season=%d", seasonID), nil, &legacySeasonRank)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || legacySeasonRank.SeasonID != seasonID || legacySeasonRank.SelfRank != 1 {
+		return fmt.Errorf("legacy rank with season unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, legacySeasonRank)
+	}
+	if _, ok := findEntry(legacySeasonRank.Entries, login.PlayerID); !ok {
+		return fmt.Errorf("legacy rank with season missing player: %+v", legacySeasonRank)
+	}
+
+	// 记录结算前道具 1 数量，作为赛季第 1 名奖励（道具 1 x1）到账基线。
+	itemBeforeSettle, err := inventoryItemCount(c, 1)
+	if err != nil {
+		return err
+	}
+	goldBeforeSeason, err := walletGold(c)
+	if err != nil {
+		return err
+	}
+	// 等待赛季到期并由后台任务（周期 1s）自动完成结算与快照落库。
+	err = waitUntil(30*time.Second, func() (bool, error) {
+		sr, err := fetchSeasonRank("total_stars", 0, "")
+		if err != nil {
+			return false, err
+		}
+		return sr.Season.Status == "settled" && sr.Season.SettledAt > 0, nil
+	})
+	if err != nil {
+		return fmt.Errorf("season not settled automatically: %w", err)
+	}
+	err = waitUntil(8*time.Second, func() (bool, error) {
+		cnt, err := inventoryItemCount(c, 1)
+		if err != nil {
+			return false, err
+		}
+		return cnt >= itemBeforeSettle+1, nil
+	})
+	if err != nil {
+		return fmt.Errorf("season reward item not credited: %w", err)
+	}
+	goldSettled, err := walletGold(c)
+	if err != nil {
+		return err
+	}
+	if goldSettled <= goldBeforeSeason {
+		return fmt.Errorf("season gold reward not credited: before=%d after=%d", goldBeforeSeason, goldSettled)
+	}
+	// 道具奖励到账后立即记录，重复结算不得再次发放。
+	itemSettled, err := inventoryItemCount(c, 1)
+	if err != nil {
+		return err
+	}
+	var repeatSettle struct {
+		OK           bool   `json:"ok"`
+		Rewarded     int32  `json:"rewarded"`
+		SnapshotRows int32  `json:"snapshot_rows"`
+		Reason       string `json:"reason"`
+	}
+	resp, err = c.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/rank/seasons/%d/settle", seasonID), map[string]any{}, &repeatSettle)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !repeatSettle.OK || repeatSettle.Reason != "already settled" || repeatSettle.Rewarded != 0 {
+		return fmt.Errorf("repeat settle unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, repeatSettle)
+	}
+	itemAfterRepeat, err := inventoryItemCount(c, 1)
+	if err != nil {
+		return err
+	}
+	if itemAfterRepeat != itemSettled {
+		return fmt.Errorf("repeat settle duplicated reward item: before=%d after=%d", itemSettled, itemAfterRepeat)
+	}
+
+	// 历史榜快照分页：本短赛季仅当前玩家写入，总榜第 1 页 1 条、第 2 页为空。
+	var snapPage struct {
+		Entries []struct {
+			Rank     int32 `json:"rank"`
+			PlayerID int64 `json:"player_id"`
+			Score    int32 `json:"score"`
+		} `json:"entries"`
+		Total    int64 `json:"total"`
+		Page     int32 `json:"page"`
+		PageSize int32 `json:"page_size"`
+	}
+	resp, err = c.do(http.MethodGet, fmt.Sprintf("/api/v1/rank/seasons/%d/snapshots?board=total_stars&page=1&page_size=1", seasonID), nil, &snapPage)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || snapPage.Total != 1 || len(snapPage.Entries) != 1 ||
+		snapPage.Entries[0].Rank != 1 || snapPage.Entries[0].PlayerID != login.PlayerID || snapPage.Entries[0].Score <= 0 {
+		return fmt.Errorf("season snapshot page1 unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, snapPage)
+	}
+	resp, err = c.do(http.MethodGet, fmt.Sprintf("/api/v1/rank/seasons/%d/snapshots?board=total_stars&page=2&page_size=1", seasonID), nil, &snapPage)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || snapPage.Total != 1 || len(snapPage.Entries) != 0 || snapPage.Page != 2 {
+		return fmt.Errorf("season snapshot page2 unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, snapPage)
+	}
+	resp, err = c.do(http.MethodGet, fmt.Sprintf("/api/v1/rank/seasons/%d/snapshots?board=mode&mode=challenge&page=1&page_size=10", seasonID), nil, &snapPage)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || snapPage.Total != 1 || len(snapPage.Entries) != 1 || snapPage.Entries[0].PlayerID != login.PlayerID {
+		return fmt.Errorf("season challenge snapshot unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, snapPage)
+	}
+	fmt.Printf("38. phase2 rank season ok: season=%d boards(3) self_rank=1 auto-settled, reward item +1 idempotent, snapshots paginated\n", seasonID)
+
 	return nil
 }
 
@@ -1454,6 +2101,29 @@ func walletGold(c *client) (int64, error) {
 		return 0, fmt.Errorf("wallet balance: code=%d msg=%s", resp.Code, resp.Msg)
 	}
 	return w.Balance, nil
+}
+
+// inventoryItemCount 查询当前玩家某道具的数量，不存在时返回 0。
+func inventoryItemCount(c *client, itemID int32) (int64, error) {
+	var inv struct {
+		Items []struct {
+			ItemID int32 `json:"item_id"`
+			Count  int64 `json:"count"`
+		} `json:"items"`
+	}
+	resp, err := c.do(http.MethodGet, "/api/v1/inventory", nil, &inv)
+	if err != nil {
+		return 0, err
+	}
+	if resp.Code != 0 {
+		return 0, fmt.Errorf("get inventory: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	for _, it := range inv.Items {
+		if it.ItemID == itemID {
+			return it.Count, nil
+		}
+	}
+	return 0, nil
 }
 
 // waitUntil 轮询直到 check 返回 true 或超时，用于等待异步事件驱动的进度落库。

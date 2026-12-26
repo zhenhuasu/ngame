@@ -31,6 +31,8 @@ service Player {
   rpc GetGuide(GetGuideRequest) returns (GetGuideReply);
   // AdvanceGuide 顺序推进新手引导步骤，重复推进幂等。
   rpc AdvanceGuide(AdvanceGuideRequest) returns (AdvanceGuideReply);
+  // UpdateProfile 修改昵称/头像；昵称受 7 天冷却与字符/敏感词校验约束。
+  rpc UpdateProfile(UpdateProfileRequest) returns (PlayerProfile);
 }
 
 message GetProfileRequest {
@@ -44,6 +46,7 @@ message PlayerProfile {
   int64 exp = 4;
   int64 gold = 5;
   int64 diamond = 6;
+  string avatar = 7;
 }
 
 message AddRewardRequest {
@@ -253,4 +256,13 @@ message AdvanceGuideReply {
   int64 diamond = 6;
   int64 exp = 7;
   repeated ItemReward items = 8;
+}
+
+message UpdateProfileRequest {
+  int64 player_id = 1;
+  string nickname = 2;
+  string avatar = 3;
+  // has_nickname/has_avatar 区分“未传该字段”与“传空值清空头像”，避免误清空昵称。
+  bool has_nickname = 4;
+  bool has_avatar = 5;
 }

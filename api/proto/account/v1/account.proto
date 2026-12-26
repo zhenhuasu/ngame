@@ -4,11 +4,17 @@ package account.v1;
 
 option go_package = "ngame/api/gen/go/account/v1;accountv1";
 
-// Account 负责游客/账号的注册与登录，签发 JWT。
+// Account 负责游客/账号的注册与登录，签发 JWT，并管理会话版本与游客绑定。
 service Account {
   rpc GuestLogin(GuestLoginRequest) returns (LoginReply);
   rpc Register(RegisterRequest) returns (RegisterReply);
   rpc Login(LoginRequest) returns (LoginReply);
+  // Logout 递增 session_version，使该账号此前签发的全部 JWT 失效（多端互踢）。
+  rpc Logout(LogoutRequest) returns (LogoutReply);
+  // GetSession 返回会话版本与封禁状态，供网关缓存校验。
+  rpc GetSession(GetSessionRequest) returns (SessionInfo);
+  // BindAccount 将游客账号绑定用户名/密码；保留 device_id，不合并其他账号。
+  rpc BindAccount(BindAccountRequest) returns (BindAccountReply);
 }
 
 message GuestLoginRequest {
@@ -32,4 +38,35 @@ message LoginReply {
 
 message RegisterReply {
   int64 player_id = 1;
+}
+
+message LogoutRequest {
+  int64 player_id = 1;
+}
+
+message LogoutReply {
+  bool ok = 1;
+  int64 session_version = 2;
+}
+
+message GetSessionRequest {
+  int64 player_id = 1;
+}
+
+message SessionInfo {
+  int64 player_id = 1;
+  int64 session_version = 2;
+  int32 status = 3;
+  bool exists = 4;
+}
+
+message BindAccountRequest {
+  int64 player_id = 1;
+  string username = 2;
+  string password = 3;
+}
+
+message BindAccountReply {
+  int64 player_id = 1;
+  string username = 2;
 }

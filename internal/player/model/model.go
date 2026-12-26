@@ -5,15 +5,19 @@ import "time"
 
 // Player 是玩家资料。ID 与 account 服务的账号 ID 一致。
 type Player struct {
-	ID        int64     `gorm:"primaryKey;autoIncrement:false"`
-	AccountID int64     `gorm:"column:account_id"`
-	Nickname  string    `gorm:"column:nickname;size:64"`
-	Level     int32     `gorm:"column:level;default:1"`
-	Exp       int64     `gorm:"column:exp;default:0"`
-	Gold      int64     `gorm:"column:gold;default:0"`
-	Diamond   int64     `gorm:"column:diamond;default:0"`
-	CreatedAt time.Time `gorm:"column:created_at"`
-	UpdatedAt time.Time `gorm:"column:updated_at"`
+	ID        int64  `gorm:"primaryKey;autoIncrement:false"`
+	AccountID int64  `gorm:"column:account_id"`
+	Nickname  string `gorm:"column:nickname;size:64"`
+	// Avatar 是头像 URL 或资源标识；空字符串表示未设置。
+	Avatar string `gorm:"column:avatar;size:255;default:''"`
+	// NicknameUpdatedAt 记录最近一次昵称变更时间（Unix 秒），用于 7 天修改冷却。
+	NicknameUpdatedAt int64     `gorm:"column:nickname_updated_at;default:0"`
+	Level             int32     `gorm:"column:level;default:1"`
+	Exp               int64     `gorm:"column:exp;default:0"`
+	Gold              int64     `gorm:"column:gold;default:0"`
+	Diamond           int64     `gorm:"column:diamond;default:0"`
+	CreatedAt         time.Time `gorm:"column:created_at"`
+	UpdatedAt         time.Time `gorm:"column:updated_at"`
 }
 
 // TableName 指定表名。

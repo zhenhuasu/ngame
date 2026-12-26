@@ -80,7 +80,10 @@ prometheus.io/path: "/metrics"
 | `KAFKA_BROKER` | `kafka:9092` | Kafka broker 地址 |
 | `CLICKHOUSE_ENABLED` | `true` | 关闭后 analytics 只确认事件不写分析库 |
 | `CLICKHOUSE_ADDR_1` | `clickhouse:9000` | ClickHouse 原生协议地址 |
-| `MYSQL_GLOBAL_DSN` | 空 | reconcile 在 Vitess 下访问 `payment_order` global keyspace 的独立 DSN；为空时复用 `MYSQL_DSN` |
+| `MYSQL_GLOBAL_DSN` | 空 | Vitess 分片部署下跨 keyspace 服务的附加 DSN：`mail` 同时访问 `player_sharded`（`mysql.dsn`）与 `global`（`global_mail`/`announcement`）；`reconcile` 用于访问 `payment_order` 所在 `global`。为空时复用 `MYSQL_DSN`（本地/单库部署） |
+
+> Vitess 分片部署注意：`mail` 的 `MYSQL_DSN` 指向 `player_sharded`、`MYSQL_GLOBAL_DSN` 指向 `global`；
+> `rank` 只访问 `global`，其 `MYSQL_DSN` 直接指向 `global`。完整表路由见 `deploy/vitess/README.md`。
 
 多副本雪花 ID：`pkg/idgen.NodeFromHost` 在 K8s 环境下根据 Pod 主机名哈希得到 `[0,1023]` 节点号；也可通过 `SNOWFLAKE_NODE` 显式指定。所有 Deployment 默认 2 副本，避免同毫秒 ID 冲突。
 

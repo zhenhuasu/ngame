@@ -19,23 +19,32 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Mail_ListMails_FullMethodName = "/mail.v1.Mail/ListMails"
-	Mail_ReadMail_FullMethodName  = "/mail.v1.Mail/ReadMail"
-	Mail_ClaimMail_FullMethodName = "/mail.v1.Mail/ClaimMail"
-	Mail_SendMail_FullMethodName  = "/mail.v1.Mail/SendMail"
+	Mail_ListMails_FullMethodName          = "/mail.v1.Mail/ListMails"
+	Mail_ReadMail_FullMethodName           = "/mail.v1.Mail/ReadMail"
+	Mail_ClaimMail_FullMethodName          = "/mail.v1.Mail/ClaimMail"
+	Mail_SendMail_FullMethodName           = "/mail.v1.Mail/SendMail"
+	Mail_ListAnnouncements_FullMethodName  = "/mail.v1.Mail/ListAnnouncements"
+	Mail_CreateGlobalMail_FullMethodName   = "/mail.v1.Mail/CreateGlobalMail"
+	Mail_CreateAnnouncement_FullMethodName = "/mail.v1.Mail/CreateAnnouncement"
 )
 
 // MailClient is the client API for Mail service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Mail 管理玩家邮件（系统奖励邮件、充值到账邮件）的发送、读取与领取。
+// Mail 管理玩家邮件（系统奖励邮件、充值到账邮件、全服邮件）的读取、领取与运营公告。
 type MailClient interface {
 	ListMails(ctx context.Context, in *ListMailsRequest, opts ...grpc.CallOption) (*ListMailsReply, error)
 	ReadMail(ctx context.Context, in *ReadMailRequest, opts ...grpc.CallOption) (*MailReply, error)
 	ClaimMail(ctx context.Context, in *ClaimMailRequest, opts ...grpc.CallOption) (*ClaimMailReply, error)
 	// SendMail 是内部/系统发件接口，由支付成功事件等场景调用。
 	SendMail(ctx context.Context, in *SendMailRequest, opts ...grpc.CallOption) (*SendMailReply, error)
+	// ListAnnouncements 公开查询当前生效公告，可按渠道过滤。
+	ListAnnouncements(ctx context.Context, in *ListAnnouncementsRequest, opts ...grpc.CallOption) (*ListAnnouncementsReply, error)
+	// CreateGlobalMail 管理端创建全服邮件（读时合并，不逐人 fan-out）。
+	CreateGlobalMail(ctx context.Context, in *CreateGlobalMailRequest, opts ...grpc.CallOption) (*CreateGlobalMailReply, error)
+	// CreateAnnouncement 管理端创建公告。
+	CreateAnnouncement(ctx context.Context, in *CreateAnnouncementRequest, opts ...grpc.CallOption) (*CreateAnnouncementReply, error)
 }
 
 type mailClient struct {
@@ -86,17 +95,53 @@ func (c *mailClient) SendMail(ctx context.Context, in *SendMailRequest, opts ...
 	return out, nil
 }
 
+func (c *mailClient) ListAnnouncements(ctx context.Context, in *ListAnnouncementsRequest, opts ...grpc.CallOption) (*ListAnnouncementsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAnnouncementsReply)
+	err := c.cc.Invoke(ctx, Mail_ListAnnouncements_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *mailClient) CreateGlobalMail(ctx context.Context, in *CreateGlobalMailRequest, opts ...grpc.CallOption) (*CreateGlobalMailReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateGlobalMailReply)
+	err := c.cc.Invoke(ctx, Mail_CreateGlobalMail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *mailClient) CreateAnnouncement(ctx context.Context, in *CreateAnnouncementRequest, opts ...grpc.CallOption) (*CreateAnnouncementReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateAnnouncementReply)
+	err := c.cc.Invoke(ctx, Mail_CreateAnnouncement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MailServer is the server API for Mail service.
 // All implementations must embed UnimplementedMailServer
 // for forward compatibility.
 //
-// Mail 管理玩家邮件（系统奖励邮件、充值到账邮件）的发送、读取与领取。
+// Mail 管理玩家邮件（系统奖励邮件、充值到账邮件、全服邮件）的读取、领取与运营公告。
 type MailServer interface {
 	ListMails(context.Context, *ListMailsRequest) (*ListMailsReply, error)
 	ReadMail(context.Context, *ReadMailRequest) (*MailReply, error)
 	ClaimMail(context.Context, *ClaimMailRequest) (*ClaimMailReply, error)
 	// SendMail 是内部/系统发件接口，由支付成功事件等场景调用。
 	SendMail(context.Context, *SendMailRequest) (*SendMailReply, error)
+	// ListAnnouncements 公开查询当前生效公告，可按渠道过滤。
+	ListAnnouncements(context.Context, *ListAnnouncementsRequest) (*ListAnnouncementsReply, error)
+	// CreateGlobalMail 管理端创建全服邮件（读时合并，不逐人 fan-out）。
+	CreateGlobalMail(context.Context, *CreateGlobalMailRequest) (*CreateGlobalMailReply, error)
+	// CreateAnnouncement 管理端创建公告。
+	CreateAnnouncement(context.Context, *CreateAnnouncementRequest) (*CreateAnnouncementReply, error)
 	mustEmbedUnimplementedMailServer()
 }
 
@@ -118,6 +163,15 @@ func (UnimplementedMailServer) ClaimMail(context.Context, *ClaimMailRequest) (*C
 }
 func (UnimplementedMailServer) SendMail(context.Context, *SendMailRequest) (*SendMailReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method SendMail not implemented")
+}
+func (UnimplementedMailServer) ListAnnouncements(context.Context, *ListAnnouncementsRequest) (*ListAnnouncementsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAnnouncements not implemented")
+}
+func (UnimplementedMailServer) CreateGlobalMail(context.Context, *CreateGlobalMailRequest) (*CreateGlobalMailReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateGlobalMail not implemented")
+}
+func (UnimplementedMailServer) CreateAnnouncement(context.Context, *CreateAnnouncementRequest) (*CreateAnnouncementReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateAnnouncement not implemented")
 }
 func (UnimplementedMailServer) mustEmbedUnimplementedMailServer() {}
 func (UnimplementedMailServer) testEmbeddedByValue()              {}
@@ -212,6 +266,60 @@ func _Mail_SendMail_Handler(srv interface{}, ctx context.Context, dec func(inter
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Mail_ListAnnouncements_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAnnouncementsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MailServer).ListAnnouncements(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Mail_ListAnnouncements_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MailServer).ListAnnouncements(ctx, req.(*ListAnnouncementsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Mail_CreateGlobalMail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateGlobalMailRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MailServer).CreateGlobalMail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Mail_CreateGlobalMail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MailServer).CreateGlobalMail(ctx, req.(*CreateGlobalMailRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Mail_CreateAnnouncement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateAnnouncementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MailServer).CreateAnnouncement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Mail_CreateAnnouncement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MailServer).CreateAnnouncement(ctx, req.(*CreateAnnouncementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Mail_ServiceDesc is the grpc.ServiceDesc for Mail service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -234,6 +342,18 @@ var Mail_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SendMail",
 			Handler:    _Mail_SendMail_Handler,
+		},
+		{
+			MethodName: "ListAnnouncements",
+			Handler:    _Mail_ListAnnouncements_Handler,
+		},
+		{
+			MethodName: "CreateGlobalMail",
+			Handler:    _Mail_CreateGlobalMail_Handler,
+		},
+		{
+			MethodName: "CreateAnnouncement",
+			Handler:    _Mail_CreateAnnouncement_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

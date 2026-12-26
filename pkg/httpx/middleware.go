@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
@@ -66,8 +67,17 @@ func Recovery() gin.HandlerFunc {
 	}
 }
 
+// ClaimsValidator 在 JWT 签名/有效期校验通过后执行附加校验（如会话版本与封禁状态）。
+// 返回非 nil 时中间件返回 401，错误文本作为响应消息；返回 nil 表示放行。
+type ClaimsValidator func(ctx context.Context, claims *auth.Claims) error
+
 // JWTAuth 校验 Authorization 头中的 JWT，并把玩家 ID 与归属 Region 写入上下文。
 func JWTAuth(secret string) gin.HandlerFunc {
+	return JWTAuthWithValidator(secret, nil)
+}
+
+// JWTAuthWithValidator 在 JWT 解析后执行可选附加校验，用于网关接入会话版本/封禁检查。
+func JWTAuthWithValidator(secret string, validate ClaimsValidator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if !strings.HasPrefix(header, "Bearer ") {
@@ -78,6 +88,16 @@ func JWTAuth(secret string) gin.HandlerFunc {
 		if err != nil {
 			Abort(c, http.StatusUnauthorized, errcode.Unauthorized, "invalid token")
 			return
+		}
+		if validate != nil {
+			if err := validate(c.Request.Context(), claims); err != nil {
+				msg := err.Error()
+				if msg == "" {
+					msg = "invalid session"
+				}
+				Abort(c, http.StatusUnauthorized, errcode.Unauthorized, msg)
+				return
+			}
 		}
 		c.Set(ContextPlayerID, claims.PlayerID)
 		if claims.Region != "" {

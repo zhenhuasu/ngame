@@ -88,3 +88,38 @@ func (h *Handlers) ClaimStageReward(c *gin.Context) {
 		"duplicate": resp.GetDuplicate(),
 	})
 }
+
+type updateProfileReq struct {
+	Nickname *string `json:"nickname"`
+	Avatar   *string `json:"avatar"`
+}
+
+// UpdateProfile 修改当前玩家昵称/头像；字段缺省表示不修改，avatar 传空串表示清空。
+func (h *Handlers) UpdateProfile(c *gin.Context) {
+	var req updateProfileReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Fail(c, errcode.InvalidArgument, err.Error())
+		return
+	}
+	if req.Nickname == nil && req.Avatar == nil {
+		httpx.Fail(c, errcode.InvalidArgument, "nickname or avatar required")
+		return
+	}
+	updateReq := &playerv1.UpdateProfileRequest{
+		PlayerId: httpx.PlayerID(c),
+	}
+	if req.Nickname != nil {
+		updateReq.HasNickname = true
+		updateReq.Nickname = *req.Nickname
+	}
+	if req.Avatar != nil {
+		updateReq.HasAvatar = true
+		updateReq.Avatar = *req.Avatar
+	}
+	resp, err := h.Player.UpdateProfile(c.Request.Context(), updateReq)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	httpx.OK(c, resp)
+}

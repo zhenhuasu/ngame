@@ -19,6 +19,7 @@ import (
 	"ngame/pkg/idgen"
 	zlog "ngame/pkg/log"
 	"ngame/pkg/mysql"
+	"ngame/pkg/redis"
 	"ngame/pkg/registry"
 )
 
@@ -63,8 +64,15 @@ func main() {
 	}
 	defer mq.Close()
 
+	// Redis 用于登出时主动删除网关会话版本缓存，使旧 token 尽快在全集群失效。
+	rdb, err := redis.Open(cfg.Redis)
+	if err != nil {
+		logger.Fatal("open redis", zap.Error(err))
+	}
+	defer rdb.Close()
+
 	// node 编号 1 分配给 account 服务，其他服务使用各自编号避免 ID 冲突
-	svc := service.New(r, idgen.NewSnowflake(idgen.NodeFromHost(1)), cfg.JWT, cfg.Region, mq, logger)
+	svc := service.New(r, idgen.NewSnowflake(idgen.NodeFromHost(1)), cfg.JWT, cfg.Region, mq, rdb, logger)
 
 	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
 	if err != nil {

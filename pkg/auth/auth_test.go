@@ -33,3 +33,26 @@ func TestSignAndParse(t *testing.T) {
 		t.Fatal("expired token should be rejected")
 	}
 }
+
+// TestSignWithSession 验证 JWT sv 字段签发、默认版本 1 与 Region 透传。
+func TestSignWithSession(t *testing.T) {
+	token, err := SignWithSession("secret", 7, "region1", 3, time.Hour)
+	if err != nil {
+		t.Fatalf("sign with session: %v", err)
+	}
+	claims, err := Parse("secret", token)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if claims.PlayerID != 7 || claims.Region != "region1" || claims.SessionVersion != 3 {
+		t.Fatalf("claims unexpected: %+v", claims)
+	}
+	legacy, err := SignWithRegion("secret", 8, "", time.Hour)
+	if err != nil {
+		t.Fatalf("sign with region: %v", err)
+	}
+	legacyClaims, err := Parse("secret", legacy)
+	if err != nil || legacyClaims.SessionVersion != 1 {
+		t.Fatalf("default session version should be 1: claims=%+v err=%v", legacyClaims, err)
+	}
+}

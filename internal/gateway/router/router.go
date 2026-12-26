@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"ngame/internal/gateway/handler"
+	"ngame/internal/gateway/session"
 	"ngame/pkg/config"
 	"ngame/pkg/errcode"
 	"ngame/pkg/httpx"
@@ -26,7 +27,7 @@ import (
 //
 // 限流按配置 mode/strategy 拆分：普通接口默认走进程内令牌桶（零 Redis 开销），
 // 登录/支付等敏感接口使用 Redis 滑动窗口做全集群配额。
-func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *ratelimit.Limiter) *gin.Engine {
+func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *ratelimit.Limiter, sessionValidator *session.Validator) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 
@@ -129,6 +130,9 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	auth.POST("/register", h.Register)
 	auth.POST("/login", h.Login)
 
+	// 公开接口：公告查询
+	api.GET("/announcements", h.ListAnnouncements)
+
 	// 公开接口：支付渠道回调，依赖渠道签名而非 JWT
 	api.POST("/payment/notify", h.PaymentNotify)
 
@@ -138,18 +142,32 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 		admin.Use(adminToken(cfg.Risk.AdminToken))
 		admin.GET("/risk-events", h.ListRiskEvents)
 		admin.GET("/presence/online", h.GetPresenceStats)
+		// 阶段二批次 3：全服邮件与公告创建（写操作记录审计日志）
+		admin.POST("/global-mails", h.CreateGlobalMail)
+		admin.POST("/announcements", h.CreateAnnouncement)
+		// 阶段二批次 4：赛季配置创建、状态启停与手动结算（写操作记录审计日志）
+		admin.POST("/rank/seasons", h.CreateRankSeason)
+		admin.POST("/rank/seasons/:season_id/status", h.UpdateRankSeasonStatus)
+		admin.POST("/rank/seasons/:season_id/settle", h.SettleRankSeason)
 	}
 
-	// 需要登录的接口
+	// 需要登录的接口：启用会话版本校验时在 JWT 解析后比对账号当前版本/封禁状态
 	sec := api.Group("")
-	sec.Use(httpx.JWTAuth(cfg.JWT.Secret))
+	if sessionValidator != nil {
+		sec.Use(httpx.JWTAuthWithValidator(cfg.JWT.Secret, sessionValidator.Validate))
+	} else {
+		sec.Use(httpx.JWTAuth(cfg.JWT.Secret))
+	}
 	if len(playerLocal) > 0 {
 		sec.Use(ratelimit.LocalGinMiddleware(localLimiter, playerLocal))
 	}
 	if limiter != nil && len(playerRedis) > 0 {
 		sec.Use(ratelimit.GinMiddleware(limiter, playerRedis))
 	}
+	sec.POST("/auth/logout", h.Logout)
+	sec.POST("/auth/bind", h.BindAccount)
 	sec.GET("/player/profile", h.GetProfile)
+	sec.PATCH("/player/profile", h.UpdateProfile)
 	sec.GET("/wallet/balance", h.GetWalletBalance)
 	sec.GET("/config/stage/:id", h.GetStage)
 	sec.GET("/stages", h.ListStages)
@@ -159,6 +177,10 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	sec.POST("/battle/settle", h.SettleBattle)
 	sec.GET("/battle/:id", h.GetBattle)
 	sec.GET("/rank/:stage_id", h.GetTop)
+	// 阶段二批次 4：赛季多维榜、历史快照分页；静态段优先于 :stage_id 匹配。
+	sec.GET("/rank/seasons", h.ListRankSeasons)
+	sec.GET("/rank/seasons/:season_id", h.GetSeasonRank)
+	sec.GET("/rank/seasons/:season_id/snapshots", h.ListSeasonSnapshots)
 	sec.POST("/presence/heartbeat", h.Heartbeat)
 	sec.GET("/presence/online", h.GetOnline)
 	sec.GET("/inventory", h.GetInventory)

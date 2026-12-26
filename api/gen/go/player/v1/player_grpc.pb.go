@@ -33,6 +33,7 @@ const (
 	Player_ClaimAchievement_FullMethodName = "/player.v1.Player/ClaimAchievement"
 	Player_GetGuide_FullMethodName         = "/player.v1.Player/GetGuide"
 	Player_AdvanceGuide_FullMethodName     = "/player.v1.Player/AdvanceGuide"
+	Player_UpdateProfile_FullMethodName    = "/player.v1.Player/UpdateProfile"
 )
 
 // PlayerClient is the client API for Player service.
@@ -66,6 +67,8 @@ type PlayerClient interface {
 	GetGuide(ctx context.Context, in *GetGuideRequest, opts ...grpc.CallOption) (*GetGuideReply, error)
 	// AdvanceGuide 顺序推进新手引导步骤，重复推进幂等。
 	AdvanceGuide(ctx context.Context, in *AdvanceGuideRequest, opts ...grpc.CallOption) (*AdvanceGuideReply, error)
+	// UpdateProfile 修改昵称/头像；昵称受 7 天冷却与字符/敏感词校验约束。
+	UpdateProfile(ctx context.Context, in *UpdateProfileRequest, opts ...grpc.CallOption) (*PlayerProfile, error)
 }
 
 type playerClient struct {
@@ -216,6 +219,16 @@ func (c *playerClient) AdvanceGuide(ctx context.Context, in *AdvanceGuideRequest
 	return out, nil
 }
 
+func (c *playerClient) UpdateProfile(ctx context.Context, in *UpdateProfileRequest, opts ...grpc.CallOption) (*PlayerProfile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlayerProfile)
+	err := c.cc.Invoke(ctx, Player_UpdateProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PlayerServer is the server API for Player service.
 // All implementations must embed UnimplementedPlayerServer
 // for forward compatibility.
@@ -247,6 +260,8 @@ type PlayerServer interface {
 	GetGuide(context.Context, *GetGuideRequest) (*GetGuideReply, error)
 	// AdvanceGuide 顺序推进新手引导步骤，重复推进幂等。
 	AdvanceGuide(context.Context, *AdvanceGuideRequest) (*AdvanceGuideReply, error)
+	// UpdateProfile 修改昵称/头像；昵称受 7 天冷却与字符/敏感词校验约束。
+	UpdateProfile(context.Context, *UpdateProfileRequest) (*PlayerProfile, error)
 	mustEmbedUnimplementedPlayerServer()
 }
 
@@ -298,6 +313,9 @@ func (UnimplementedPlayerServer) GetGuide(context.Context, *GetGuideRequest) (*G
 }
 func (UnimplementedPlayerServer) AdvanceGuide(context.Context, *AdvanceGuideRequest) (*AdvanceGuideReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method AdvanceGuide not implemented")
+}
+func (UnimplementedPlayerServer) UpdateProfile(context.Context, *UpdateProfileRequest) (*PlayerProfile, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateProfile not implemented")
 }
 func (UnimplementedPlayerServer) mustEmbedUnimplementedPlayerServer() {}
 func (UnimplementedPlayerServer) testEmbeddedByValue()                {}
@@ -572,6 +590,24 @@ func _Player_AdvanceGuide_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Player_UpdateProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateProfileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlayerServer).UpdateProfile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Player_UpdateProfile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlayerServer).UpdateProfile(ctx, req.(*UpdateProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Player_ServiceDesc is the grpc.ServiceDesc for Player service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -634,6 +670,10 @@ var Player_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AdvanceGuide",
 			Handler:    _Player_AdvanceGuide_Handler,
+		},
+		{
+			MethodName: "UpdateProfile",
+			Handler:    _Player_UpdateProfile_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

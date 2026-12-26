@@ -8,6 +8,8 @@ etcd:
   ttl: 10
 mysql:
   dsn: "${MYSQL_DSN:-root:root@tcp(127.0.0.1:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local}"
+  # 全服邮件/公告位于 global keyspace；为空时回退复用 dsn（本地单库）
+  global_dsn: "${MYSQL_GLOBAL_DSN:-}"
   max_open: 50
   max_idle: 10
   max_lifetime: 3600
@@ -63,3 +65,8 @@ kafka:
 # 邮件道具发放策略
 mail:
   async_item_grant: ${MAIL_ASYNC_ITEM_GRANT:-false}
+
+# 后台清理：只删除已过期全服邮件（expire_at 早于 now-保留天数）对应的领取/已读状态；
+# 0 表示禁用清理，默认不在本地自动删除。
+retention:
+  global_mail_claim_days: 0

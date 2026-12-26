@@ -48,6 +48,15 @@ func (r *Repository) CreatePlayer(ctx context.Context, p *model.Player) error {
 	return r.db.WithContext(ctx).Create(p).Error
 }
 
+// UpdateProfile 更新玩家资料字段（昵称、头像及昵称修改时间）。
+// 调用方只传入白名单字段，避免客户端可控字段直接进入更新集合。
+func (r *Repository) UpdateProfile(ctx context.Context, id int64, updates map[string]any) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	return r.db.WithContext(ctx).Model(&model.Player{}).Where("id = ?", id).Updates(updates).Error
+}
+
 // AddReward 原子增加金币、钻石与经验。使用 SQL 表达式避免读改写竞态。
 func (r *Repository) AddReward(ctx context.Context, id, gold, diamond, exp int64) error {
 	return r.db.WithContext(ctx).Model(&model.Player{}).

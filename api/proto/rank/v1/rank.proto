@@ -4,16 +4,37 @@ package rank.v1;
 
 option go_package = "ngame/api/gen/go/rank/v1;rankv1";
 
-// Rank 管理关卡排行榜。
+// Rank 管理关卡/赛季排行榜与赛季结算。
 service Rank {
   rpc UpdateScore(UpdateScoreRequest) returns (UpdateScoreReply);
   rpc GetTop(GetTopRequest) returns (GetTopReply);
+  // GetSeasonRank 查询赛季多维榜（总星级榜/关卡榜/模式榜）及玩家自身排名。
+  rpc GetSeasonRank(GetSeasonRankRequest) returns (GetSeasonRankReply);
+  // ListSeasonSnapshots 分页查询赛季结算后落库的历史榜单快照。
+  rpc ListSeasonSnapshots(ListSeasonSnapshotsRequest) returns (ListSeasonSnapshotsReply);
+  // CreateSeason 管理端创建赛季配置。
+  rpc CreateSeason(CreateSeasonRequest) returns (CreateSeasonReply);
+  // UpdateSeasonStatus 管理端启用/下架赛季（active/disabled），已结算赛季不可变更。
+  rpc UpdateSeasonStatus(UpdateSeasonStatusRequest) returns (UpdateSeasonStatusReply);
+  // ListSeasons 查询赛季配置列表。
+  rpc ListSeasons(ListSeasonsRequest) returns (ListSeasonsReply);
+  // SettleSeason 手动触发已结束赛季结算（与后台任务同一幂等流程）。
+  rpc SettleSeason(SettleSeasonRequest) returns (SettleSeasonReply);
+}
+
+// RankBoard 区分赛季榜维度：默认总星级榜。
+enum RankBoard {
+  RANK_BOARD_TOTAL_STARS = 0;
+  RANK_BOARD_STAGE = 1;
+  RANK_BOARD_MODE = 2;
 }
 
 message UpdateScoreRequest {
   int32 stage_id = 1;
   int64 player_id = 2;
   int32 score = 3;
+  // season_id > 0 时写入赛季关卡榜；0 保持旧 key 兼容。
+  int64 season_id = 4;
 }
 
 message UpdateScoreReply {
@@ -23,13 +44,124 @@ message UpdateScoreReply {
 message GetTopRequest {
   int32 stage_id = 1;
   int32 limit = 2;
+  // season_id > 0 查询指定赛季，0 查询当前赛季（无赛季时回退旧 key）。
+  int64 season_id = 3;
+  // player_id > 0 时返回该玩家的自身排名与分数。
+  int64 player_id = 4;
 }
 
 message RankEntry {
   int64 player_id = 1;
   int32 score = 2;
+  // rank 为 1 起始排名，按分数倒序计算。
+  int32 rank = 3;
 }
 
 message GetTopReply {
   repeated RankEntry entries = 1;
+  // season_id 为实际查询的赛季（0 表示兼容旧单关榜）。
+  int64 season_id = 2;
+  int64 self_player_id = 3;
+  int32 self_rank = 4;
+  int32 self_score = 5;
+}
+
+message SeasonInfo {
+  int64 season_id = 1;
+  string name = 2;
+  int64 start_at = 3;
+  int64 end_at = 4;
+  int32 stage_min = 5;
+  int32 stage_max = 6;
+  repeated string modes = 7;
+  string reward_rules_json = 8;
+  int32 top_n = 9;
+  string status = 10;
+  int64 settled_at = 11;
+}
+
+message GetSeasonRankRequest {
+  // season_id=0 表示当前生效赛季。
+  int64 season_id = 1;
+  RankBoard board = 2;
+  int32 stage_id = 3;
+  string mode = 4;
+  int32 limit = 5;
+  int64 player_id = 6;
+}
+
+message GetSeasonRankReply {
+  SeasonInfo season = 1;
+  repeated RankEntry entries = 2;
+  int64 self_player_id = 3;
+  int32 self_rank = 4;
+  int32 self_score = 5;
+}
+
+message SnapshotEntry {
+  int32 rank = 1;
+  int64 player_id = 2;
+  int32 score = 3;
+}
+
+message ListSeasonSnapshotsRequest {
+  int64 season_id = 1;
+  RankBoard board = 2;
+  int32 stage_id = 3;
+  string mode = 4;
+  int32 page = 5;
+  int32 page_size = 6;
+}
+
+message ListSeasonSnapshotsReply {
+  repeated SnapshotEntry entries = 1;
+  int64 total = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+}
+
+message CreateSeasonRequest {
+  // season_id=0 时由服务端生成雪花 ID。
+  int64 season_id = 1;
+  string name = 2;
+  int64 start_at = 3;
+  int64 end_at = 4;
+  int32 stage_min = 5;
+  int32 stage_max = 6;
+  repeated string modes = 7;
+  string reward_rules_json = 8;
+  int32 top_n = 9;
+}
+
+message CreateSeasonReply {
+  SeasonInfo season = 1;
+}
+
+message UpdateSeasonStatusRequest {
+  int64 season_id = 1;
+  // status 仅支持 active（启用）或 disabled（下架）。
+  string status = 2;
+}
+
+message UpdateSeasonStatusReply {
+  SeasonInfo season = 1;
+}
+
+message ListSeasonsRequest {
+  bool active_only = 1;
+}
+
+message ListSeasonsReply {
+  repeated SeasonInfo seasons = 1;
+}
+
+message SettleSeasonRequest {
+  int64 season_id = 1;
+}
+
+message SettleSeasonReply {
+  bool ok = 1;
+  int32 rewarded = 2;
+  int32 snapshot_rows = 3;
+  string reason = 4;
 }

@@ -20,6 +20,10 @@ type EtcdConfig struct {
 // MySQLConfig 数据库配置。
 type MySQLConfig struct {
 	DSN string `yaml:"dsn"`
+	// GlobalDSN 是跨 keyspace 服务访问 global keyspace 的附加连接串。
+	// mail 同时访问 player_sharded（mail/player_mail/global_mail_claim）与
+	// global（global_mail/announcement）；为空时回退复用 DSN（本地单库）。
+	GlobalDSN string `yaml:"global_dsn"`
 	// ReadDSN 是只读副本 DSN。非空时 gorm dbresolver 会把非事务读路由到副本，
 	// 强一致写与事务仍走主库；为空时读写同库，兼容本地开发。
 	ReadDSN     string `yaml:"read_dsn"`
@@ -106,6 +110,11 @@ type RetentionConfig struct {
 	// LedgerDays 清理 wallet gold_ledger 的保留天数。账本是幂等去重依据，
 	// 过短会重新放行历史业务键，因此必须大于业务幂等窗口并先归档。
 	LedgerDays int `yaml:"ledger_days"`
+	// GlobalMailClaimDays 清理已过期全服邮件领取/已读状态的保留天数。
+	// 只有 global_mail.expire_at 非 0 且早于 now-保留天数的记录才会被清理；
+	// 未过期或永不过期邮件的领取状态绝不删除，避免玩家重复领取/已读状态丢失。
+	// 0 表示禁用清理，默认关闭避免误删幂等依据。
+	GlobalMailClaimDays int `yaml:"global_mail_claim_days"`
 }
 
 // MailConfig 控制邮件发放策略。
@@ -119,6 +128,13 @@ type MailConfig struct {
 type JWTConfig struct {
 	Secret      string `yaml:"secret"`
 	ExpireHours int    `yaml:"expire_hours"`
+	// EnforceSessionVersion 开启后网关校验 JWT sv 与账号 session_version 是否一致，
+	// 并在账号封禁时拒绝请求；account/Redis 不可用时按 fail-open 放行并打点。
+	EnforceSessionVersion bool `yaml:"enforce_session_version"`
+	// SessionLocalTTLSeconds / SessionRedisTTLSeconds 是会话校验本地与 Redis 缓存 TTL。
+	// 未配置时默认 5s / 30s：登出后本实例立即失效，其他实例最多延迟本地 TTL。
+	SessionLocalTTLSeconds int `yaml:"session_local_ttl_seconds"`
+	SessionRedisTTLSeconds int `yaml:"session_redis_ttl_seconds"`
 }
 
 // LogConfig 日志配置。
@@ -226,6 +242,26 @@ type PresenceConfig struct {
 	Regions                  []string `yaml:"regions"`                    // 当前 Redis 集群内需要统计的 Region 列表
 }
 
+// RankConfig 控制排行榜赛季写入上限与后台结算节奏。
+//
+// 分数上限用于拦截异常成绩：超出上限的 verified 事件不写入榜单，
+// 而是记录 rank_score_anomaly 风控事件并打点，等待人工/风控排查。
+type RankConfig struct {
+	// SettlementIntervalSeconds 是后台扫描到期赛季的周期，默认 5s。
+	SettlementIntervalSeconds int `yaml:"settlement_interval_seconds"`
+	// SettlementLockTTLSeconds 是赛季结算分布式锁 TTL，默认 30s；
+	// 进程崩溃后最多等待该时长由其他副本接管重试。
+	SettlementLockTTLSeconds int `yaml:"settlement_lock_ttl_seconds"`
+	// ConfigRefreshSeconds 是多副本间赛季配置缓存刷新周期，默认 10s。
+	ConfigRefreshSeconds int `yaml:"config_refresh_seconds"`
+	// MaxStarsPerStage 是单场战斗允许的最大星级，默认 3。
+	MaxStarsPerStage int `yaml:"max_stars_per_stage"`
+	// MaxStageScore 是单关榜允许的最大分数，默认 3_000_000。
+	MaxStageScore int `yaml:"max_stage_score"`
+	// MaxTotalStars 是总星级榜允许的最大累计星级，默认 1_000_000。
+	MaxTotalStars int `yaml:"max_total_stars"`
+}
+
 // ReconcileConfig 控制后台数据一致性对账任务。
 //
 // GlobalDSN 为空时对账任务复用 mysql.dsn；Vitess 部署下 payment_order 位于
@@ -289,6 +325,7 @@ type Config struct {
 	Reconcile      ReconcileConfig      `yaml:"reconcile"`
 	Presence       PresenceConfig       `yaml:"presence"`
 	Shop           ShopConfig           `yaml:"shop"`
+	Rank           RankConfig           `yaml:"rank"`
 }
 
 // Load 从 YAML 文件加载配置，并展开其中的环境变量占位符。

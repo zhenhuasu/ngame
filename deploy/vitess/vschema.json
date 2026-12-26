@@ -191,6 +191,14 @@
               "name": "hash"
             }
           ]
+        },
+        "global_mail_claim": {
+          "column_vindexes": [
+            {
+              "column": "player_id",
+              "name": "hash"
+            }
+          ]
         }
       }
     },
@@ -210,7 +218,12 @@
         "signin_config": {},
         "quest_config": {},
         "achievement_config": {},
-        "guide_config": {}
+        "guide_config": {},
+        "global_mail": {},
+        "announcement": {},
+        "rank_season": {},
+        "rank_season_reward": {},
+        "rank_season_snapshot": {}
       }
     }
   }
