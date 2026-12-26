@@ -18,8 +18,6 @@ import (
 	"ngame/internal/gateway/session"
 	"ngame/pkg/app"
 	"ngame/pkg/circuitbreaker"
-	"ngame/pkg/config"
-	zlog "ngame/pkg/log"
 	"ngame/pkg/ratelimit"
 	"ngame/pkg/redis"
 	"ngame/pkg/registry"
@@ -29,23 +27,12 @@ func main() {
 	cfgPath := flag.String("config", "configs/local/gateway.yaml", "config file path")
 	flag.Parse()
 
-	cfg, err := config.Load(*cfgPath)
+	rt, err := app.Boot(*cfgPath)
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		log.Fatalf("bootstrap: %v", err)
 	}
-	logger, err := zlog.New(cfg.Log)
-	if err != nil {
-		log.Fatalf("init log: %v", err)
-	}
-	defer logger.Sync()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	shutdownTracing, err := app.InitObservability(ctx, cfg, logger)
-	if err != nil {
-		logger.Fatal("init observability", zap.Error(err))
-	}
-	defer func() { _ = shutdownTracing(context.Background()) }()
+	defer rt.Close()
+	cfg, logger := rt.Cfg, rt.Logger
 
 	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
 	if err != nil {
@@ -110,7 +97,7 @@ func main() {
 	}()
 
 	app.WaitForSignal()
-	cancel()
+	rt.Cancel()
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer shutdownCancel()
 	_ = srv.Shutdown(shutdownCtx)

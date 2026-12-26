@@ -5,7 +5,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"flag"
 	"log"
@@ -16,8 +15,6 @@ import (
 	"go.uber.org/zap"
 
 	"ngame/pkg/app"
-	"ngame/pkg/config"
-	zlog "ngame/pkg/log"
 	"ngame/pkg/mysql"
 	"ngame/pkg/reconcile"
 )
@@ -27,28 +24,15 @@ func main() {
 	once := flag.Bool("once", false, "run one reconcile pass and exit")
 	flag.Parse()
 
-	cfg, err := config.Load(*cfgPath)
+	rt, err := app.Boot(*cfgPath)
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		log.Fatalf("bootstrap: %v", err)
 	}
-	logger, err := zlog.New(cfg.Log)
-	if err != nil {
-		log.Fatalf("init log: %v", err)
-	}
-	defer logger.Sync()
+	defer rt.Close()
+	cfg, logger := rt.Cfg, rt.Logger
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(rt.Ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-
-	shutdownTracing, err := app.InitObservability(ctx, cfg, logger)
-	if err != nil {
-		logger.Fatal("init observability", zap.Error(err))
-	}
-	defer func() {
-		tctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		_ = shutdownTracing(tctx)
-	}()
 
 	db, err := mysql.Open(cfg.MySQL)
 	if err != nil {

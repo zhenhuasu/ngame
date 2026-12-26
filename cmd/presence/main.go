@@ -5,46 +5,30 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"log"
-	"net"
 	"time"
 
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
 
 	presencev1 "ngame/api/gen/go/presence/v1"
 	"ngame/internal/presence/service"
 	"ngame/internal/presence/store"
 	"ngame/pkg/app"
-	"ngame/pkg/config"
-	"ngame/pkg/grpcx"
-	zlog "ngame/pkg/log"
 	"ngame/pkg/redis"
-	"ngame/pkg/registry"
 )
 
 func main() {
 	cfgPath := flag.String("config", "configs/local/presence.yaml", "config file path")
 	flag.Parse()
 
-	cfg, err := config.Load(*cfgPath)
+	rt, err := app.Boot(*cfgPath)
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		log.Fatalf("bootstrap: %v", err)
 	}
-	logger, err := zlog.New(cfg.Log)
-	if err != nil {
-		log.Fatalf("init log: %v", err)
-	}
-	defer logger.Sync()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	shutdownTracing, err := app.InitObservability(ctx, cfg, logger)
-	if err != nil {
-		logger.Fatal("init observability", zap.Error(err))
-	}
-	defer func() { _ = shutdownTracing(context.Background()) }()
+	defer rt.Close()
+	cfg, logger, ctx := rt.Cfg, rt.Logger, rt.Ctx
 
 	rdb, err := redis.Open(cfg.Redis)
 	if err != nil {
@@ -62,32 +46,15 @@ func main() {
 	// 后台聚合/快照刷新与 gRPC 服务并行运行，进程退出时由 ctx 取消。
 	go svc.Run(ctx)
 
-	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
+	node, err := app.OpenNode(cfg, logger)
 	if err != nil {
 		logger.Fatal("connect etcd", zap.Error(err))
 	}
-	defer etcdCli.Close()
-	reg, err := registry.Register(etcdCli, cfg.Env, "presence", cfg.GRPCAddr, cfg.Etcd.TTL)
-	if err != nil {
-		logger.Fatal("register service", zap.Error(err))
-	}
-	defer reg.Close()
+	defer node.Close()
 
-	lis, err := net.Listen("tcp", cfg.GRPCAddr)
-	if err != nil {
-		logger.Fatal("listen", zap.Error(err))
+	if err := node.ServeGRPC("presence", func(s *grpc.Server) {
+		presencev1.RegisterPresenceServer(s, svc)
+	}, rt.Cancel); err != nil {
+		logger.Fatal("serve grpc", zap.Error(err))
 	}
-	srv := grpcx.NewServer(logger)
-	presencev1.RegisterPresenceServer(srv, svc)
-	go func() {
-		if err := srv.Serve(lis); err != nil {
-			logger.Error("grpc serve", zap.Error(err))
-		}
-	}()
-	logger.Info("presence started", zap.String("addr", cfg.GRPCAddr))
-
-	app.WaitForSignal()
-	cancel()
-	srv.GracefulStop()
-	logger.Info("presence stopped")
 }

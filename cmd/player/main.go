@@ -3,13 +3,13 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"log"
-	"net"
 	"time"
 
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"gorm.io/gorm"
 
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
@@ -19,49 +19,28 @@ import (
 	"ngame/internal/player/service"
 	"ngame/pkg/app"
 	"ngame/pkg/broker"
-	"ngame/pkg/circuitbreaker"
-	"ngame/pkg/config"
 	"ngame/pkg/event"
-	"ngame/pkg/grpcx"
-	zlog "ngame/pkg/log"
-	"ngame/pkg/mysql"
 	"ngame/pkg/redis"
-	"ngame/pkg/registry"
 )
 
 func main() {
 	cfgPath := flag.String("config", "configs/local/player.yaml", "config file path")
 	flag.Parse()
 
-	cfg, err := config.Load(*cfgPath)
+	rt, err := app.Boot(*cfgPath)
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		log.Fatalf("bootstrap: %v", err)
 	}
-	logger, err := zlog.New(cfg.Log)
-	if err != nil {
-		log.Fatalf("init log: %v", err)
-	}
-	defer logger.Sync()
+	defer rt.Close()
+	cfg, logger, ctx := rt.Cfg, rt.Logger, rt.Ctx
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	shutdownTracing, err := app.InitObservability(ctx, cfg, logger)
-	if err != nil {
-		logger.Fatal("init observability", zap.Error(err))
-	}
-	defer func() { _ = shutdownTracing(context.Background()) }()
-
-	db, err := mysql.Open(cfg.MySQL)
+	db, err := app.OpenMySQL(cfg.MySQL, func(db *gorm.DB) error {
+		return repo.New(db).AutoMigrate()
+	})
 	if err != nil {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
 	r := repo.New(db)
-	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
-	if cfg.MySQL.AutoMigrateEnabled() {
-		if err := r.AutoMigrate(); err != nil {
-			logger.Fatal("migrate", zap.Error(err))
-		}
-	}
 	rdb, err := redis.Open(cfg.Redis)
 	if err != nil {
 		logger.Fatal("open redis", zap.Error(err))
@@ -69,28 +48,23 @@ func main() {
 
 	// 通过 etcd 发现 wallet/config/inventory：wallet 负责金币与钻石入账，
 	// config 提供关卡目录与奖励配置，inventory 负责奖励道具发放。
-	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
+	node, err := app.OpenNode(cfg, logger)
 	if err != nil {
 		logger.Fatal("connect etcd", zap.Error(err))
 	}
-	defer etcdCli.Close()
-	registry.InitResolver(etcdCli)
-	breaker := circuitbreaker.New(cfg.CircuitBreaker)
-	walletConn, err := grpcx.Dial(registry.Target(cfg.Env, "wallet"), logger, breaker)
+	defer node.Close()
+	walletConn, err := node.Dial("wallet")
 	if err != nil {
 		logger.Fatal("dial wallet", zap.Error(err))
 	}
-	defer walletConn.Close()
-	configConn, err := grpcx.Dial(registry.Target(cfg.Env, "config"), logger, breaker)
+	configConn, err := node.Dial("config")
 	if err != nil {
 		logger.Fatal("dial config", zap.Error(err))
 	}
-	defer configConn.Close()
-	inventoryConn, err := grpcx.Dial(registry.Target(cfg.Env, "inventory"), logger, breaker)
+	inventoryConn, err := node.Dial("inventory")
 	if err != nil {
 		logger.Fatal("dial inventory", zap.Error(err))
 	}
-	defer inventoryConn.Close()
 
 	svc := service.New(r, rdb,
 		walletv1.NewWalletClient(walletConn),
@@ -104,84 +78,50 @@ func main() {
 		logger.Fatal("open broker", zap.Error(err))
 	}
 	defer mq.Close()
-	if err := mq.Subscribe(ctx, event.SubjectBattleSettled, "player-settled", func(c context.Context, data []byte) error {
-		var evt event.BattleSettled
-		if err := json.Unmarshal(data, &evt); err != nil {
-			logger.Error("decode battle.settled", zap.Error(err))
-			return nil // 非法消息直接确认，避免无限重投
-		}
-		// 先检查是否已处理；处理成功后才写标记，
-		// 避免处理失败时消息重投却被误判为已处理导致奖励丢失。
-		key := "evt:battle_settled:" + evt.BattleID
-		exists, err := rdb.Exists(c, key).Result()
-		if err != nil {
-			return err
-		}
-		if exists > 0 {
+	if err := broker.SubscribeJSON(ctx, mq, event.SubjectBattleSettled, "player-settled", logger,
+		func(c context.Context, evt event.BattleSettled) error {
+			// 先检查是否已处理；处理成功后才写标记，
+			// 避免处理失败时消息重投却被误判为已处理导致奖励丢失。
+			key := "evt:battle_settled:" + evt.BattleID
+			exists, err := rdb.Exists(c, key).Result()
+			if err != nil {
+				return err
+			}
+			if exists > 0 {
+				return nil
+			}
+			if err := svc.HandleSettled(c, evt); err != nil {
+				return err
+			}
+			if err := rdb.Set(c, key, 1, 24*time.Hour).Err(); err != nil {
+				logger.Error("mark battle settled handled", zap.String("battle_id", evt.BattleID), zap.Error(err))
+			}
 			return nil
-		}
-		if err := svc.HandleSettled(c, evt); err != nil {
-			return err
-		}
-		if err := rdb.Set(c, key, 1, 24*time.Hour).Err(); err != nil {
-			logger.Error("mark battle settled handled", zap.String("battle_id", evt.BattleID), zap.Error(err))
-		}
-		return nil
-	}); err != nil {
+		}); err != nil {
 		logger.Fatal("subscribe battle.settled", zap.Error(err))
 	}
-	if err := mq.Subscribe(ctx, event.SubjectPaymentSuccess, "player-payment", func(c context.Context, data []byte) error {
-		var evt event.PaymentSucceeded
-		if err := json.Unmarshal(data, &evt); err != nil {
-			logger.Error("decode payment.succeeded", zap.Error(err))
-			return nil
-		}
-		return svc.HandlePaymentSucceeded(c, evt)
-	}); err != nil {
+	if err := broker.SubscribeJSON(ctx, mq, event.SubjectPaymentSuccess, "player-payment", logger,
+		func(c context.Context, evt event.PaymentSucceeded) error {
+			return svc.HandlePaymentSucceeded(c, evt)
+		}); err != nil {
 		logger.Fatal("subscribe payment.succeeded", zap.Error(err))
 	}
-	if err := mq.Subscribe(ctx, event.SubjectShopPurchased, "player-shop-purchased", func(c context.Context, data []byte) error {
-		var evt event.ShopPurchased
-		if err := json.Unmarshal(data, &evt); err != nil {
-			logger.Error("decode shop.purchased", zap.Error(err))
-			return nil
-		}
-		return svc.HandleShopPurchased(c, evt)
-	}); err != nil {
+	if err := broker.SubscribeJSON(ctx, mq, event.SubjectShopPurchased, "player-shop-purchased", logger,
+		func(c context.Context, evt event.ShopPurchased) error {
+			return svc.HandleShopPurchased(c, evt)
+		}); err != nil {
 		logger.Fatal("subscribe shop.purchased", zap.Error(err))
 	}
-	if err := mq.Subscribe(ctx, event.SubjectPlayerLogin, "player-login", func(c context.Context, data []byte) error {
-		var evt event.PlayerLogin
-		if err := json.Unmarshal(data, &evt); err != nil {
-			logger.Error("decode player.login", zap.Error(err))
-			return nil
-		}
-		return svc.HandlePlayerLogin(c, evt)
-	}); err != nil {
+	if err := broker.SubscribeJSON(ctx, mq, event.SubjectPlayerLogin, "player-login", logger,
+		func(c context.Context, evt event.PlayerLogin) error {
+			return svc.HandlePlayerLogin(c, evt)
+		}); err != nil {
 		logger.Fatal("subscribe player.login", zap.Error(err))
 	}
 
-	reg, err := registry.Register(etcdCli, cfg.Env, "player", cfg.GRPCAddr, cfg.Etcd.TTL)
-	if err != nil {
-		logger.Fatal("register service", zap.Error(err))
+	if err := node.ServeGRPC("player", func(s *grpc.Server) {
+		playerv1.RegisterPlayerServer(s, svc)
+	}, rt.Cancel); err != nil {
+		logger.Fatal("serve grpc", zap.Error(err))
 	}
-	defer reg.Close()
-
-	lis, err := net.Listen("tcp", cfg.GRPCAddr)
-	if err != nil {
-		logger.Fatal("listen", zap.Error(err))
-	}
-	srv := grpcx.NewServer(logger)
-	playerv1.RegisterPlayerServer(srv, svc)
-	go func() {
-		if err := srv.Serve(lis); err != nil {
-			logger.Error("grpc serve", zap.Error(err))
-		}
-	}()
-	logger.Info("player started", zap.String("addr", cfg.GRPCAddr))
-
-	app.WaitForSignal()
-	cancel()
-	srv.GracefulStop()
-	logger.Info("player stopped")
 }

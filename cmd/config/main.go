@@ -2,57 +2,37 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"log"
-	"net"
 
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"gorm.io/gorm"
 
 	configv1 "ngame/api/gen/go/config/v1"
 	"ngame/internal/config/repo"
 	"ngame/internal/config/service"
 	"ngame/pkg/app"
-	"ngame/pkg/config"
-	"ngame/pkg/grpcx"
-	zlog "ngame/pkg/log"
-	"ngame/pkg/mysql"
-	"ngame/pkg/registry"
 )
 
 func main() {
 	cfgPath := flag.String("config", "configs/local/config.yaml", "config file path")
 	flag.Parse()
 
-	cfg, err := config.Load(*cfgPath)
+	rt, err := app.Boot(*cfgPath)
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		log.Fatalf("bootstrap: %v", err)
 	}
-	logger, err := zlog.New(cfg.Log)
-	if err != nil {
-		log.Fatalf("init log: %v", err)
-	}
-	defer logger.Sync()
+	defer rt.Close()
+	cfg, logger, ctx := rt.Cfg, rt.Logger, rt.Ctx
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	shutdownTracing, err := app.InitObservability(ctx, cfg, logger)
-	if err != nil {
-		logger.Fatal("init observability", zap.Error(err))
-	}
-	defer func() { _ = shutdownTracing(context.Background()) }()
-
-	db, err := mysql.Open(cfg.MySQL)
+	db, err := app.OpenMySQL(cfg.MySQL, func(db *gorm.DB) error {
+		return repo.New(db).AutoMigrate()
+	})
 	if err != nil {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
 	r := repo.New(db)
-	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
-	if cfg.MySQL.AutoMigrateEnabled() {
-		if err := r.AutoMigrate(); err != nil {
-			logger.Fatal("migrate", zap.Error(err))
-		}
-	}
 	if err := r.SeedDefault(ctx); err != nil {
 		logger.Fatal("seed default stage", zap.Error(err))
 	}
@@ -62,31 +42,15 @@ func main() {
 		logger.Fatal("load config", zap.Error(err))
 	}
 
-	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
+	node, err := app.OpenNode(cfg, logger)
 	if err != nil {
 		logger.Fatal("connect etcd", zap.Error(err))
 	}
-	defer etcdCli.Close()
-	reg, err := registry.Register(etcdCli, cfg.Env, "config", cfg.GRPCAddr, cfg.Etcd.TTL)
-	if err != nil {
-		logger.Fatal("register service", zap.Error(err))
-	}
-	defer reg.Close()
+	defer node.Close()
 
-	lis, err := net.Listen("tcp", cfg.GRPCAddr)
-	if err != nil {
-		logger.Fatal("listen", zap.Error(err))
+	if err := node.ServeGRPC("config", func(s *grpc.Server) {
+		configv1.RegisterConfigServer(s, svc)
+	}, rt.Cancel); err != nil {
+		logger.Fatal("serve grpc", zap.Error(err))
 	}
-	srv := grpcx.NewServer(logger)
-	configv1.RegisterConfigServer(srv, svc)
-	go func() {
-		if err := srv.Serve(lis); err != nil {
-			logger.Error("grpc serve", zap.Error(err))
-		}
-	}()
-	logger.Info("config started", zap.String("addr", cfg.GRPCAddr))
-
-	app.WaitForSignal()
-	srv.GracefulStop()
-	logger.Info("config stopped")
 }

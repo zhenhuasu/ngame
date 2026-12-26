@@ -2,13 +2,13 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"log"
-	"net"
 	"time"
 
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"gorm.io/gorm"
 
 	paymentv1 "ngame/api/gen/go/payment/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
@@ -17,49 +17,28 @@ import (
 	"ngame/internal/payment/service"
 	"ngame/pkg/app"
 	"ngame/pkg/broker"
-	"ngame/pkg/circuitbreaker"
-	"ngame/pkg/config"
-	"ngame/pkg/grpcx"
 	"ngame/pkg/idgen"
-	zlog "ngame/pkg/log"
 	"ngame/pkg/maintenance"
-	"ngame/pkg/mysql"
-	"ngame/pkg/registry"
 )
 
 func main() {
 	cfgPath := flag.String("config", "configs/local/payment.yaml", "config file path")
 	flag.Parse()
 
-	cfg, err := config.Load(*cfgPath)
+	rt, err := app.Boot(*cfgPath)
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		log.Fatalf("bootstrap: %v", err)
 	}
-	logger, err := zlog.New(cfg.Log)
-	if err != nil {
-		log.Fatalf("init log: %v", err)
-	}
-	defer logger.Sync()
+	defer rt.Close()
+	cfg, logger, ctx := rt.Cfg, rt.Logger, rt.Ctx
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	shutdownTracing, err := app.InitObservability(ctx, cfg, logger)
-	if err != nil {
-		logger.Fatal("init observability", zap.Error(err))
-	}
-	defer func() { _ = shutdownTracing(context.Background()) }()
-
-	db, err := mysql.Open(cfg.MySQL)
+	db, err := app.OpenMySQL(cfg.MySQL, func(db *gorm.DB) error {
+		return repo.New(db).AutoMigrate()
+	})
 	if err != nil {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
 	r := repo.New(db)
-	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
-	if cfg.MySQL.AutoMigrateEnabled() {
-		if err := r.AutoMigrate(); err != nil {
-			logger.Fatal("migrate", zap.Error(err))
-		}
-	}
 
 	// 渠道按配置选择；目前仅实现 mock，后续接入真实渠道在这里扩展工厂
 	var ch channel.Channel
@@ -77,18 +56,15 @@ func main() {
 	defer mq.Close()
 
 	// 通过 etcd 发现 wallet，支付成功后直接幂等入账金币
-	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
+	node, err := app.OpenNode(cfg, logger)
 	if err != nil {
 		logger.Fatal("connect etcd", zap.Error(err))
 	}
-	defer etcdCli.Close()
-	registry.InitResolver(etcdCli)
-	breaker := circuitbreaker.New(cfg.CircuitBreaker)
-	walletConn, err := grpcx.Dial(registry.Target(cfg.Env, "wallet"), logger, breaker)
+	defer node.Close()
+	walletConn, err := node.Dial("wallet")
 	if err != nil {
 		logger.Fatal("dial wallet", zap.Error(err))
 	}
-	defer walletConn.Close()
 
 	svc := service.New(r, ch, mq, idgen.NewSnowflake(idgen.NodeFromHost(6)),
 		walletv1.NewWalletClient(walletConn), logger)
@@ -105,27 +81,9 @@ func main() {
 		},
 	}, logger)
 
-	reg, err := registry.Register(etcdCli, cfg.Env, "payment", cfg.GRPCAddr, cfg.Etcd.TTL)
-	if err != nil {
-		logger.Fatal("register service", zap.Error(err))
+	if err := node.ServeGRPC("payment", func(s *grpc.Server) {
+		paymentv1.RegisterPaymentServer(s, svc)
+	}, rt.Cancel); err != nil {
+		logger.Fatal("serve grpc", zap.Error(err))
 	}
-	defer reg.Close()
-
-	lis, err := net.Listen("tcp", cfg.GRPCAddr)
-	if err != nil {
-		logger.Fatal("listen", zap.Error(err))
-	}
-	srv := grpcx.NewServer(logger)
-	paymentv1.RegisterPaymentServer(srv, svc)
-	go func() {
-		if err := srv.Serve(lis); err != nil {
-			logger.Error("grpc serve", zap.Error(err))
-		}
-	}()
-	logger.Info("payment started", zap.String("addr", cfg.GRPCAddr))
-
-	app.WaitForSignal()
-	cancel()
-	srv.GracefulStop()
-	logger.Info("payment stopped")
 }

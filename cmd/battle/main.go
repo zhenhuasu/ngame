@@ -5,10 +5,11 @@ import (
 	"context"
 	"flag"
 	"log"
-	"net"
 	"time"
 
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"gorm.io/gorm"
 
 	battlev1 "ngame/api/gen/go/battle/v1"
 	configv1 "ngame/api/gen/go/config/v1"
@@ -18,16 +19,9 @@ import (
 	"ngame/internal/battle/service"
 	"ngame/internal/battle/state"
 	"ngame/pkg/app"
-	"ngame/pkg/circuitbreaker"
-	"ngame/pkg/config"
-	"ngame/pkg/grpcx"
-	"ngame/pkg/idgen"
-	"ngame/pkg/registry"
-
 	"ngame/pkg/broker"
-	zlog "ngame/pkg/log"
+	"ngame/pkg/idgen"
 	"ngame/pkg/maintenance"
-	"ngame/pkg/mysql"
 	"ngame/pkg/outbox"
 	"ngame/pkg/redis"
 )
@@ -36,65 +30,55 @@ func main() {
 	cfgPath := flag.String("config", "configs/local/battle.yaml", "config file path")
 	flag.Parse()
 
-	cfg, err := config.Load(*cfgPath)
+	rt, err := app.Boot(*cfgPath)
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		log.Fatalf("bootstrap: %v", err)
 	}
-	logger, err := zlog.New(cfg.Log)
-	if err != nil {
-		log.Fatalf("init log: %v", err)
-	}
-	defer logger.Sync()
+	defer rt.Close()
+	cfg, logger, ctx := rt.Cfg, rt.Logger, rt.Ctx
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	shutdownTracing, err := app.InitObservability(ctx, cfg, logger)
-	if err != nil {
-		logger.Fatal("init observability", zap.Error(err))
-	}
-	defer func() { _ = shutdownTracing(context.Background()) }()
-
-	db, err := mysql.Open(cfg.MySQL)
+	// 本地消息表：战斗结算状态确认后先落 outbox，再由 relay 至少一次投递，
+	// 避免结算成功但奖励事件丢失；消费端按 battle_id 幂等。
+	var outboxStore *outbox.Store
+	db, err := app.OpenMySQL(cfg.MySQL, func(db *gorm.DB) error {
+		if err := repo.New(db).AutoMigrate(); err != nil {
+			return err
+		}
+		outboxStore = outbox.NewStoreWithTable(db, cfg.MySQL.OutboxTable)
+		return outboxStore.AutoMigrate()
+	})
 	if err != nil {
 		logger.Fatal("open mysql", zap.Error(err))
 	}
-	r := repo.New(db)
-	// Vitess/生产环境由 SQL 迁移管理 schema，只有本地或显式开启时才自动迁移。
-	if cfg.MySQL.AutoMigrateEnabled() {
-		if err := r.AutoMigrate(); err != nil {
-			logger.Fatal("migrate", zap.Error(err))
-		}
+	if outboxStore == nil {
+		outboxStore = outbox.NewStoreWithTable(db, cfg.MySQL.OutboxTable)
 	}
+	r := repo.New(db)
 
 	rdb, err := redis.Open(cfg.Redis)
 	if err != nil {
 		logger.Fatal("open redis", zap.Error(err))
 	}
 
-	etcdCli, err := registry.Client(cfg.Etcd.Endpoints)
+	node, err := app.OpenNode(cfg, logger)
 	if err != nil {
 		logger.Fatal("connect etcd", zap.Error(err))
 	}
-	defer etcdCli.Close()
+	defer node.Close()
 	// 注册 etcd resolver，用于通过服务名发现 config 服务
-	registry.InitResolver(etcdCli)
-	breaker := circuitbreaker.New(cfg.CircuitBreaker)
-	cfgConn, err := grpcx.Dial(registry.Target(cfg.Env, "config"), logger, breaker)
+	cfgConn, err := node.Dial("config")
 	if err != nil {
 		logger.Fatal("dial config", zap.Error(err))
 	}
-	defer cfgConn.Close()
 	configCli := configv1.NewConfigClient(cfgConn)
-	playerConn, err := grpcx.Dial(registry.Target(cfg.Env, "player"), logger, breaker)
+	playerConn, err := node.Dial("player")
 	if err != nil {
 		logger.Fatal("dial player", zap.Error(err))
 	}
-	defer playerConn.Close()
-	inventoryConn, err := grpcx.Dial(registry.Target(cfg.Env, "inventory"), logger, breaker)
+	inventoryConn, err := node.Dial("inventory")
 	if err != nil {
 		logger.Fatal("dial inventory", zap.Error(err))
 	}
-	defer inventoryConn.Close()
 
 	mq, err := broker.Open(ctx, cfg, logger)
 	if err != nil {
@@ -102,14 +86,6 @@ func main() {
 	}
 	defer mq.Close()
 
-	// 本地消息表：战斗结算状态确认后先落 outbox，再由 relay 至少一次投递，
-	// 避免结算成功但奖励事件丢失；消费端按 battle_id 幂等。
-	outboxStore := outbox.NewStoreWithTable(db, cfg.MySQL.OutboxTable)
-	if cfg.MySQL.AutoMigrateEnabled() {
-		if err := outboxStore.AutoMigrate(); err != nil {
-			logger.Fatal("migrate outbox", zap.Error(err))
-		}
-	}
 	svc := service.New(state.NewStore(rdb), r, configCli,
 		playerv1.NewPlayerClient(playerConn),
 		inventoryv1.NewInventoryClient(inventoryConn),
@@ -151,27 +127,9 @@ func main() {
 		},
 	}, logger)
 
-	reg, err := registry.Register(etcdCli, cfg.Env, "battle", cfg.GRPCAddr, cfg.Etcd.TTL)
-	if err != nil {
-		logger.Fatal("register service", zap.Error(err))
+	if err := node.ServeGRPC("battle", func(s *grpc.Server) {
+		battlev1.RegisterBattleServer(s, svc)
+	}, rt.Cancel); err != nil {
+		logger.Fatal("serve grpc", zap.Error(err))
 	}
-	defer reg.Close()
-
-	lis, err := net.Listen("tcp", cfg.GRPCAddr)
-	if err != nil {
-		logger.Fatal("listen", zap.Error(err))
-	}
-	srv := grpcx.NewServer(logger)
-	battlev1.RegisterBattleServer(srv, svc)
-	go func() {
-		if err := srv.Serve(lis); err != nil {
-			logger.Error("grpc serve", zap.Error(err))
-		}
-	}()
-	logger.Info("battle started", zap.String("addr", cfg.GRPCAddr))
-
-	app.WaitForSignal()
-	cancel()
-	srv.GracefulStop()
-	logger.Info("battle stopped")
 }
