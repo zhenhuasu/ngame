@@ -208,6 +208,9 @@ func (h *Handlers) CreateRankSeason(c *gin.Context) {
 		TopN:            req.TopN,
 	})
 	if err != nil {
+		h.recordAudit(c, "create_rank_season", "rank_season", req.SeasonID, map[string]any{
+			"name": req.Name,
+		}, err)
 		fail(c, err)
 		return
 	}
@@ -217,6 +220,10 @@ func (h *Handlers) CreateRankSeason(c *gin.Context) {
 		zap.Int64("start_at", req.StartAt),
 		zap.Int64("end_at", req.EndAt),
 		zap.Int32("top_n", req.TopN))
+	h.recordAudit(c, "create_rank_season", "rank_season", resp.GetSeason().GetSeasonId(), map[string]any{
+		"name": req.Name, "start_at": req.StartAt, "end_at": req.EndAt,
+		"modes": req.Modes, "top_n": req.TopN,
+	}, nil)
 	httpx.OK(c, gin.H{"season": seasonJSON(resp.GetSeason())})
 }
 
@@ -241,12 +248,18 @@ func (h *Handlers) UpdateRankSeasonStatus(c *gin.Context) {
 		Status:   req.Status,
 	})
 	if err != nil {
+		h.recordAudit(c, "update_rank_season_status", "rank_season", seasonID, map[string]any{
+			"status": req.Status,
+		}, err)
 		fail(c, err)
 		return
 	}
 	auditLog(c, h.Logger, "update_rank_season_status",
 		zap.Int64("season_id", seasonID),
 		zap.String("status", resp.GetSeason().GetStatus()))
+	h.recordAudit(c, "update_rank_season_status", "rank_season", seasonID, map[string]any{
+		"status": resp.GetSeason().GetStatus(),
+	}, nil)
 	httpx.OK(c, gin.H{"season": seasonJSON(resp.GetSeason())})
 }
 
@@ -259,6 +272,7 @@ func (h *Handlers) SettleRankSeason(c *gin.Context) {
 	}
 	resp, err := h.Rank.SettleSeason(c.Request.Context(), &rankv1.SettleSeasonRequest{SeasonId: seasonID})
 	if err != nil {
+		h.recordAudit(c, "settle_rank_season", "rank_season", seasonID, map[string]any{}, err)
 		fail(c, err)
 		return
 	}
@@ -268,6 +282,10 @@ func (h *Handlers) SettleRankSeason(c *gin.Context) {
 		zap.Int32("rewarded", resp.GetRewarded()),
 		zap.Int32("snapshot_rows", resp.GetSnapshotRows()),
 		zap.String("reason", resp.GetReason()))
+	h.recordAudit(c, "settle_rank_season", "rank_season", seasonID, map[string]any{
+		"rewarded": resp.GetRewarded(), "snapshot_rows": resp.GetSnapshotRows(),
+		"reason": resp.GetReason(),
+	}, nil)
 	httpx.OK(c, gin.H{
 		"ok":            resp.GetOk(),
 		"rewarded":      resp.GetRewarded(),

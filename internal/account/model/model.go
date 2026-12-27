@@ -16,9 +16,11 @@ type Account struct {
 	// SessionVersion 是会话版本；登出递增后，此前签发的 JWT 全部失效。
 	// 封禁状态由 status 在登录与网关会话校验中单独判断；旧库升级默认 1，
 	// JWT 缺省 sv 也按 1 处理，保持灰度兼容。
-	SessionVersion int64     `gorm:"column:session_version;not null;default:1"`
-	CreatedAt      time.Time `gorm:"column:created_at"`
-	UpdatedAt      time.Time `gorm:"column:updated_at"`
+	SessionVersion int64 `gorm:"column:session_version;not null;default:1"`
+	// MuteUntil 是禁言截止 Unix 秒，0 表示未禁言；聊天功能上线后由服务端按当前时间判断。
+	MuteUntil int64     `gorm:"column:mute_until;not null;default:0"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+	UpdatedAt time.Time `gorm:"column:updated_at"`
 }
 
 // TableName 指定表名。

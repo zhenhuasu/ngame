@@ -30,6 +30,8 @@ const (
 	// sessionCachePrefix 是网关会话校验使用的 Redis 缓存 key 前缀。
 	// 登出时主动删除它，让其他网关实例在本地缓存过期后立刻回源拿到新版本。
 	sessionCachePrefix = "account:session:"
+	// maxMuteDurationSeconds 限制 GM 单次禁言最长 365 天，避免传入超大时长造成事实上的永久禁言或时间溢出。
+	maxMuteDurationSeconds int64 = 365 * 24 * 3600
 )
 
 // Service 实现 account.v1.Account 服务。
@@ -183,7 +185,93 @@ func (s *Service) GetSession(ctx context.Context, req *accountv1.GetSessionReque
 		SessionVersion: version,
 		Status:         int32(acc.Status),
 		Exists:         true,
+		MuteUntil:      acc.MuteUntil,
 	}, nil
+}
+
+// AdminSetStatus 管理端设置账号封禁状态；状态变化时递增会话版本并清理网关共享会话缓存。
+//
+// 封禁会立即使旧 token 失效（session_version 递增）；解封同样递增版本，提示客户端重新登录，
+// 避免复用封禁前旧 token。重复设置同一状态幂等返回当前状态且不递增版本。
+func (s *Service) AdminSetStatus(ctx context.Context, req *accountv1.AdminSetStatusRequest) (*accountv1.SessionInfo, error) {
+	playerID := req.GetPlayerId()
+	if playerID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "player_id required")
+	}
+	if req.GetStatus() != 0 && req.GetStatus() != 1 {
+		return nil, status.Error(codes.InvalidArgument, "status must be 0 or 1")
+	}
+	acc, changed, err := s.repo.AdminSetStatus(ctx, playerID, int8(req.GetStatus()))
+	if err != nil {
+		return nil, status.Error(codes.Internal, "update account status failed")
+	}
+	if acc == nil {
+		return nil, status.Error(codes.NotFound, "account not found")
+	}
+	if changed {
+		s.invalidateSessionCache(ctx, playerID)
+	}
+	return sessionInfo(acc, changed), nil
+}
+
+// AdminSetMute 管理端设置或解除禁言。
+//
+// duration_seconds=0 表示解除禁言；大于 0 时按服务端当前时间计算 mute_until。
+// 禁言不递增会话版本（不强制登出），但会清理共享会话缓存，让网关/聊天后续读取到新禁言时间。
+func (s *Service) AdminSetMute(ctx context.Context, req *accountv1.AdminSetMuteRequest) (*accountv1.SessionInfo, error) {
+	playerID := req.GetPlayerId()
+	if playerID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "player_id required")
+	}
+	duration := req.GetDurationSeconds()
+	if duration < 0 {
+		return nil, status.Error(codes.InvalidArgument, "duration_seconds must be non-negative")
+	}
+	if duration > maxMuteDurationSeconds {
+		return nil, status.Error(codes.InvalidArgument, "duration_seconds too large")
+	}
+	var muteUntil int64
+	if duration > 0 {
+		muteUntil = time.Now().Add(time.Duration(duration) * time.Second).Unix()
+	}
+	acc, changed, err := s.repo.AdminSetMute(ctx, playerID, muteUntil)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "update mute status failed")
+	}
+	if acc == nil {
+		return nil, status.Error(codes.NotFound, "account not found")
+	}
+	if changed {
+		s.invalidateSessionCache(ctx, playerID)
+	}
+	return sessionInfo(acc, changed), nil
+}
+
+// invalidateSessionCache 尽力删除网关共享会话缓存；失败只记录日志，最多等待缓存 TTL 自然过期。
+func (s *Service) invalidateSessionCache(ctx context.Context, playerID int64) {
+	if s.rdb == nil {
+		return
+	}
+	if err := s.rdb.Del(ctx, sessionCacheKey(playerID)).Err(); err != nil {
+		s.logger.Warn("delete session cache failed",
+			zap.Int64("player_id", playerID), zap.Error(err))
+	}
+}
+
+// sessionInfo 将持久化账号转换为内部会话信息，兼容旧库 session_version<=0 按 1 处理。
+func sessionInfo(acc *model.Account, changed bool) *accountv1.SessionInfo {
+	version := acc.SessionVersion
+	if version <= 0 {
+		version = 1
+	}
+	return &accountv1.SessionInfo{
+		PlayerId:       acc.ID,
+		SessionVersion: version,
+		Status:         int32(acc.Status),
+		Exists:         true,
+		MuteUntil:      acc.MuteUntil,
+		Changed:        changed,
+	}
 }
 
 // BindAccount 将未绑定用户名的游客账号绑定为正式账号。

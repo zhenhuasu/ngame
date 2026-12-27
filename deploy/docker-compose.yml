@@ -269,6 +269,32 @@ services:
       config:
         condition: service_started
 
+  # admin 是 GM 管理后台：总览只读跨库查询，写操作通过下游 gRPC 编排并写 admin_audit_log
+  admin:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: admin
+    command: ["-config", "/configs/local/admin.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      account:
+        condition: service_started
+      player:
+        condition: service_started
+      wallet:
+        condition: service_started
+      mail:
+        condition: service_started
+      inventory:
+        condition: service_started
+
   # wallet 是金币强一致账本；必须与 MySQL 同 Region 部署，保证单分片事务提交
   wallet:
     build:
@@ -294,6 +320,7 @@ services:
       - "8080:8080"
     depends_on:
       - account
+      - admin
       - player
       - config
       - battle

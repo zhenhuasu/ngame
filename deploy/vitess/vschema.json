@@ -223,7 +223,8 @@
         "announcement": {},
         "rank_season": {},
         "rank_season_reward": {},
-        "rank_season_snapshot": {}
+        "rank_season_snapshot": {},
+        "admin_audit_log": {}
       }
     }
   }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
@@ -154,5 +155,78 @@ func TestLogoutInvalidatesOldSessionVersion(t *testing.T) {
 	}
 	if _, err := svc.GuestLogin(ctx, &accountv1.GuestLoginRequest{DeviceId: "dev-logout"}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("banned guest login code=%v want PermissionDenied", status.Code(err))
+	}
+}
+
+// TestAdminSetStatusAndMute 验证管理端封禁/解封与会话版本、禁言截止时间的交互语义：
+// 仅状态实际变化才递增 session_version；禁言按服务端当前时间计算截止时间且不递增会话版本；
+// 非法参数返回 InvalidArgument，不存在账号返回 NotFound，重复解除禁言保持幂等。
+func TestAdminSetStatusAndMute(t *testing.T) {
+	svc, _, _ := newTestService(t)
+	ctx := context.Background()
+	guest, err := svc.GuestLogin(ctx, &accountv1.GuestLoginRequest{DeviceId: "dev-admin"})
+	if err != nil {
+		t.Fatalf("guest login: %v", err)
+	}
+	playerID := guest.GetPlayerId()
+
+	if _, err := svc.AdminSetStatus(ctx, &accountv1.AdminSetStatusRequest{PlayerId: 0, Status: 1}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("zero player_id code=%v want InvalidArgument", status.Code(err))
+	}
+	if _, err := svc.AdminSetStatus(ctx, &accountv1.AdminSetStatusRequest{PlayerId: playerID, Status: 2}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("invalid status code=%v want InvalidArgument", status.Code(err))
+	}
+	if _, err := svc.AdminSetStatus(ctx, &accountv1.AdminSetStatusRequest{PlayerId: 999999, Status: 1}); status.Code(err) != codes.NotFound {
+		t.Fatalf("missing account code=%v want NotFound", status.Code(err))
+	}
+
+	ban, err := svc.AdminSetStatus(ctx, &accountv1.AdminSetStatusRequest{PlayerId: playerID, Status: 1})
+	if err != nil || ban.GetStatus() != 1 || ban.GetSessionVersion() != 2 || !ban.GetChanged() || !ban.GetExists() {
+		t.Fatalf("ban unexpected: reply=%+v err=%v", ban, err)
+	}
+	// 重复封禁必须幂等，不再次递增 session_version。
+	banAgain, err := svc.AdminSetStatus(ctx, &accountv1.AdminSetStatusRequest{PlayerId: playerID, Status: 1})
+	if err != nil || banAgain.GetStatus() != 1 || banAgain.GetSessionVersion() != 2 || banAgain.GetChanged() {
+		t.Fatalf("repeat ban unexpected: reply=%+v err=%v", banAgain, err)
+	}
+	sess, err := svc.GetSession(ctx, &accountv1.GetSessionRequest{PlayerId: playerID})
+	if err != nil || sess.GetStatus() != 1 || sess.GetSessionVersion() != 2 {
+		t.Fatalf("session after ban unexpected: %+v err=%v", sess, err)
+	}
+	if _, err := svc.GuestLogin(ctx, &accountv1.GuestLoginRequest{DeviceId: "dev-admin"}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("banned login code=%v want PermissionDenied", status.Code(err))
+	}
+	unban, err := svc.AdminSetStatus(ctx, &accountv1.AdminSetStatusRequest{PlayerId: playerID, Status: 0})
+	if err != nil || unban.GetStatus() != 0 || unban.GetSessionVersion() != 3 || !unban.GetChanged() {
+		t.Fatalf("unban unexpected: reply=%+v err=%v", unban, err)
+	}
+
+	if _, err := svc.AdminSetMute(ctx, &accountv1.AdminSetMuteRequest{PlayerId: playerID, DurationSeconds: -1}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("negative mute duration code=%v want InvalidArgument", status.Code(err))
+	}
+	if _, err := svc.AdminSetMute(ctx, &accountv1.AdminSetMuteRequest{PlayerId: playerID, DurationSeconds: maxMuteDurationSeconds + 1}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("oversize mute duration code=%v want InvalidArgument", status.Code(err))
+	}
+	if _, err := svc.AdminSetMute(ctx, &accountv1.AdminSetMuteRequest{PlayerId: 999999, DurationSeconds: 60}); status.Code(err) != codes.NotFound {
+		t.Fatalf("mute missing account code=%v want NotFound", status.Code(err))
+	}
+	now := time.Now().Unix()
+	mute, err := svc.AdminSetMute(ctx, &accountv1.AdminSetMuteRequest{PlayerId: playerID, DurationSeconds: 60})
+	if err != nil || mute.GetMuteUntil() < now+58 || mute.GetMuteUntil() > now+62 ||
+		mute.GetSessionVersion() != 3 || !mute.GetChanged() {
+		t.Fatalf("mute unexpected: now=%d reply=%+v err=%v", now, mute, err)
+	}
+	// 禁言不递增会话版本，GetSession 应返回最新 mute_until。
+	sess, err = svc.GetSession(ctx, &accountv1.GetSessionRequest{PlayerId: playerID})
+	if err != nil || sess.GetMuteUntil() != mute.GetMuteUntil() || sess.GetSessionVersion() != 3 {
+		t.Fatalf("session after mute unexpected: %+v err=%v", sess, err)
+	}
+	clear, err := svc.AdminSetMute(ctx, &accountv1.AdminSetMuteRequest{PlayerId: playerID, DurationSeconds: 0})
+	if err != nil || clear.GetMuteUntil() != 0 || !clear.GetChanged() || clear.GetSessionVersion() != 3 {
+		t.Fatalf("clear mute unexpected: reply=%+v err=%v", clear, err)
+	}
+	clearAgain, err := svc.AdminSetMute(ctx, &accountv1.AdminSetMuteRequest{PlayerId: playerID, DurationSeconds: 0})
+	if err != nil || clearAgain.GetMuteUntil() != 0 || clearAgain.GetChanged() {
+		t.Fatalf("repeat clear mute unexpected: reply=%+v err=%v", clearAgain, err)
 	}
 }

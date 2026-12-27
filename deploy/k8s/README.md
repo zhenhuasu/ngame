@@ -20,7 +20,7 @@
 ## 构建镜像
 
 ```bash
-for s in gateway account player config battle rank presence inventory mail payment shop wallet analytics reconcile; do
+for s in gateway account player config battle rank presence inventory mail payment shop wallet analytics reconcile admin; do
   docker build -f deploy/docker/Dockerfile --build-arg SERVICE=$s -t ngame/$s:latest .
 done
 ```
@@ -40,7 +40,7 @@ kubectl apply -f deploy/k8s/
 - `namespace.yaml`：命名空间 `ngame`
 - `configmap.yaml`：非敏感环境变量（etcd/redis/nats/kafka/clickhouse 地址、`MQ_DRIVER`、`TRACING_ENABLED`、`OTLP_ENDPOINT`、`BATTLE_VERIFY_MODE` 等）
 - `secret.yaml`：DSN、JWT 密钥、`ADMIN_TOKEN`、`PAYMENT_MOCK_SECRET`（生产请替换为 SealedSecrets/ExternalSecrets）
-- `deployments.yaml`：各服务的 Deployment（含 wallet 金币/钻石强一致账本、shop 虚拟商店与订单补偿、analytics 分析消费与 presence 在线统计）（含就绪/存活探针、资源限制、metrics 端口与 Prometheus 抓取注解）
+- `deployments.yaml`：各服务的 Deployment（含 wallet 金币/钻石强一致账本、shop 虚拟商店与订单补偿、analytics 分析消费、presence 在线统计与 admin GM 后台/审计）（含就绪/存活探针、资源限制、metrics 端口与 Prometheus 抓取注解）
 - `services.yaml`：各服务 ClusterIP Service（同时暴露业务端口与名为 `metrics` 的指标端口），gateway 以 NodePort 30080 暴露
 - `hpa.yaml`：gateway、battle、presence、inventory、mail、payment、shop、analytics 的 HPA（依赖 metrics-server）
 - `poddisruptionbudgets.yaml`：gateway/wallet/battle/presence/payment/shop/analytics 的 PDB，保证节点维护时至少 1 个副本可用
@@ -80,9 +80,9 @@ prometheus.io/path: "/metrics"
 | `KAFKA_BROKER` | `kafka:9092` | Kafka broker 地址 |
 | `CLICKHOUSE_ENABLED` | `true` | 关闭后 analytics 只确认事件不写分析库 |
 | `CLICKHOUSE_ADDR_1` | `clickhouse:9000` | ClickHouse 原生协议地址 |
-| `MYSQL_GLOBAL_DSN` | 空 | Vitess 分片部署下跨 keyspace 服务的附加 DSN：`mail` 同时访问 `player_sharded`（`mysql.dsn`）与 `global`（`global_mail`/`announcement`）；`reconcile` 用于访问 `payment_order` 所在 `global`。为空时复用 `MYSQL_DSN`（本地/单库部署） |
+| `MYSQL_GLOBAL_DSN` | 空 | Vitess 分片部署下跨 keyspace 服务的附加 DSN：`mail` 同时访问 `player_sharded`（`mysql.dsn`）与 `global`（`global_mail`/`announcement`）；`admin` 以 `mysql.dsn` 读玩家分片库（玩家/进度/背包/邮件/订单/风控总览），以 `global_dsn` 读账号/充值订单并写 `admin_audit_log`；`reconcile` 用于访问 `payment_order` 所在 `global`。为空时复用 `MYSQL_DSN`（本地/单库部署） |
 
-> Vitess 分片部署注意：`mail` 的 `MYSQL_DSN` 指向 `player_sharded`、`MYSQL_GLOBAL_DSN` 指向 `global`；
+> Vitess 分片部署注意：`mail` 与 `admin` 的 `MYSQL_DSN` 指向 `player_sharded`、`MYSQL_GLOBAL_DSN` 指向 `global`；
 > `rank` 只访问 `global`，其 `MYSQL_DSN` 直接指向 `global`。完整表路由见 `deploy/vitess/README.md`。
 
 多副本雪花 ID：`pkg/idgen.NodeFromHost` 在 K8s 环境下根据 Pod 主机名哈希得到 `[0,1023]` 节点号；也可通过 `SNOWFLAKE_NODE` 显式指定。所有 Deployment 默认 2 副本，避免同毫秒 ID 冲突。
@@ -95,6 +95,10 @@ curl http://<node-ip>:30080/healthz
 
 # 管理端风控事件查询（需正确 ADMIN_TOKEN）
 curl -H "X-Admin-Token: <token>" "http://<node-ip>:30080/api/v1/admin/risk-events?limit=20"
+
+# GM 玩家总览与审计查询（admin 服务需已部署，gateway 通过 gRPC 访问 admin:9113）
+curl -H "X-Admin-Token: <token>" "http://<node-ip>:30080/api/v1/admin/players/1001?limit=20"
+curl -H "X-Admin-Token: <token>" "http://<node-ip>:30080/api/v1/admin/audit-logs?action=grant_reward&limit=20"
 ```
 
 生产环境建议在 gateway 前增加 Ingress + TLS，并将 gateway Service 改为 ClusterIP。

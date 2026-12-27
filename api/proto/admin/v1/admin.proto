@@ -1,0 +1,275 @@
+syntax = "proto3";
+
+package admin.v1;
+
+option go_package = "ngame/api/gen/go/admin/v1;adminv1";
+
+// Admin 提供 GM 后台能力：玩家聚合只读查询、发奖/发邮件、账号封禁/禁言/踢下线与审计落库。
+//
+// 所有写操作都会在 admin_audit_log 追加审计记录；下游领域写入仍通过各服务幂等接口完成，
+// 因此同一 biz_id 重试可安全补齐未完成步骤而不重复发放。
+service Admin {
+  rpc GetPlayerOverview(GetPlayerOverviewRequest) returns (PlayerOverviewReply);
+  rpc GrantReward(GrantRewardRequest) returns (GrantRewardReply);
+  rpc SendMail(SendPlayerMailRequest) returns (SendPlayerMailReply);
+  rpc BanAccount(BanAccountRequest) returns (AccountControlReply);
+  rpc UnbanAccount(UnbanAccountRequest) returns (AccountControlReply);
+  rpc KickAccount(KickAccountRequest) returns (AccountControlReply);
+  rpc MuteAccount(MuteAccountRequest) returns (AccountControlReply);
+  rpc ListAuditLogs(ListAuditLogsRequest) returns (ListAuditLogsReply);
+  // RecordAudit 供网关既有管理端写操作补充落库审计；审计写入失败不改变业务结果。
+  rpc RecordAudit(RecordAuditRequest) returns (RecordAuditReply);
+}
+
+// AuditMeta 是网关透传的审计上下文：静态 token 管理员暂统一记为 admin_token。
+message AuditMeta {
+  string operator = 1;
+  string client_ip = 2;
+  string request_id = 3;
+}
+
+message AccountState {
+  int64 player_id = 1;
+  int32 status = 2;
+  int64 session_version = 3;
+  int64 mute_until = 4;
+  bool exists = 5;
+}
+
+message PlayerProfileInfo {
+  int64 player_id = 1;
+  string nickname = 2;
+  string avatar = 3;
+  int32 level = 4;
+  int64 exp = 5;
+  int64 gold = 6;
+  int64 diamond = 7;
+  int64 created_at = 8;
+  int64 updated_at = 9;
+}
+
+message StageProgressInfo {
+  int32 stage_id = 1;
+  int32 stars = 2;
+  int32 best_ticks = 3;
+  int64 updated_at = 4;
+}
+
+message StageRewardClaimInfo {
+  int64 id = 1;
+  int32 stage_id = 2;
+  string claim_type = 3;
+  string biz_id = 4;
+  int64 created_at = 5;
+}
+
+message ItemStackInfo {
+  int32 item_id = 1;
+  int64 count = 2;
+}
+
+message TowerInfo {
+  int32 tower_id = 1;
+  int32 level = 2;
+}
+
+message LedgerEntry {
+  int64 id = 1;
+  string biz_type = 2;
+  string biz_id = 3;
+  int64 amount = 4;
+  int64 balance_after = 5;
+  int64 created_at = 6;
+}
+
+message MailInfo {
+  int64 id = 1;
+  string title = 2;
+  int64 gold = 3;
+  int64 diamond = 4;
+  int32 item_id = 5;
+  int64 item_count = 6;
+  int64 expire_at = 7;
+  bool read = 8;
+  bool claimed = 9;
+  string status = 10;
+  int64 created_at = 11;
+  bool is_global = 12;
+}
+
+message ShopOrderInfo {
+  string order_id = 1;
+  string biz_id = 2;
+  string product_id = 3;
+  string currency = 4;
+  int64 price = 5;
+  string reward_json = 6;
+  string status = 7;
+  string reason = 8;
+  int32 retry_count = 9;
+  int64 created_at = 10;
+  int64 updated_at = 11;
+}
+
+message PaymentOrderInfo {
+  string order_id = 1;
+  string product_id = 2;
+  int64 amount = 3;
+  int64 gold = 4;
+  int32 item_id = 5;
+  int64 item_count = 6;
+  string status = 7;
+  string channel = 8;
+  int64 paid_at = 9;
+  int64 created_at = 10;
+  int64 updated_at = 11;
+}
+
+message RiskEventInfo {
+  int64 id = 1;
+  string event_type = 2;
+  string battle_id = 3;
+  string severity = 4;
+  string detail = 5;
+  int64 created_at = 6;
+}
+
+message GetPlayerOverviewRequest {
+  int64 player_id = 1;
+  // limit 限制各列表条数，默认 20，服务端上限 100。
+  int32 limit = 2;
+}
+
+message PlayerOverviewReply {
+  int64 player_id = 1;
+  AccountState account = 2;
+  PlayerProfileInfo profile = 3;
+  repeated StageProgressInfo stage_progress = 4;
+  repeated StageRewardClaimInfo reward_claims = 5;
+  repeated ItemStackInfo items = 6;
+  repeated TowerInfo towers = 7;
+  int64 gold_balance = 8;
+  int64 diamond_balance = 9;
+  repeated LedgerEntry gold_ledger = 10;
+  repeated LedgerEntry diamond_ledger = 11;
+  repeated MailInfo mails = 12;
+  repeated ShopOrderInfo shop_orders = 13;
+  repeated PaymentOrderInfo payment_orders = 14;
+  repeated RiskEventInfo risk_events = 15;
+}
+
+message RewardItem {
+  int32 item_id = 1;
+  int64 count = 2;
+}
+
+message GrantRewardRequest {
+  int64 player_id = 1;
+  int64 gold = 2;
+  int64 diamond = 3;
+  int64 exp = 4;
+  repeated RewardItem items = 5;
+  // biz_id 强制非空，作为 wallet/player/inventory 统一业务幂等键。
+  string biz_id = 6;
+  AuditMeta audit = 7;
+}
+
+message GrantRewardReply {
+  bool ok = 1;
+  string biz_id = 2;
+  int64 gold = 3;
+  int64 diamond = 4;
+  int64 exp = 5;
+  repeated RewardItem items = 6;
+}
+
+message SendPlayerMailRequest {
+  int64 player_id = 1;
+  string title = 2;
+  string content = 3;
+  int64 gold = 4;
+  int64 diamond = 5;
+  int32 item_id = 6;
+  int64 item_count = 7;
+  int64 expire_at = 8;
+  // biz_id 强制非空，确保发邮件重试幂等。
+  string biz_id = 9;
+  AuditMeta audit = 10;
+}
+
+message SendPlayerMailReply {
+  int64 mail_id = 1;
+  string biz_id = 2;
+}
+
+message BanAccountRequest {
+  int64 player_id = 1;
+  AuditMeta audit = 2;
+}
+
+message UnbanAccountRequest {
+  int64 player_id = 1;
+  AuditMeta audit = 2;
+}
+
+message KickAccountRequest {
+  int64 player_id = 1;
+  AuditMeta audit = 2;
+}
+
+message MuteAccountRequest {
+  int64 player_id = 1;
+  // duration_seconds 为 0 表示解除禁言。
+  int64 duration_seconds = 2;
+  AuditMeta audit = 3;
+}
+
+message AccountControlReply {
+  AccountState state = 1;
+  bool changed = 2;
+}
+
+message ListAuditLogsRequest {
+  string action = 1;
+  string target_type = 2;
+  int64 target_id = 3;
+  int32 limit = 4;
+  // before_id 用于按主键倒序翻页，仅返回 id < before_id 的记录。
+  int64 before_id = 5;
+}
+
+message AuditLogEntry {
+  int64 id = 1;
+  string action = 2;
+  string target_type = 3;
+  int64 target_id = 4;
+  string operator = 5;
+  string params_json = 6;
+  string result = 7;
+  string error_message = 8;
+  string client_ip = 9;
+  string request_id = 10;
+  int64 created_at = 11;
+}
+
+message ListAuditLogsReply {
+  repeated AuditLogEntry entries = 1;
+  bool has_more = 2;
+  int64 next_before_id = 3;
+}
+
+message RecordAuditRequest {
+  string action = 1;
+  string target_type = 2;
+  int64 target_id = 3;
+  string operator = 4;
+  string params_json = 5;
+  string result = 6;
+  string error_message = 7;
+  string client_ip = 8;
+  string request_id = 9;
+}
+
+message RecordAuditReply {
+  int64 id = 1;
+}

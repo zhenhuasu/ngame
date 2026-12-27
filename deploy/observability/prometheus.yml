@@ -24,3 +24,4 @@ scrape_configs:
           - analytics:9210
           - presence:9212
           - shop:9213
+          - admin:9215

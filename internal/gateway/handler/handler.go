@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	accountv1 "ngame/api/gen/go/account/v1"
+	adminv1 "ngame/api/gen/go/admin/v1"
 	battlev1 "ngame/api/gen/go/battle/v1"
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
@@ -28,6 +29,7 @@ import (
 // Handlers 持有所有下游客户端、风控配置与日志器。
 type Handlers struct {
 	Account   accountv1.AccountClient
+	Admin     adminv1.AdminClient
 	Player    playerv1.PlayerClient
 	Config    configv1.ConfigClient
 	Battle    battlev1.BattleClient
@@ -48,6 +50,7 @@ type Handlers struct {
 func New(c *client.Clients, riskCfg config.RiskConfig, sessionValidator *session.Validator, logger *zap.Logger) *Handlers {
 	return &Handlers{
 		Account:   c.Account,
+		Admin:     c.Admin,
 		Player:    c.Player,
 		Config:    c.Config,
 		Battle:    c.Battle,

@@ -90,6 +90,84 @@ func (r *Repository) IncrementSessionVersion(ctx context.Context, playerID int64
 	return version, true, nil
 }
 
+// AdminSetStatus 管理端设置账号封禁状态，返回更新后的账号快照与是否发生状态变化。
+//
+// 仅在状态实际变化时递增 session_version，使旧 token 立即失效；重复设置同一状态保持幂等，
+// 不无谓踢掉正常在线玩家。账号不存在时返回 (nil, false, nil)。
+func (r *Repository) AdminSetStatus(ctx context.Context, playerID int64, status int8) (*model.Account, bool, error) {
+	var out *model.Account
+	changed := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var acc model.Account
+		if err := tx.Where("id = ?", playerID).First(&acc).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		if acc.Status == status {
+			out = &acc
+			return nil
+		}
+		if err := tx.Model(&model.Account{}).Where("id = ?", playerID).Updates(map[string]any{
+			"status":          status,
+			"session_version": gorm.Expr("session_version + 1"),
+			"updated_at":      time.Now(),
+		}).Error; err != nil {
+			return err
+		}
+		// 回读数据库表达式计算后的版本号，避免进程内与 SQL 对旧值归一化不一致。
+		if err := tx.Model(&model.Account{}).
+			Select("id", "status", "session_version", "mute_until", "updated_at").
+			Where("id = ?", playerID).Take(&acc).Error; err != nil {
+			return err
+		}
+		out = &acc
+		changed = true
+		return nil
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return out, changed, nil
+}
+
+// AdminSetMute 管理端更新禁言截止时间，返回更新后的账号快照与是否变化。
+//
+// 禁言只影响聊天能力，不递增 session_version，避免禁言期间正常游戏登录态被强制踢出；
+// 账号不存在时返回 (nil, false, nil)。
+func (r *Repository) AdminSetMute(ctx context.Context, playerID, muteUntil int64) (*model.Account, bool, error) {
+	var out *model.Account
+	changed := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var acc model.Account
+		if err := tx.Where("id = ?", playerID).First(&acc).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		if acc.MuteUntil == muteUntil {
+			out = &acc
+			return nil
+		}
+		if err := tx.Model(&model.Account{}).Where("id = ?", playerID).Updates(map[string]any{
+			"mute_until": muteUntil,
+			"updated_at": time.Now(),
+		}).Error; err != nil {
+			return err
+		}
+		acc.MuteUntil = muteUntil
+		out = &acc
+		changed = true
+		return nil
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return out, changed, nil
+}
+
 // BindAccount 将游客账号绑定用户名与密码哈希。
 //
 // 条件更新 username IS NULL 既防止重复绑定，也保证并发绑定只有一个成功；

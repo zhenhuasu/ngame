@@ -15,6 +15,10 @@ service Account {
   rpc GetSession(GetSessionRequest) returns (SessionInfo);
   // BindAccount 将游客账号绑定用户名/密码；保留 device_id，不合并其他账号。
   rpc BindAccount(BindAccountRequest) returns (BindAccountReply);
+  // AdminSetStatus 管理端设置账号封禁状态（0 正常 / 1 封禁）；状态变化时递增会话版本。
+  rpc AdminSetStatus(AdminSetStatusRequest) returns (SessionInfo);
+  // AdminSetMute 管理端设置或解除禁言；仅更新禁言截止时间，不强制登出。
+  rpc AdminSetMute(AdminSetMuteRequest) returns (SessionInfo);
 }
 
 message GuestLoginRequest {
@@ -58,6 +62,22 @@ message SessionInfo {
   int64 session_version = 2;
   int32 status = 3;
   bool exists = 4;
+  // mute_until 为禁言截止 Unix 秒，0 表示未禁言或已解除。
+  int64 mute_until = 5;
+  // changed 仅管理端状态变更接口返回，表示本次调用是否实际修改了账号状态。
+  bool changed = 6;
+}
+
+message AdminSetStatusRequest {
+  int64 player_id = 1;
+  // status 仅支持 0（正常）与 1（封禁）。
+  int32 status = 2;
+}
+
+message AdminSetMuteRequest {
+  int64 player_id = 1;
+  // duration_seconds 为 0 表示解除禁言；大于 0 时由服务端计算禁言截止时间。
+  int64 duration_seconds = 2;
 }
 
 message BindAccountRequest {

@@ -30,6 +30,14 @@ func TestRankSeasonRoutesRegistered(t *testing.T) {
 		{http.MethodPost, "/api/v1/admin/rank/seasons"},
 		{http.MethodPost, "/api/v1/admin/rank/seasons/123/status"},
 		{http.MethodPost, "/api/v1/admin/rank/seasons/123/settle"},
+		{http.MethodGet, "/api/v1/admin/players/1001"},
+		{http.MethodPost, "/api/v1/admin/players/1001/rewards"},
+		{http.MethodPost, "/api/v1/admin/players/1001/mails"},
+		{http.MethodPost, "/api/v1/admin/players/1001/ban"},
+		{http.MethodPost, "/api/v1/admin/players/1001/unban"},
+		{http.MethodPost, "/api/v1/admin/players/1001/kick"},
+		{http.MethodPost, "/api/v1/admin/players/1001/mute"},
+		{http.MethodGet, "/api/v1/admin/audit-logs"},
 	}
 	for _, tc := range cases {
 		w := httptest.NewRecorder()

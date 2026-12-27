@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"ngame/engine"
@@ -2084,6 +2085,493 @@ func run(c *client, device string) error {
 		return fmt.Errorf("season challenge snapshot unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, snapPage)
 	}
 	fmt.Printf("38. phase2 rank season ok: season=%d boards(3) self_rank=1 auto-settled, reward item +1 idempotent, snapshots paginated\n", seasonID)
+
+	// 39-42. 阶段三批次 A：GM 后台玩家总览、幂等发奖/发邮件、账号控制与审计落库。
+	// 使用独立游客账号演练封禁/踢下线，避免影响其他步骤已登录的主玩家 token。
+	type gmProfile struct {
+		Gold    int64 `json:"gold"`
+		Diamond int64 `json:"diamond"`
+		Exp     int64 `json:"exp"`
+	}
+	readProfile := func(cl *client) (gmProfile, error) {
+		var p gmProfile
+		r, e := cl.do(http.MethodGet, "/api/v1/player/profile", nil, &p)
+		if e != nil {
+			return p, e
+		}
+		if r.Code != 0 {
+			return p, fmt.Errorf("get profile: code=%d msg=%s", r.Code, r.Msg)
+		}
+		return p, nil
+	}
+
+	gmClient := &client{base: c.base, hc: c.hc, admin: c.admin}
+	gmDevice := fmt.Sprintf("smoke-gm-%d", time.Now().UnixNano())
+	var gmLogin struct {
+		Token    string `json:"token"`
+		PlayerID int64  `json:"player_id"`
+	}
+	resp, err = gmClient.do(http.MethodPost, "/api/v1/auth/guest", map[string]string{"device_id": gmDevice}, &gmLogin)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || gmLogin.Token == "" || gmLogin.PlayerID <= 0 {
+		return fmt.Errorf("gm player login: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	gmClient.token = gmLogin.Token
+	gmPlayerID := gmLogin.PlayerID
+	// 新游客的 player 资料由首次读取玩家接口懒创建，这里先触发创建以便总览断言资料字段。
+	if _, err := readProfile(gmClient); err != nil {
+		return err
+	}
+
+	// 39. GM 玩家总览：跨库只读聚合账号/资料/资产/背包/邮件/风控，未带管理 token 应被拒绝。
+	type gmOverview struct {
+		PlayerID int64 `json:"player_id"`
+		Account  struct {
+			PlayerID       int64 `json:"player_id"`
+			Status         int32 `json:"status"`
+			SessionVersion int64 `json:"session_version"`
+			MuteUntil      int64 `json:"mute_until"`
+			Exists         bool  `json:"exists"`
+		} `json:"account"`
+		Profile *struct {
+			PlayerID int64  `json:"player_id"`
+			Nickname string `json:"nickname"`
+		} `json:"profile"`
+		GoldBalance    int64 `json:"gold_balance"`
+		DiamondBalance int64 `json:"diamond_balance"`
+		Items          []struct {
+			ItemID int32 `json:"item_id"`
+			Count  int64 `json:"count"`
+		} `json:"items"`
+		Mails      []any `json:"mails"`
+		RiskEvents []any `json:"risk_events"`
+	}
+	fetchOverview := func() (*gmOverview, error) {
+		var ov gmOverview
+		r, e := gmClient.do(http.MethodGet, fmt.Sprintf("/api/v1/admin/players/%d?limit=20", gmPlayerID), nil, &ov)
+		if e != nil {
+			return nil, e
+		}
+		if r.Code != 0 {
+			return nil, fmt.Errorf("admin overview: code=%d msg=%s", r.Code, r.Msg)
+		}
+		return &ov, nil
+	}
+	initialOverview, err := fetchOverview()
+	if err != nil {
+		return err
+	}
+	if initialOverview.PlayerID != gmPlayerID || !initialOverview.Account.Exists ||
+		initialOverview.Account.PlayerID != gmPlayerID || initialOverview.Profile == nil ||
+		initialOverview.Profile.PlayerID != gmPlayerID ||
+		initialOverview.GoldBalance != 0 || initialOverview.DiamondBalance != 0 {
+		return fmt.Errorf("admin overview initial unexpected: %+v", initialOverview)
+	}
+	noAuth := &client{base: c.base, hc: c.hc}
+	resp, err = noAuth.do(http.MethodGet, fmt.Sprintf("/api/v1/admin/players/%d", gmPlayerID), nil, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("admin overview without admin token was accepted")
+	}
+	fmt.Printf("39. phase3 admin overview ok: player_id=%d account_exists=%v gold_balance=%d\n",
+		gmPlayerID, initialOverview.Account.Exists, initialOverview.GoldBalance)
+
+	// 40. GM 发奖与发邮件：同一 biz_id 幂等重试不重复到账，缺 biz_id 被拒并落失败审计。
+	gmBeforeGrant, err := readProfile(gmClient)
+	if err != nil {
+		return err
+	}
+	grantBiz := fmt.Sprintf("smoke-gm-grant-%d", time.Now().UnixNano())
+	grantBody := map[string]any{
+		"biz_id": grantBiz, "gold": 77, "diamond": 11, "exp": 30,
+		"items": []map[string]any{{"item_id": 1, "count": 2}},
+	}
+	var grantReply struct {
+		OK      bool   `json:"ok"`
+		BizID   string `json:"biz_id"`
+		Gold    int64  `json:"gold"`
+		Diamond int64  `json:"diamond"`
+		Exp     int64  `json:"exp"`
+	}
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/players/%d/rewards", gmPlayerID), grantBody, &grantReply)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !grantReply.OK || grantReply.BizID != grantBiz ||
+		grantReply.Gold != 77 || grantReply.Diamond != 11 || grantReply.Exp != 30 {
+		return fmt.Errorf("gm grant reward unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, grantReply)
+	}
+	gmAfterGrant, err := readProfile(gmClient)
+	if err != nil {
+		return err
+	}
+	if gmAfterGrant.Gold != gmBeforeGrant.Gold+77 || gmAfterGrant.Diamond != gmBeforeGrant.Diamond+11 ||
+		gmAfterGrant.Exp != gmBeforeGrant.Exp+30 {
+		return fmt.Errorf("gm grant balance mismatch: before=%+v after=%+v", gmBeforeGrant, gmAfterGrant)
+	}
+	if gotItem, err := inventoryItemCount(gmClient, 1); err != nil {
+		return err
+	} else if gotItem < 2 {
+		return fmt.Errorf("gm grant item not credited: count=%d", gotItem)
+	}
+	// 同一 biz_id 重试：下游按幂等键去重，余额与道具不重复增加。
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/players/%d/rewards", gmPlayerID), grantBody, &grantReply)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !grantReply.OK {
+		return fmt.Errorf("gm grant retry unexpected: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	gmAfterRetry, err := readProfile(gmClient)
+	if err != nil {
+		return err
+	}
+	if gmAfterRetry != gmAfterGrant {
+		return fmt.Errorf("gm grant retry duplicated balance: before=%+v after=%+v", gmAfterGrant, gmAfterRetry)
+	}
+	if gotItem, err := inventoryItemCount(gmClient, 1); err != nil {
+		return err
+	} else if gotItem != 2 {
+		return fmt.Errorf("gm grant retry duplicated item: count=%d want 2", gotItem)
+	}
+	// 缺 biz_id 必须被拒绝（失败也落审计）。
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/players/%d/rewards", gmPlayerID),
+		map[string]any{"gold": 1}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("gm grant without biz_id was accepted")
+	}
+
+	mailBiz := fmt.Sprintf("smoke-gm-mail-%d", time.Now().UnixNano())
+	mailBody := map[string]any{
+		"biz_id": mailBiz, "title": "GM 补偿", "content": "admin mail smoke",
+		"gold": 33, "diamond": 5, "item_id": 1, "item_count": 1, "expire_at": time.Now().Add(24 * time.Hour).Unix(),
+	}
+	var sendMailReply struct {
+		MailID int64  `json:"mail_id"`
+		BizID  string `json:"biz_id"`
+	}
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/players/%d/mails", gmPlayerID), mailBody, &sendMailReply)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || sendMailReply.MailID <= 0 || sendMailReply.BizID != mailBiz {
+		return fmt.Errorf("gm send mail unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, sendMailReply)
+	}
+	// 同一 biz_id 重复发邮件返回同一 mail_id，不新增邮件。
+	var sendMailRetry struct {
+		MailID int64  `json:"mail_id"`
+		BizID  string `json:"biz_id"`
+	}
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/players/%d/mails", gmPlayerID), mailBody, &sendMailRetry)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || sendMailRetry.MailID != sendMailReply.MailID {
+		return fmt.Errorf("gm send mail retry not idempotent: first=%+v retry=%+v code=%d", sendMailReply, sendMailRetry, resp.Code)
+	}
+	var gmMails struct {
+		Mails []struct {
+			ID      int64  `json:"id"`
+			Title   string `json:"title"`
+			Gold    int64  `json:"gold"`
+			Diamond int64  `json:"diamond"`
+			ItemID  int32  `json:"item_id"`
+			Claimed bool   `json:"claimed"`
+		} `json:"mails"`
+	}
+	resp, err = gmClient.do(http.MethodGet, "/api/v1/mails", nil, &gmMails)
+	if err != nil {
+		return err
+	}
+	mailIdx := -1
+	for i := range gmMails.Mails {
+		if gmMails.Mails[i].ID == sendMailReply.MailID {
+			mailIdx = i
+		}
+	}
+	if resp.Code != 0 || mailIdx < 0 {
+		return fmt.Errorf("gm mail not found in player mailbox: code=%d mail_id=%d list=%+v", resp.Code, sendMailReply.MailID, gmMails)
+	}
+	gmMail := gmMails.Mails[mailIdx]
+	if gmMail.Title != "GM 补偿" || gmMail.Gold != 33 || gmMail.Diamond != 5 || gmMail.ItemID != 1 || gmMail.Claimed {
+		return fmt.Errorf("gm mail fields unexpected: %+v", gmMail)
+	}
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/mails/%d/claim", sendMailReply.MailID), map[string]any{}, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("gm mail claim: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	if err := waitUntil(6*time.Second, func() (bool, error) {
+		n, e := inventoryItemCount(gmClient, 1)
+		return n >= 3, e
+	}); err != nil {
+		return fmt.Errorf("gm mail item not credited: %w", err)
+	}
+	gmAfterMail, err := readProfile(gmClient)
+	if err != nil {
+		return err
+	}
+	if gmAfterMail.Gold != gmAfterGrant.Gold+33 || gmAfterMail.Diamond != gmAfterGrant.Diamond+5 {
+		return fmt.Errorf("gm mail claim balance mismatch: before=%+v after=%+v", gmAfterGrant, gmAfterMail)
+	}
+	// 总览应能读到最新钱包余额/邮件状态；发送失败审计在步骤 42 查询。
+	afterOverview, err := fetchOverview()
+	if err != nil {
+		return err
+	}
+	if afterOverview.GoldBalance != gmAfterMail.Gold || afterOverview.DiamondBalance != gmAfterMail.Diamond {
+		return fmt.Errorf("admin overview balances stale: overview=%+v profile=%+v", afterOverview, gmAfterMail)
+	}
+	fmt.Printf("40. phase3 admin reward/mail ok: grant +77 gold +11 diamond +30 exp idempotent, mail claimed +33 gold +5 diamond, overview synced\n")
+
+	// 41. 账号控制：禁言/解除、封禁使旧 token 失效且登录被拒、解封与踢下线后重新登录取新 token。
+	type gmState struct {
+		PlayerID       int64 `json:"player_id"`
+		Status         int32 `json:"status"`
+		SessionVersion int64 `json:"session_version"`
+		MuteUntil      int64 `json:"mute_until"`
+		Exists         bool  `json:"exists"`
+	}
+	type gmControlReply struct {
+		State   gmState `json:"state"`
+		Changed bool    `json:"changed"`
+	}
+	var control gmControlReply
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/players/%d/mute", gmPlayerID),
+		map[string]any{"duration_seconds": 3600}, &control)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !control.Changed || control.State.MuteUntil <= time.Now().Unix() {
+		return fmt.Errorf("admin mute unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, control)
+	}
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/players/%d/mute", gmPlayerID),
+		map[string]any{"duration_seconds": 0}, &control)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !control.Changed || control.State.MuteUntil != 0 {
+		return fmt.Errorf("admin unmute unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, control)
+	}
+	oldTokenClient := &client{base: c.base, hc: c.hc, token: gmClient.token}
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/players/%d/ban", gmPlayerID), map[string]any{}, &control)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !control.Changed || control.State.Status != 1 || control.State.SessionVersion < 2 {
+		return fmt.Errorf("admin ban unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, control)
+	}
+	// 网关对会话快照有 5s 本地缓存，封禁后旧 token 会在本地缓存过期后回源被拒。
+	if err := waitUntil(8*time.Second, func() (bool, error) {
+		r, e := oldTokenClient.do(http.MethodGet, "/api/v1/player/profile", nil, nil)
+		if e != nil {
+			return false, e
+		}
+		return r.Code != 0, nil
+	}); err != nil {
+		return fmt.Errorf("banned player old token still accepted: %w", err)
+	}
+	var blockedLogin struct {
+		Token string `json:"token"`
+	}
+	resp, err = noAuth.do(http.MethodPost, "/api/v1/auth/guest", map[string]string{"device_id": gmDevice}, &blockedLogin)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("banned player guest login was accepted")
+	}
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/players/%d/unban", gmPlayerID), map[string]any{}, &control)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !control.Changed || control.State.Status != 0 {
+		return fmt.Errorf("admin unban unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, control)
+	}
+	var gmRelogin struct {
+		Token    string `json:"token"`
+		PlayerID int64  `json:"player_id"`
+	}
+	resp, err = noAuth.do(http.MethodPost, "/api/v1/auth/guest", map[string]string{"device_id": gmDevice}, &gmRelogin)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || gmRelogin.Token == "" || gmRelogin.PlayerID != gmPlayerID {
+		return fmt.Errorf("relogin after unban failed: code=%d msg=%s data=%+v", resp.Code, resp.Msg, gmRelogin)
+	}
+	gmClient.token = gmRelogin.Token
+	// 网关本地会话缓存最长 5s，解封后等待新 token 通过校验。
+	if err := waitUntil(8*time.Second, func() (bool, error) {
+		r, e := gmClient.do(http.MethodGet, "/api/v1/player/profile", nil, nil)
+		if e != nil {
+			return false, e
+		}
+		if r.Code != 0 {
+			return false, nil
+		}
+		return true, nil
+	}); err != nil {
+		return fmt.Errorf("new token rejected after unban: %w", err)
+	}
+	resp, err = oldTokenClient.do(http.MethodGet, "/api/v1/player/profile", nil, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Code == 0 {
+		return fmt.Errorf("pre-ban token accepted after unban")
+	}
+	kickedTokenClient := &client{base: c.base, hc: c.hc, token: gmClient.token}
+	resp, err = gmClient.do(http.MethodPost, fmt.Sprintf("/api/v1/admin/players/%d/kick", gmPlayerID), map[string]any{}, &control)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || !control.Changed || control.State.SessionVersion < 3 {
+		return fmt.Errorf("admin kick unexpected: code=%d msg=%s data=%+v", resp.Code, resp.Msg, control)
+	}
+	if err := waitUntil(8*time.Second, func() (bool, error) {
+		r, e := kickedTokenClient.do(http.MethodGet, "/api/v1/player/profile", nil, nil)
+		if e != nil {
+			return false, e
+		}
+		return r.Code != 0, nil
+	}); err != nil {
+		return fmt.Errorf("kicked player old token still accepted: %w", err)
+	}
+	resp, err = noAuth.do(http.MethodPost, "/api/v1/auth/guest", map[string]string{"device_id": gmDevice}, &gmRelogin)
+	if err != nil {
+		return err
+	}
+	if resp.Code != 0 || gmRelogin.Token == "" {
+		return fmt.Errorf("relogin after kick failed: code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	gmClient.token = gmRelogin.Token
+	if err := waitUntil(8*time.Second, func() (bool, error) {
+		r, e := gmClient.do(http.MethodGet, "/api/v1/player/profile", nil, nil)
+		if e != nil {
+			return false, e
+		}
+		if r.Code != 0 {
+			return false, nil
+		}
+		return true, nil
+	}); err != nil {
+		return fmt.Errorf("new token rejected after kick relogin: %w", err)
+	}
+	fmt.Printf("41. phase3 admin account control ok: mute/unmute, ban/unban, kick; old tokens rejected and relogin works\n")
+
+	// 42. GM 审计：成功/失败操作、既有网关管理端写操作均落库，敏感字段脱敏且支持游标分页。
+	type auditEntry struct {
+		ID           int64  `json:"id"`
+		Action       string `json:"action"`
+		TargetType   string `json:"target_type"`
+		TargetID     int64  `json:"target_id"`
+		Operator     string `json:"operator"`
+		ParamsJSON   string `json:"params_json"`
+		Result       string `json:"result"`
+		ErrorMessage string `json:"error_message"`
+		ClientIP     string `json:"client_ip"`
+		RequestID    string `json:"request_id"`
+	}
+	fetchAudits := func(query string) (*struct {
+		Entries      []auditEntry `json:"entries"`
+		HasMore      bool         `json:"has_more"`
+		NextBeforeID int64        `json:"next_before_id"`
+	}, error) {
+		var out struct {
+			Entries      []auditEntry `json:"entries"`
+			HasMore      bool         `json:"has_more"`
+			NextBeforeID int64        `json:"next_before_id"`
+		}
+		r, e := gmClient.do(http.MethodGet, "/api/v1/admin/audit-logs?"+query, nil, &out)
+		if e != nil {
+			return nil, e
+		}
+		if r.Code != 0 {
+			return nil, fmt.Errorf("list audit logs: code=%d msg=%s", r.Code, r.Msg)
+		}
+		return &out, nil
+	}
+	grantAudits, err := fetchAudits(fmt.Sprintf("action=grant_reward&target_type=player&target_id=%d&limit=20", gmPlayerID))
+	if err != nil {
+		return err
+	}
+	successCount, failedCount := 0, 0
+	for _, e := range grantAudits.Entries {
+		if e.TargetID != gmPlayerID || e.Operator != "admin_token" || e.RequestID == "" || e.ClientIP == "" {
+			return fmt.Errorf("grant audit entry metadata unexpected: %+v", e)
+		}
+		if strings.Contains(e.ParamsJSON, c.admin) {
+			return fmt.Errorf("grant audit leaked admin token: %+v", e)
+		}
+		switch e.Result {
+		case "success":
+			successCount++
+		case "failed":
+			failedCount++
+		}
+	}
+	if successCount < 2 || failedCount < 1 {
+		return fmt.Errorf("grant audit result counts unexpected: success=%d failed=%d entries=%+v",
+			successCount, failedCount, grantAudits.Entries)
+	}
+	// 游标分页：limit=1 仅返回 1 条且给出 next_before_id，下一页继续取更早记录。
+	page1, err := fetchAudits(fmt.Sprintf("action=grant_reward&target_id=%d&limit=1", gmPlayerID))
+	if err != nil {
+		return err
+	}
+	if len(page1.Entries) != 1 || !page1.HasMore || page1.NextBeforeID != page1.Entries[0].ID {
+		return fmt.Errorf("audit page1 unexpected: %+v", page1)
+	}
+	page2, err := fetchAudits(fmt.Sprintf("action=grant_reward&target_id=%d&limit=1&before_id=%d", gmPlayerID, page1.NextBeforeID))
+	if err != nil {
+		return err
+	}
+	if len(page2.Entries) != 1 || page2.Entries[0].ID >= page1.Entries[0].ID {
+		return fmt.Errorf("audit page2 unexpected: %+v", page2)
+	}
+	mailAudits, err := fetchAudits(fmt.Sprintf("action=send_mail&target_type=player&target_id=%d&limit=5", gmPlayerID))
+	if err != nil {
+		return err
+	}
+	if len(mailAudits.Entries) == 0 || mailAudits.Entries[0].Result != "success" {
+		return fmt.Errorf("send_mail audit missing: %+v", mailAudits)
+	}
+	for _, action := range []string{"mute_account", "ban_account", "unban_account", "kick_account"} {
+		entries, err := fetchAudits(fmt.Sprintf("action=%s&target_type=player&target_id=%d&limit=5", action, gmPlayerID))
+		if err != nil {
+			return err
+		}
+		if len(entries.Entries) == 0 || entries.Entries[0].Action != action {
+			return fmt.Errorf("account audit %s missing: %+v", action, entries)
+		}
+	}
+	// 步骤 35 的既有网关管理端创建全服邮件应已通过 admin.RecordAudit 补充落库。
+	legacyAudits, err := fetchAudits("action=create_global_mail&target_type=global_mail&limit=5")
+	if err != nil {
+		return err
+	}
+	if len(legacyAudits.Entries) == 0 {
+		return fmt.Errorf("legacy create_global_mail audit missing: %+v", legacyAudits)
+	}
+	legacyAudit := legacyAudits.Entries[0]
+	if legacyAudit.Operator != "admin_token" || legacyAudit.Result != "success" ||
+		legacyAudit.RequestID == "" || legacyAudit.ClientIP == "" ||
+		!strings.Contains(legacyAudit.ParamsJSON, `"title"`) ||
+		!strings.Contains(legacyAudit.ParamsJSON, `"reward_json"`) ||
+		strings.Contains(legacyAudit.ParamsJSON, c.admin) {
+		return fmt.Errorf("legacy create_global_mail audit unexpected: %+v", legacyAudit)
+	}
+	fmt.Printf("42. phase3 admin audit logs ok: grant success=%d failed=%d, mail/account/legacy actions persisted, pagination works\n",
+		successCount, failedCount)
 
 	return nil
 }

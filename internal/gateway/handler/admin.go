@@ -34,6 +34,9 @@ func (h *Handlers) CreateGlobalMail(c *gin.Context) {
 		TargetRegion: req.TargetRegion,
 	})
 	if err != nil {
+		h.recordAudit(c, "create_global_mail", "global_mail", 0, map[string]any{
+			"title": req.Title, "target_region": req.TargetRegion,
+		}, err)
 		fail(c, err)
 		return
 	}
@@ -43,6 +46,10 @@ func (h *Handlers) CreateGlobalMail(c *gin.Context) {
 		zap.String("target_region", req.TargetRegion),
 		zap.Int64("start_at", req.StartAt),
 		zap.Int64("expire_at", req.ExpireAt))
+	h.recordAudit(c, "create_global_mail", "global_mail", resp.GetId(), map[string]any{
+		"title": req.Title, "content": req.Content, "reward_json": req.RewardJSON,
+		"start_at": req.StartAt, "expire_at": req.ExpireAt, "target_region": req.TargetRegion,
+	}, nil)
 	httpx.OK(c, gin.H{"id": resp.GetId()})
 }
 
@@ -73,6 +80,9 @@ func (h *Handlers) CreateAnnouncement(c *gin.Context) {
 		SortOrder: req.SortOrder,
 	})
 	if err != nil {
+		h.recordAudit(c, "create_announcement", "announcement", 0, map[string]any{
+			"title": req.Title, "channel": req.Channel,
+		}, err)
 		fail(c, err)
 		return
 	}
@@ -83,6 +93,10 @@ func (h *Handlers) CreateAnnouncement(c *gin.Context) {
 		zap.Int64("start_at", req.StartAt),
 		zap.Int64("end_at", req.EndAt),
 		zap.Bool("pinned", req.Pinned))
+	h.recordAudit(c, "create_announcement", "announcement", resp.GetId(), map[string]any{
+		"title": req.Title, "content": req.Content, "start_at": req.StartAt,
+		"end_at": req.EndAt, "pinned": req.Pinned, "channel": req.Channel, "sort_order": req.SortOrder,
+	}, nil)
 	httpx.OK(c, gin.H{"id": resp.GetId()})
 }
 

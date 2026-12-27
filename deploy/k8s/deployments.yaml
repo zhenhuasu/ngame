@@ -697,3 +697,57 @@ spec:
             limits:
               cpu: "1"
               memory: 512Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin
+  namespace: ngame
+  labels:
+    app: admin
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: admin
+  template:
+    metadata:
+      labels:
+        app: admin
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9215"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: admin
+          image: ngame/admin:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/configs/prod/admin.yaml"]
+          envFrom:
+            - configMapRef:
+                name: ngame-config
+            - secretRef:
+                name: ngame-secret
+          ports:
+            - name: grpc
+              containerPort: 9113
+            - name: metrics
+              containerPort: 9215
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi

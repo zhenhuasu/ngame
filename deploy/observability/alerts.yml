@@ -241,3 +241,23 @@ groups:
         annotations:
           summary: "对账发现资金/发放不一致"
           description: "check={{ $labels.check }} 最新一轮对账存在差异，请立即排查，任务不会自动修复数据。"
+
+  - name: ngame-admin
+    rules:
+      - alert: NgameAdminAuditWriteFailures
+        expr: rate(admin_audit_write_failures_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "管理端审计落库失败"
+          description: "admin_audit_log 写入持续失败，GM 操作审计可能缺失（业务不阻断但需尽快排查），请检查 admin 服务与 global keyspace MySQL。"
+
+      - alert: NgameAdminActionFailures
+        expr: sum by (action) (rate(admin_actions_total{result="failed"}[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GM 管理操作失败速率异常"
+          description: "action={{ $labels.action }} 失败速率超过 1/s，请检查请求参数、下游服务或账号状态。"

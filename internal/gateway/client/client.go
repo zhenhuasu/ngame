@@ -6,6 +6,7 @@ import (
 	"google.golang.org/grpc"
 
 	accountv1 "ngame/api/gen/go/account/v1"
+	adminv1 "ngame/api/gen/go/admin/v1"
 	battlev1 "ngame/api/gen/go/battle/v1"
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
@@ -24,6 +25,7 @@ import (
 // Clients 聚合所有下游 gRPC 客户端。
 type Clients struct {
 	Account   accountv1.AccountClient
+	Admin     adminv1.AdminClient
 	Player    playerv1.PlayerClient
 	Config    configv1.ConfigClient
 	Battle    battlev1.BattleClient
@@ -62,6 +64,10 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 	}
 
 	accConn, err := mustDial("account")
+	if err != nil {
+		return nil, err
+	}
+	adminConn, err := mustDial("admin")
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +114,7 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 
 	return &Clients{
 		Account:   accountv1.NewAccountClient(accConn),
+		Admin:     adminv1.NewAdminClient(adminConn),
 		Player:    playerv1.NewPlayerClient(playerConn),
 		Config:    configv1.NewConfigClient(configConn),
 		Battle:    battlev1.NewBattleClient(battleConn),

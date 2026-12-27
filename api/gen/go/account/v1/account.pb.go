@@ -411,8 +411,12 @@ type SessionInfo struct {
 	SessionVersion int64                  `protobuf:"varint,2,opt,name=session_version,json=sessionVersion,proto3" json:"session_version,omitempty"`
 	Status         int32                  `protobuf:"varint,3,opt,name=status,proto3" json:"status,omitempty"`
 	Exists         bool                   `protobuf:"varint,4,opt,name=exists,proto3" json:"exists,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// mute_until 为禁言截止 Unix 秒，0 表示未禁言或已解除。
+	MuteUntil int64 `protobuf:"varint,5,opt,name=mute_until,json=muteUntil,proto3" json:"mute_until,omitempty"`
+	// changed 仅管理端状态变更接口返回，表示本次调用是否实际修改了账号状态。
+	Changed       bool `protobuf:"varint,6,opt,name=changed,proto3" json:"changed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SessionInfo) Reset() {
@@ -473,6 +477,126 @@ func (x *SessionInfo) GetExists() bool {
 	return false
 }
 
+func (x *SessionInfo) GetMuteUntil() int64 {
+	if x != nil {
+		return x.MuteUntil
+	}
+	return 0
+}
+
+func (x *SessionInfo) GetChanged() bool {
+	if x != nil {
+		return x.Changed
+	}
+	return false
+}
+
+type AdminSetStatusRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	// status 仅支持 0（正常）与 1（封禁）。
+	Status        int32 `protobuf:"varint,2,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminSetStatusRequest) Reset() {
+	*x = AdminSetStatusRequest{}
+	mi := &file_account_v1_account_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSetStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSetStatusRequest) ProtoMessage() {}
+
+func (x *AdminSetStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_account_v1_account_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSetStatusRequest.ProtoReflect.Descriptor instead.
+func (*AdminSetStatusRequest) Descriptor() ([]byte, []int) {
+	return file_account_v1_account_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AdminSetStatusRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *AdminSetStatusRequest) GetStatus() int32 {
+	if x != nil {
+		return x.Status
+	}
+	return 0
+}
+
+type AdminSetMuteRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	// duration_seconds 为 0 表示解除禁言；大于 0 时由服务端计算禁言截止时间。
+	DurationSeconds int64 `protobuf:"varint,2,opt,name=duration_seconds,json=durationSeconds,proto3" json:"duration_seconds,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *AdminSetMuteRequest) Reset() {
+	*x = AdminSetMuteRequest{}
+	mi := &file_account_v1_account_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSetMuteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSetMuteRequest) ProtoMessage() {}
+
+func (x *AdminSetMuteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_account_v1_account_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSetMuteRequest.ProtoReflect.Descriptor instead.
+func (*AdminSetMuteRequest) Descriptor() ([]byte, []int) {
+	return file_account_v1_account_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *AdminSetMuteRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *AdminSetMuteRequest) GetDurationSeconds() int64 {
+	if x != nil {
+		return x.DurationSeconds
+	}
+	return 0
+}
+
 type BindAccountRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
@@ -484,7 +608,7 @@ type BindAccountRequest struct {
 
 func (x *BindAccountRequest) Reset() {
 	*x = BindAccountRequest{}
-	mi := &file_account_v1_account_proto_msgTypes[9]
+	mi := &file_account_v1_account_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -496,7 +620,7 @@ func (x *BindAccountRequest) String() string {
 func (*BindAccountRequest) ProtoMessage() {}
 
 func (x *BindAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_account_v1_account_proto_msgTypes[9]
+	mi := &file_account_v1_account_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -509,7 +633,7 @@ func (x *BindAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BindAccountRequest.ProtoReflect.Descriptor instead.
 func (*BindAccountRequest) Descriptor() ([]byte, []int) {
-	return file_account_v1_account_proto_rawDescGZIP(), []int{9}
+	return file_account_v1_account_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *BindAccountRequest) GetPlayerId() int64 {
@@ -543,7 +667,7 @@ type BindAccountReply struct {
 
 func (x *BindAccountReply) Reset() {
 	*x = BindAccountReply{}
-	mi := &file_account_v1_account_proto_msgTypes[10]
+	mi := &file_account_v1_account_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -555,7 +679,7 @@ func (x *BindAccountReply) String() string {
 func (*BindAccountReply) ProtoMessage() {}
 
 func (x *BindAccountReply) ProtoReflect() protoreflect.Message {
-	mi := &file_account_v1_account_proto_msgTypes[10]
+	mi := &file_account_v1_account_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -568,7 +692,7 @@ func (x *BindAccountReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BindAccountReply.ProtoReflect.Descriptor instead.
 func (*BindAccountReply) Descriptor() ([]byte, []int) {
-	return file_account_v1_account_proto_rawDescGZIP(), []int{10}
+	return file_account_v1_account_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *BindAccountReply) GetPlayerId() int64 {
@@ -611,19 +735,28 @@ const file_account_v1_account_proto_rawDesc = "" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12'\n" +
 	"\x0fsession_version\x18\x02 \x01(\x03R\x0esessionVersion\"0\n" +
 	"\x11GetSessionRequest\x12\x1b\n" +
-	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\x83\x01\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\xbc\x01\n" +
 	"\vSessionInfo\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12'\n" +
 	"\x0fsession_version\x18\x02 \x01(\x03R\x0esessionVersion\x12\x16\n" +
 	"\x06status\x18\x03 \x01(\x05R\x06status\x12\x16\n" +
-	"\x06exists\x18\x04 \x01(\bR\x06exists\"i\n" +
+	"\x06exists\x18\x04 \x01(\bR\x06exists\x12\x1d\n" +
+	"\n" +
+	"mute_until\x18\x05 \x01(\x03R\tmuteUntil\x12\x18\n" +
+	"\achanged\x18\x06 \x01(\bR\achanged\"L\n" +
+	"\x15AdminSetStatusRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\x05R\x06status\"]\n" +
+	"\x13AdminSetMuteRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12)\n" +
+	"\x10duration_seconds\x18\x02 \x01(\x03R\x0fdurationSeconds\"i\n" +
 	"\x12BindAccountRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12\x1a\n" +
 	"\bpassword\x18\x03 \x01(\tR\bpassword\"K\n" +
 	"\x10BindAccountReply\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x1a\n" +
-	"\busername\x18\x02 \x01(\tR\busername2\x9e\x03\n" +
+	"\busername\x18\x02 \x01(\tR\busername2\xb6\x04\n" +
 	"\aAccount\x12C\n" +
 	"\n" +
 	"GuestLogin\x12\x1d.account.v1.GuestLoginRequest\x1a\x16.account.v1.LoginReply\x12B\n" +
@@ -632,7 +765,9 @@ const file_account_v1_account_proto_rawDesc = "" +
 	"\x06Logout\x12\x19.account.v1.LogoutRequest\x1a\x17.account.v1.LogoutReply\x12D\n" +
 	"\n" +
 	"GetSession\x12\x1d.account.v1.GetSessionRequest\x1a\x17.account.v1.SessionInfo\x12K\n" +
-	"\vBindAccount\x12\x1e.account.v1.BindAccountRequest\x1a\x1c.account.v1.BindAccountReplyB'Z%ngame/api/gen/go/account/v1;accountv1b\x06proto3"
+	"\vBindAccount\x12\x1e.account.v1.BindAccountRequest\x1a\x1c.account.v1.BindAccountReply\x12L\n" +
+	"\x0eAdminSetStatus\x12!.account.v1.AdminSetStatusRequest\x1a\x17.account.v1.SessionInfo\x12H\n" +
+	"\fAdminSetMute\x12\x1f.account.v1.AdminSetMuteRequest\x1a\x17.account.v1.SessionInfoB'Z%ngame/api/gen/go/account/v1;accountv1b\x06proto3"
 
 var (
 	file_account_v1_account_proto_rawDescOnce sync.Once
@@ -646,19 +781,21 @@ func file_account_v1_account_proto_rawDescGZIP() []byte {
 	return file_account_v1_account_proto_rawDescData
 }
 
-var file_account_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_account_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_account_v1_account_proto_goTypes = []any{
-	(*GuestLoginRequest)(nil),  // 0: account.v1.GuestLoginRequest
-	(*RegisterRequest)(nil),    // 1: account.v1.RegisterRequest
-	(*LoginRequest)(nil),       // 2: account.v1.LoginRequest
-	(*LoginReply)(nil),         // 3: account.v1.LoginReply
-	(*RegisterReply)(nil),      // 4: account.v1.RegisterReply
-	(*LogoutRequest)(nil),      // 5: account.v1.LogoutRequest
-	(*LogoutReply)(nil),        // 6: account.v1.LogoutReply
-	(*GetSessionRequest)(nil),  // 7: account.v1.GetSessionRequest
-	(*SessionInfo)(nil),        // 8: account.v1.SessionInfo
-	(*BindAccountRequest)(nil), // 9: account.v1.BindAccountRequest
-	(*BindAccountReply)(nil),   // 10: account.v1.BindAccountReply
+	(*GuestLoginRequest)(nil),     // 0: account.v1.GuestLoginRequest
+	(*RegisterRequest)(nil),       // 1: account.v1.RegisterRequest
+	(*LoginRequest)(nil),          // 2: account.v1.LoginRequest
+	(*LoginReply)(nil),            // 3: account.v1.LoginReply
+	(*RegisterReply)(nil),         // 4: account.v1.RegisterReply
+	(*LogoutRequest)(nil),         // 5: account.v1.LogoutRequest
+	(*LogoutReply)(nil),           // 6: account.v1.LogoutReply
+	(*GetSessionRequest)(nil),     // 7: account.v1.GetSessionRequest
+	(*SessionInfo)(nil),           // 8: account.v1.SessionInfo
+	(*AdminSetStatusRequest)(nil), // 9: account.v1.AdminSetStatusRequest
+	(*AdminSetMuteRequest)(nil),   // 10: account.v1.AdminSetMuteRequest
+	(*BindAccountRequest)(nil),    // 11: account.v1.BindAccountRequest
+	(*BindAccountReply)(nil),      // 12: account.v1.BindAccountReply
 }
 var file_account_v1_account_proto_depIdxs = []int32{
 	0,  // 0: account.v1.Account.GuestLogin:input_type -> account.v1.GuestLoginRequest
@@ -666,15 +803,19 @@ var file_account_v1_account_proto_depIdxs = []int32{
 	2,  // 2: account.v1.Account.Login:input_type -> account.v1.LoginRequest
 	5,  // 3: account.v1.Account.Logout:input_type -> account.v1.LogoutRequest
 	7,  // 4: account.v1.Account.GetSession:input_type -> account.v1.GetSessionRequest
-	9,  // 5: account.v1.Account.BindAccount:input_type -> account.v1.BindAccountRequest
-	3,  // 6: account.v1.Account.GuestLogin:output_type -> account.v1.LoginReply
-	4,  // 7: account.v1.Account.Register:output_type -> account.v1.RegisterReply
-	3,  // 8: account.v1.Account.Login:output_type -> account.v1.LoginReply
-	6,  // 9: account.v1.Account.Logout:output_type -> account.v1.LogoutReply
-	8,  // 10: account.v1.Account.GetSession:output_type -> account.v1.SessionInfo
-	10, // 11: account.v1.Account.BindAccount:output_type -> account.v1.BindAccountReply
-	6,  // [6:12] is the sub-list for method output_type
-	0,  // [0:6] is the sub-list for method input_type
+	11, // 5: account.v1.Account.BindAccount:input_type -> account.v1.BindAccountRequest
+	9,  // 6: account.v1.Account.AdminSetStatus:input_type -> account.v1.AdminSetStatusRequest
+	10, // 7: account.v1.Account.AdminSetMute:input_type -> account.v1.AdminSetMuteRequest
+	3,  // 8: account.v1.Account.GuestLogin:output_type -> account.v1.LoginReply
+	4,  // 9: account.v1.Account.Register:output_type -> account.v1.RegisterReply
+	3,  // 10: account.v1.Account.Login:output_type -> account.v1.LoginReply
+	6,  // 11: account.v1.Account.Logout:output_type -> account.v1.LogoutReply
+	8,  // 12: account.v1.Account.GetSession:output_type -> account.v1.SessionInfo
+	12, // 13: account.v1.Account.BindAccount:output_type -> account.v1.BindAccountReply
+	8,  // 14: account.v1.Account.AdminSetStatus:output_type -> account.v1.SessionInfo
+	8,  // 15: account.v1.Account.AdminSetMute:output_type -> account.v1.SessionInfo
+	8,  // [8:16] is the sub-list for method output_type
+	0,  // [0:8] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name
@@ -691,7 +832,7 @@ func file_account_v1_account_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_account_v1_account_proto_rawDesc), len(file_account_v1_account_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

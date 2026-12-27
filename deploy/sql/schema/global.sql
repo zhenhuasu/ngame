@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS account (
     password_hash VARCHAR(128) NOT NULL DEFAULT '',
     status        TINYINT      NOT NULL DEFAULT 0,
     session_version BIGINT     NOT NULL DEFAULT 1,
+    mute_until    BIGINT       NOT NULL DEFAULT 0,
     created_at    DATETIME(3)  NULL,
     updated_at    DATETIME(3)  NULL,
     PRIMARY KEY (id),
@@ -280,4 +281,22 @@ CREATE TABLE IF NOT EXISTS rank_season_snapshot (
     created_at DATETIME(3) NULL,
     PRIMARY KEY (id),
     UNIQUE KEY idx_rank_season_snapshot (season_id, board, board_key, board_rank)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    action        VARCHAR(64)  NOT NULL,
+    target_type   VARCHAR(32)  NOT NULL DEFAULT '',
+    target_id     BIGINT       NOT NULL DEFAULT 0,
+    operator      VARCHAR(64)  NOT NULL DEFAULT '',
+    params_json   TEXT         NULL,
+    result        VARCHAR(16)  NOT NULL DEFAULT 'success',
+    error_message VARCHAR(255) NOT NULL DEFAULT '',
+    client_ip     VARCHAR(64)  NOT NULL DEFAULT '',
+    request_id    VARCHAR(64)  NOT NULL DEFAULT '',
+    created_at    DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    KEY idx_admin_audit_action (action),
+    KEY idx_admin_audit_target (target_type, target_id),
+    KEY idx_admin_audit_created_at (created_at)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

@@ -19,12 +19,14 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Account_GuestLogin_FullMethodName  = "/account.v1.Account/GuestLogin"
-	Account_Register_FullMethodName    = "/account.v1.Account/Register"
-	Account_Login_FullMethodName       = "/account.v1.Account/Login"
-	Account_Logout_FullMethodName      = "/account.v1.Account/Logout"
-	Account_GetSession_FullMethodName  = "/account.v1.Account/GetSession"
-	Account_BindAccount_FullMethodName = "/account.v1.Account/BindAccount"
+	Account_GuestLogin_FullMethodName     = "/account.v1.Account/GuestLogin"
+	Account_Register_FullMethodName       = "/account.v1.Account/Register"
+	Account_Login_FullMethodName          = "/account.v1.Account/Login"
+	Account_Logout_FullMethodName         = "/account.v1.Account/Logout"
+	Account_GetSession_FullMethodName     = "/account.v1.Account/GetSession"
+	Account_BindAccount_FullMethodName    = "/account.v1.Account/BindAccount"
+	Account_AdminSetStatus_FullMethodName = "/account.v1.Account/AdminSetStatus"
+	Account_AdminSetMute_FullMethodName   = "/account.v1.Account/AdminSetMute"
 )
 
 // AccountClient is the client API for Account service.
@@ -42,6 +44,10 @@ type AccountClient interface {
 	GetSession(ctx context.Context, in *GetSessionRequest, opts ...grpc.CallOption) (*SessionInfo, error)
 	// BindAccount 将游客账号绑定用户名/密码；保留 device_id，不合并其他账号。
 	BindAccount(ctx context.Context, in *BindAccountRequest, opts ...grpc.CallOption) (*BindAccountReply, error)
+	// AdminSetStatus 管理端设置账号封禁状态（0 正常 / 1 封禁）；状态变化时递增会话版本。
+	AdminSetStatus(ctx context.Context, in *AdminSetStatusRequest, opts ...grpc.CallOption) (*SessionInfo, error)
+	// AdminSetMute 管理端设置或解除禁言；仅更新禁言截止时间，不强制登出。
+	AdminSetMute(ctx context.Context, in *AdminSetMuteRequest, opts ...grpc.CallOption) (*SessionInfo, error)
 }
 
 type accountClient struct {
@@ -112,6 +118,26 @@ func (c *accountClient) BindAccount(ctx context.Context, in *BindAccountRequest,
 	return out, nil
 }
 
+func (c *accountClient) AdminSetStatus(ctx context.Context, in *AdminSetStatusRequest, opts ...grpc.CallOption) (*SessionInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SessionInfo)
+	err := c.cc.Invoke(ctx, Account_AdminSetStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountClient) AdminSetMute(ctx context.Context, in *AdminSetMuteRequest, opts ...grpc.CallOption) (*SessionInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SessionInfo)
+	err := c.cc.Invoke(ctx, Account_AdminSetMute_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccountServer is the server API for Account service.
 // All implementations must embed UnimplementedAccountServer
 // for forward compatibility.
@@ -127,6 +153,10 @@ type AccountServer interface {
 	GetSession(context.Context, *GetSessionRequest) (*SessionInfo, error)
 	// BindAccount 将游客账号绑定用户名/密码；保留 device_id，不合并其他账号。
 	BindAccount(context.Context, *BindAccountRequest) (*BindAccountReply, error)
+	// AdminSetStatus 管理端设置账号封禁状态（0 正常 / 1 封禁）；状态变化时递增会话版本。
+	AdminSetStatus(context.Context, *AdminSetStatusRequest) (*SessionInfo, error)
+	// AdminSetMute 管理端设置或解除禁言；仅更新禁言截止时间，不强制登出。
+	AdminSetMute(context.Context, *AdminSetMuteRequest) (*SessionInfo, error)
 	mustEmbedUnimplementedAccountServer()
 }
 
@@ -154,6 +184,12 @@ func (UnimplementedAccountServer) GetSession(context.Context, *GetSessionRequest
 }
 func (UnimplementedAccountServer) BindAccount(context.Context, *BindAccountRequest) (*BindAccountReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method BindAccount not implemented")
+}
+func (UnimplementedAccountServer) AdminSetStatus(context.Context, *AdminSetStatusRequest) (*SessionInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdminSetStatus not implemented")
+}
+func (UnimplementedAccountServer) AdminSetMute(context.Context, *AdminSetMuteRequest) (*SessionInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdminSetMute not implemented")
 }
 func (UnimplementedAccountServer) mustEmbedUnimplementedAccountServer() {}
 func (UnimplementedAccountServer) testEmbeddedByValue()                 {}
@@ -284,6 +320,42 @@ func _Account_BindAccount_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Account_AdminSetStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminSetStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServer).AdminSetStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Account_AdminSetStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServer).AdminSetStatus(ctx, req.(*AdminSetStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Account_AdminSetMute_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminSetMuteRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServer).AdminSetMute(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Account_AdminSetMute_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServer).AdminSetMute(ctx, req.(*AdminSetMuteRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Account_ServiceDesc is the grpc.ServiceDesc for Account service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -314,6 +386,14 @@ var Account_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "BindAccount",
 			Handler:    _Account_BindAccount_Handler,
+		},
+		{
+			MethodName: "AdminSetStatus",
+			Handler:    _Account_AdminSetStatus_Handler,
+		},
+		{
+			MethodName: "AdminSetMute",
+			Handler:    _Account_AdminSetMute_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

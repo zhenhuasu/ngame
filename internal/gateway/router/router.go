@@ -149,6 +149,15 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 		admin.POST("/rank/seasons", h.CreateRankSeason)
 		admin.POST("/rank/seasons/:season_id/status", h.UpdateRankSeasonStatus)
 		admin.POST("/rank/seasons/:season_id/settle", h.SettleRankSeason)
+		// 阶段三批次 A：GM 后台玩家总览、发奖/发邮件、账号控制与审计查询
+		admin.GET("/players/:player_id", h.GetAdminPlayerOverview)
+		admin.POST("/players/:player_id/rewards", h.GrantAdminReward)
+		admin.POST("/players/:player_id/mails", h.SendAdminMail)
+		admin.POST("/players/:player_id/ban", h.BanAdminPlayer)
+		admin.POST("/players/:player_id/unban", h.UnbanAdminPlayer)
+		admin.POST("/players/:player_id/kick", h.KickAdminPlayer)
+		admin.POST("/players/:player_id/mute", h.MuteAdminPlayer)
+		admin.GET("/audit-logs", h.ListAdminAuditLogs)
 	}
 
 	// 需要登录的接口：启用会话版本校验时在 JWT 解析后比对账号当前版本/封禁状态

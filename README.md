@@ -23,6 +23,7 @@
 |---|---|---|---|
 | gateway | HTTP 入口、JWT 鉴权、限流、熔断、协议转换 | HTTP 8080 | 9200 |
 | account | 游客/账号登录注册、JWT 签发 | gRPC 9101 | 9201 |
+| admin | GM 后台：玩家总览（跨库只读）、幂等发奖/发邮件、封禁/解封/禁言/踢下线、审计落库与查询 | gRPC 9113 | 9215 |
 | player | 玩家资料、奖励、关卡进度/解锁校验、首通与星级奖励领取（货币入 wallet） | gRPC 9102 | 9202 |
 | config | 关卡/塔/怪/波次配置、关卡目录与奖励元数据、塔升级/商品/道具配置下发 | gRPC 9103 | 9203 |
 | battle | 开局解锁校验与 effective config 下发、结算校验（重放/抽样/规则）、风控事件 | gRPC 9104 | 9204 |
@@ -42,10 +43,11 @@
 api/             protobuf 定义与生成代码
 cmd/             各服务入口 + smoke 冒烟客户端
 engine/          确定性塔防引擎（独立 go module，双端共用）
-internal/        各服务业务实现（gateway/account/player/config/battle/rank/presence/inventory/mail/payment/shop/wallet）
+internal/        各服务业务实现（gateway/account/admin/player/config/battle/rank/presence/inventory/mail/payment/shop/wallet）
 cmd/analytics     分析链路消费服务（ClickHouse 批量写入）
 cmd/presence     在线心跳与在线人数统计服务
 cmd/shop         虚拟商店服务（商品/限购/订单状态机/补偿）
+cmd/admin        GM 管理后台服务（跨库总览、发奖/发邮件、账号控制、审计落库）
 cmd/reconcile     只读对账任务（金币/钻石余额、支付/邮件金币、商店发货，支持 CronJob -once）
 pkg/             基础库
 configs/         local / prod 配置
@@ -81,6 +83,7 @@ make run-wallet
 make run-payment
 make run-mail
 make run-shop
+make run-admin
 make run-analytics
 make run-gateway
 # 可选：只读对账（-once 单次执行）
@@ -93,7 +96,7 @@ go run ./cmd/reconcile -config configs/local/reconcile.yaml -once
 make up             # compose 全量业务栈
 ```
 
-> 顺序建议：config / account / inventory / wallet 先起，player / battle / rank / presence / payment / mail / shop 后起，最后 gateway。gRPC 为懒连接，但服务首次处理请求前应完成 etcd 注册。
+> 顺序建议：config / account / inventory / wallet 先起，player / battle / rank / presence / payment / mail / shop / admin 后起，最后 gateway。gRPC 为懒连接，但服务首次处理请求前应完成 etcd 注册。
 
 阶段二可选中间件（Kafka + ClickHouse，本地默认不启用）：
 
@@ -141,7 +144,8 @@ make smoke    # 或 go run ./cmd/smoke -gateway http://127.0.0.1:8080
 7. 阶段一可玩闭环：`GET /api/v1/stages` 目录与解锁状态（新玩家仅第 1 关解锁）→ 进度查询 → 未解锁关卡开局被拒 → 首通/3 星奖励领取与幂等 → 第 1 关进度达标后解锁第 2 关 → 防御塔解锁/升级并校验 effective config（伤害 50→60）重放通过 → 商店购买（金币/钻石）、每日限购拒绝、订单查询、重复 `biz_id` 幂等 → 道具使用与幂等 → 新玩家金币不足升级被拒；
 8. 阶段二留存（步骤 31-34）：新账号签到/重复签到幂等、通关触发异步任务与成就进度并可领、新手引导顺序推进与跳步拒绝；
 9. 阶段二运营与账号（步骤 35-37）：管理端创建全服邮件与公告并记录审计 → 玩家邮件列表按 Region 合并展示 → 领取奖励入账且重复领取被拒 → 公告按渠道过滤；游客绑定保留 `player_id`、登出后旧 token 立即失效、新密码登录可用；昵称/头像校验、冷却期内改昵称被拒、仅改头像允许且资料刷新；
-10. 阶段二排行榜赛季（步骤 38）：管理端创建短赛季（非法奖励区间被拒）→ 挑战模式通关写入赛季关卡/总星级/模式榜并返回自身排名 → 到期后台结算发奖与快照落库 → 重复结算幂等且不重复入账 → 历史快照分页与模式榜快照查询。
+10. 阶段二排行榜赛季（步骤 38）：管理端创建短赛季（非法奖励区间被拒）→ 挑战模式通关写入赛季关卡/总星级/模式榜并返回自身排名 → 到期后台结算发奖与快照落库 → 重复结算幂等且不重复入账 → 历史快照分页与模式榜快照查询；
+11. 阶段三批次 A GM 后台与审计（步骤 39-42）：管理端玩家总览聚合账号/资料/资产/背包/邮件/风控；发奖与发邮件强制 `biz_id` 且重复提交幂等；封禁/解封使旧 token 失效、踢下线后需重新登录、禁言/解除落库；审计日志记录成功/失败操作并脱敏，支持游标分页；既有全服邮件创建等管理端写操作同步落审计表。
 
 ## 战斗与业务闭环简述
 
@@ -168,7 +172,7 @@ make proto    # 重新生成 protobuf 代码
 - `doc/observability.md`：指标清单、链路追踪埋点、Prometheus/Tempo/Grafana 与 K8s 监控
 - `doc/stability.md`：两级限流、熔断状态机、异步容错与故障演练
 - `doc/risk.md`：抽样降级模式、动态配置、规则校验与风控事件
-- `doc/services.md`：inventory / mail / payment / shop / wallet / presence 接口、状态机、幂等与阶段一玩法扩展（关卡/奖励/塔升级/道具）
+- `doc/services.md`：inventory / mail / payment / shop / wallet / presence / account / admin 接口、状态机、幂等、阶段一玩法扩展与 GM 后台/审计
 - `doc/feature-roadmap.md`：阶段一可玩闭环（P0）实施与验收标记、后续阶段规划
 - `doc/roadmap.md`：里程碑、阶段三/四已完成/未完成项与验收标准
 - `deploy/vitess/README.md`：Vitess 分片、vschema、SQL schema 与存量迁移说明

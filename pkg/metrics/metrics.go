@@ -254,6 +254,18 @@ var (
 		Help: "Total retention progress events consumed by subject and result (ok|duplicate|failed).",
 	}, []string{"subject", "result"})
 
+	// AdminActionsTotal 统计管理端写操作结果：action 为操作名，result 为 success/failed。
+	AdminActionsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "admin_actions_total",
+		Help: "Total admin write actions by action and result (success|failed).",
+	}, []string{"action", "result"})
+
+	// AdminAuditWriteFailuresTotal 统计审计落库失败次数；审计失败不阻断业务但需告警排查。
+	AdminAuditWriteFailuresTotal = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "admin_audit_write_failures_total",
+		Help: "Total failures while persisting admin audit logs.",
+	})
+
 	// GlobalMailClaimTotal 统计全服邮件领取结果：ok/duplicate/rejected/failed。
 	GlobalMailClaimTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "mail_global_claim_total",
