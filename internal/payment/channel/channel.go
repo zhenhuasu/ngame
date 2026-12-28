@@ -22,6 +22,18 @@ type Channel interface {
 	Verify(orderID string, amount int64, signature string) error
 }
 
+// OrderCloser 是渠道可选的关单能力；未实现时 payment 服务对关单请求 fail-closed。
+type OrderCloser interface {
+	// CloseOrder 关闭渠道侧未支付订单，需幂等，重复调用返回成功。
+	CloseOrder(orderID string) error
+}
+
+// OrderRefunder 是渠道可选的退款能力；未实现时 payment 服务拒绝退款而非假装成功。
+type OrderRefunder interface {
+	// RefundOrder 按商户退款单号幂等退回渠道资金，返回渠道退款流水号。
+	RefundOrder(orderID, refundID string, amount int64) (string, error)
+}
+
 // Mock 是本地联调用的 Mock 渠道，使用 HMAC-SHA256 模拟渠道验签。
 type Mock struct {
 	secret string
@@ -52,4 +64,12 @@ func (m *Mock) Verify(orderID string, amount int64, signature string) error {
 		return errors.New("signature mismatch")
 	}
 	return nil
+}
+
+// CloseOrder 幂等关闭 Mock 渠道订单；Mock 无真实渠道状态，固定返回成功。
+func (m *Mock) CloseOrder(_ string) error { return nil }
+
+// RefundOrder 幂等返回 Mock 退款流水号；相同 refundID 重复调用返回同一流水号。
+func (m *Mock) RefundOrder(orderID, refundID string, _ int64) (string, error) {
+	return "mock-refund:" + refundID, nil
 }

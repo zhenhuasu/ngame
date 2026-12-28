@@ -28,6 +28,7 @@ proto:
 		api/proto/account/v1/account.proto \
 		api/proto/player/v1/player.proto \
 		api/proto/config/v1/config.proto \
+		api/proto/config/v1/config_admin.proto \
 		api/proto/battle/v1/battle.proto \
 		api/proto/rank/v1/rank.proto \
 		api/proto/presence/v1/presence.proto \

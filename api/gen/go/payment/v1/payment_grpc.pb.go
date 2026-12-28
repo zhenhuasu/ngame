@@ -19,10 +19,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Payment_CreateOrder_FullMethodName = "/payment.v1.Payment/CreateOrder"
-	Payment_Notify_FullMethodName      = "/payment.v1.Payment/Notify"
-	Payment_MockPay_FullMethodName     = "/payment.v1.Payment/MockPay"
-	Payment_GetOrder_FullMethodName    = "/payment.v1.Payment/GetOrder"
+	Payment_CreateOrder_FullMethodName      = "/payment.v1.Payment/CreateOrder"
+	Payment_Notify_FullMethodName           = "/payment.v1.Payment/Notify"
+	Payment_MockPay_FullMethodName          = "/payment.v1.Payment/MockPay"
+	Payment_GetOrder_FullMethodName         = "/payment.v1.Payment/GetOrder"
+	Payment_AdminGetOrder_FullMethodName    = "/payment.v1.Payment/AdminGetOrder"
+	Payment_AdminCloseOrder_FullMethodName  = "/payment.v1.Payment/AdminCloseOrder"
+	Payment_AdminRefundOrder_FullMethodName = "/payment.v1.Payment/AdminRefundOrder"
 )
 
 // PaymentClient is the client API for Payment service.
@@ -36,6 +39,12 @@ type PaymentClient interface {
 	// MockPay 仅用于 Mock 渠道：由服务端用渠道密钥签名后走与真实回调相同的校验流程。
 	MockPay(ctx context.Context, in *MockPayRequest, opts ...grpc.CallOption) (*NotifyReply, error)
 	GetOrder(ctx context.Context, in *GetOrderRequest, opts ...grpc.CallOption) (*OrderReply, error)
+	// AdminGetOrder 按订单号查询任意玩家充值订单。
+	AdminGetOrder(ctx context.Context, in *AdminGetPaymentOrderRequest, opts ...grpc.CallOption) (*OrderReply, error)
+	// AdminCloseOrder 关闭未支付的 created 订单；需要渠道具备关单能力。
+	AdminCloseOrder(ctx context.Context, in *AdminClosePaymentOrderRequest, opts ...grpc.CallOption) (*AdminPaymentOrderActionReply, error)
+	// AdminRefundOrder 对 paid/delivered 订单发起整单退款，先扣回钱包金币再请求渠道退款。
+	AdminRefundOrder(ctx context.Context, in *AdminRefundPaymentOrderRequest, opts ...grpc.CallOption) (*PaymentRefundReply, error)
 }
 
 type paymentClient struct {
@@ -86,6 +95,36 @@ func (c *paymentClient) GetOrder(ctx context.Context, in *GetOrderRequest, opts 
 	return out, nil
 }
 
+func (c *paymentClient) AdminGetOrder(ctx context.Context, in *AdminGetPaymentOrderRequest, opts ...grpc.CallOption) (*OrderReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OrderReply)
+	err := c.cc.Invoke(ctx, Payment_AdminGetOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentClient) AdminCloseOrder(ctx context.Context, in *AdminClosePaymentOrderRequest, opts ...grpc.CallOption) (*AdminPaymentOrderActionReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminPaymentOrderActionReply)
+	err := c.cc.Invoke(ctx, Payment_AdminCloseOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *paymentClient) AdminRefundOrder(ctx context.Context, in *AdminRefundPaymentOrderRequest, opts ...grpc.CallOption) (*PaymentRefundReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PaymentRefundReply)
+	err := c.cc.Invoke(ctx, Payment_AdminRefundOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PaymentServer is the server API for Payment service.
 // All implementations must embed UnimplementedPaymentServer
 // for forward compatibility.
@@ -97,6 +136,12 @@ type PaymentServer interface {
 	// MockPay 仅用于 Mock 渠道：由服务端用渠道密钥签名后走与真实回调相同的校验流程。
 	MockPay(context.Context, *MockPayRequest) (*NotifyReply, error)
 	GetOrder(context.Context, *GetOrderRequest) (*OrderReply, error)
+	// AdminGetOrder 按订单号查询任意玩家充值订单。
+	AdminGetOrder(context.Context, *AdminGetPaymentOrderRequest) (*OrderReply, error)
+	// AdminCloseOrder 关闭未支付的 created 订单；需要渠道具备关单能力。
+	AdminCloseOrder(context.Context, *AdminClosePaymentOrderRequest) (*AdminPaymentOrderActionReply, error)
+	// AdminRefundOrder 对 paid/delivered 订单发起整单退款，先扣回钱包金币再请求渠道退款。
+	AdminRefundOrder(context.Context, *AdminRefundPaymentOrderRequest) (*PaymentRefundReply, error)
 	mustEmbedUnimplementedPaymentServer()
 }
 
@@ -118,6 +163,15 @@ func (UnimplementedPaymentServer) MockPay(context.Context, *MockPayRequest) (*No
 }
 func (UnimplementedPaymentServer) GetOrder(context.Context, *GetOrderRequest) (*OrderReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetOrder not implemented")
+}
+func (UnimplementedPaymentServer) AdminGetOrder(context.Context, *AdminGetPaymentOrderRequest) (*OrderReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdminGetOrder not implemented")
+}
+func (UnimplementedPaymentServer) AdminCloseOrder(context.Context, *AdminClosePaymentOrderRequest) (*AdminPaymentOrderActionReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdminCloseOrder not implemented")
+}
+func (UnimplementedPaymentServer) AdminRefundOrder(context.Context, *AdminRefundPaymentOrderRequest) (*PaymentRefundReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdminRefundOrder not implemented")
 }
 func (UnimplementedPaymentServer) mustEmbedUnimplementedPaymentServer() {}
 func (UnimplementedPaymentServer) testEmbeddedByValue()                 {}
@@ -212,6 +266,60 @@ func _Payment_GetOrder_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Payment_AdminGetOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminGetPaymentOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServer).AdminGetOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Payment_AdminGetOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServer).AdminGetOrder(ctx, req.(*AdminGetPaymentOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Payment_AdminCloseOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminClosePaymentOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServer).AdminCloseOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Payment_AdminCloseOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServer).AdminCloseOrder(ctx, req.(*AdminClosePaymentOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Payment_AdminRefundOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRefundPaymentOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PaymentServer).AdminRefundOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Payment_AdminRefundOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PaymentServer).AdminRefundOrder(ctx, req.(*AdminRefundPaymentOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Payment_ServiceDesc is the grpc.ServiceDesc for Payment service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -234,6 +342,18 @@ var Payment_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetOrder",
 			Handler:    _Payment_GetOrder_Handler,
+		},
+		{
+			MethodName: "AdminGetOrder",
+			Handler:    _Payment_AdminGetOrder_Handler,
+		},
+		{
+			MethodName: "AdminCloseOrder",
+			Handler:    _Payment_AdminCloseOrder_Handler,
+		},
+		{
+			MethodName: "AdminRefundOrder",
+			Handler:    _Payment_AdminRefundOrder_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

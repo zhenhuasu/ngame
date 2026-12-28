@@ -36,6 +36,18 @@ ratelimit:
       window_seconds: 60
       # 登录等敏感接口走 Redis 滑动窗口做全集群配额
       strategy: "redis"
+    # 管理端登录与玩家登录共享类似防护，按 IP 做全集群配额
+    - path_prefix: "/api/v1/admin/login"
+      dimension: "ip"
+      limit: 30
+      window_seconds: 60
+      strategy: "redis"
+    # 已认证管理接口按管理员维度限流；key 为管理员 ID + token 哈希前缀，不落明文 token
+    - path_prefix: "/api/v1/admin/"
+      dimension: "admin"
+      limit: 120
+      window_seconds: 60
+      strategy: "local"
     - path_prefix: "/api/v1/payment/notify"
       dimension: "ip"
       limit: 60

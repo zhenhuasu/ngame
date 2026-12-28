@@ -199,6 +199,14 @@
               "name": "hash"
             }
           ]
+        },
+        "shop_refund": {
+          "column_vindexes": [
+            {
+              "column": "player_id",
+              "name": "hash"
+            }
+          ]
         }
       }
     },
@@ -224,7 +232,16 @@
         "rank_season": {},
         "rank_season_reward": {},
         "rank_season_snapshot": {},
-        "admin_audit_log": {}
+        "admin_audit_log": {},
+        "payment_refund": {},
+        "admin_user": {},
+        "admin_role": {},
+        "admin_user_role": {},
+        "admin_role_permission": {},
+        "admin_session": {},
+        "admin_approval": {},
+        "config_version": {},
+        "config_release": {}
       }
     }
   }

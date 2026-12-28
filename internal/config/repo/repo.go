@@ -31,8 +31,12 @@ func (r *Repository) AutoMigrate() error {
 		&model.ShopProduct{}, &model.ItemConfig{},
 		&model.SigninConfig{}, &model.QuestConfig{},
 		&model.AchievementConfig{}, &model.GuideConfig{},
+		&model.ConfigVersion{}, &model.ConfigRelease{},
 	)
 }
+
+// DB 暴露只读/内部事务句柄，供 config 管理端口回填版本与查询当前版本使用。
+func (r *Repository) DB() *gorm.DB { return r.db }
 
 // stageTemplate 返回本地默认关卡配置模板。
 //

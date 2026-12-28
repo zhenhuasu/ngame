@@ -11,9 +11,12 @@ import (
 
 	accountv1 "ngame/api/gen/go/account/v1"
 	adminv1 "ngame/api/gen/go/admin/v1"
+	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	mailv1 "ngame/api/gen/go/mail/v1"
+	paymentv1 "ngame/api/gen/go/payment/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
+	shopv1 "ngame/api/gen/go/shop/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/admin/repo"
 	"ngame/internal/admin/service"
@@ -68,6 +71,18 @@ func main() {
 	if err != nil {
 		logger.Fatal("dial inventory", zap.Error(err))
 	}
+	shopConn, err := node.Dial("shop")
+	if err != nil {
+		logger.Fatal("dial shop", zap.Error(err))
+	}
+	paymentConn, err := node.Dial("payment")
+	if err != nil {
+		logger.Fatal("dial payment", zap.Error(err))
+	}
+	configConn, err := node.Dial("config")
+	if err != nil {
+		logger.Fatal("dial config", zap.Error(err))
+	}
 
 	svc := service.New(r,
 		accountv1.NewAccountClient(accountConn),
@@ -75,7 +90,19 @@ func main() {
 		walletv1.NewWalletClient(walletConn),
 		mailv1.NewMailClient(mailConn),
 		inventoryv1.NewInventoryClient(inventoryConn),
-		logger)
+		logger,
+		service.WithShopClient(shopv1.NewShopClient(shopConn)),
+		service.WithPaymentClient(paymentv1.NewPaymentClient(paymentConn)),
+		service.WithConfigAdminClient(configv1.NewConfigAdminClient(configConn)),
+		service.WithAdminConfig(cfg.Admin))
+
+	// 启动时幂等初始化内置角色，并按配置创建首个 super_admin（已存在则跳过）。
+	if err := svc.InitRBAC(rt.Ctx); err != nil {
+		logger.Fatal("init rbac", zap.Error(err))
+	}
+	if err := svc.BootstrapAdmin(rt.Ctx, cfg.Admin.BootstrapUsername, cfg.Admin.BootstrapPassword); err != nil {
+		logger.Fatal("bootstrap admin", zap.Error(err))
+	}
 
 	if err := node.ServeGRPC("admin", func(s *grpc.Server) {
 		adminv1.RegisterAdminServer(s, svc)

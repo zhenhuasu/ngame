@@ -3,6 +3,7 @@ package repo
 
 import (
 	"context"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -28,7 +29,11 @@ func New(primary, global *gorm.DB) *Repository {
 
 // AutoMigrate 迁移 admin 自有表结构；仅迁移 global 库的审计表，不触碰其他服务业务表。
 func (r *Repository) AutoMigrate() error {
-	return r.global.AutoMigrate(&model.AuditLog{})
+	return r.global.AutoMigrate(
+		&model.AuditLog{},
+		&model.AdminUser{}, &model.AdminRole{}, &model.AdminUserRole{},
+		&model.AdminRolePermission{}, &model.AdminSession{}, &model.Approval{},
+	)
 }
 
 // GetAccount 按玩家 ID 查询账号摘要；不存在返回 (nil, nil)。
@@ -53,7 +58,10 @@ type AuditFilter struct {
 	TargetType string
 	TargetID   int64
 	BeforeID   int64
-	Limit      int
+	// From/To 为 Unix 秒时间范围，0 表示不限制。
+	From  int64
+	To    int64
+	Limit int
 }
 
 // InsertAudit 追加一条审计日志。
@@ -75,6 +83,12 @@ func (r *Repository) ListAudit(ctx context.Context, f AuditFilter) ([]model.Audi
 	}
 	if f.BeforeID > 0 {
 		q = q.Where("id < ?", f.BeforeID)
+	}
+	if f.From > 0 {
+		q = q.Where("created_at >= ?", time.Unix(f.From, 0))
+	}
+	if f.To > 0 {
+		q = q.Where("created_at <= ?", time.Unix(f.To, 0))
 	}
 	var rows []model.AuditLog
 	if err := q.Order("id DESC").Limit(f.Limit).Find(&rows).Error; err != nil {

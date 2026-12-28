@@ -456,17 +456,20 @@ func (x *GetOrderRequest) GetOrderId() string {
 }
 
 type OrderReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
-	PlayerId      int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	ProductId     string                 `protobuf:"bytes,3,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
-	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
-	Price         int64                  `protobuf:"varint,5,opt,name=price,proto3" json:"price,omitempty"`
-	RewardJson    string                 `protobuf:"bytes,6,opt,name=reward_json,json=rewardJson,proto3" json:"reward_json,omitempty"`
-	Status        string                 `protobuf:"bytes,7,opt,name=status,proto3" json:"status,omitempty"`
-	Reason        string                 `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`
-	CreatedAt     int64                  `protobuf:"varint,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     int64                  `protobuf:"varint,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	OrderId    string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	PlayerId   int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	ProductId  string                 `protobuf:"bytes,3,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	Currency   string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	Price      int64                  `protobuf:"varint,5,opt,name=price,proto3" json:"price,omitempty"`
+	RewardJson string                 `protobuf:"bytes,6,opt,name=reward_json,json=rewardJson,proto3" json:"reward_json,omitempty"`
+	Status     string                 `protobuf:"bytes,7,opt,name=status,proto3" json:"status,omitempty"`
+	Reason     string                 `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`
+	CreatedAt  int64                  `protobuf:"varint,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt  int64                  `protobuf:"varint,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// biz_id / retry_count 供管理端订单详情展示，仅新增字段保持旧客户端兼容。
+	BizId         string `protobuf:"bytes,11,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	RetryCount    int32  `protobuf:"varint,12,opt,name=retry_count,json=retryCount,proto3" json:"retry_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -571,6 +574,553 @@ func (x *OrderReply) GetUpdatedAt() int64 {
 	return 0
 }
 
+func (x *OrderReply) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *OrderReply) GetRetryCount() int32 {
+	if x != nil {
+		return x.RetryCount
+	}
+	return 0
+}
+
+type AdminCloseShopOrderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	OrderId       string                 `protobuf:"bytes,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Operator      string                 `protobuf:"bytes,4,opt,name=operator,proto3" json:"operator,omitempty"`
+	RequestId     string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminCloseShopOrderRequest) Reset() {
+	*x = AdminCloseShopOrderRequest{}
+	mi := &file_shop_v1_shop_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminCloseShopOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminCloseShopOrderRequest) ProtoMessage() {}
+
+func (x *AdminCloseShopOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_shop_v1_shop_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminCloseShopOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminCloseShopOrderRequest) Descriptor() ([]byte, []int) {
+	return file_shop_v1_shop_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *AdminCloseShopOrderRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *AdminCloseShopOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminCloseShopOrderRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminCloseShopOrderRequest) GetOperator() string {
+	if x != nil {
+		return x.Operator
+	}
+	return ""
+}
+
+func (x *AdminCloseShopOrderRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+type AdminShopOrderActionReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,2,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	Order         *OrderReply            `protobuf:"bytes,3,opt,name=order,proto3" json:"order,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminShopOrderActionReply) Reset() {
+	*x = AdminShopOrderActionReply{}
+	mi := &file_shop_v1_shop_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminShopOrderActionReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminShopOrderActionReply) ProtoMessage() {}
+
+func (x *AdminShopOrderActionReply) ProtoReflect() protoreflect.Message {
+	mi := &file_shop_v1_shop_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminShopOrderActionReply.ProtoReflect.Descriptor instead.
+func (*AdminShopOrderActionReply) Descriptor() ([]byte, []int) {
+	return file_shop_v1_shop_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *AdminShopOrderActionReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AdminShopOrderActionReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+func (x *AdminShopOrderActionReply) GetOrder() *OrderReply {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+func (x *AdminShopOrderActionReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type AdminRefundShopOrderRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	OrderId  string                 `protobuf:"bytes,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	// biz_id 强制非空，同一 biz_id 重复请求返回同一退款单。
+	BizId         string `protobuf:"bytes,3,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Operator      string `protobuf:"bytes,5,opt,name=operator,proto3" json:"operator,omitempty"`
+	RequestId     string `protobuf:"bytes,6,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ApprovalId    string `protobuf:"bytes,7,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminRefundShopOrderRequest) Reset() {
+	*x = AdminRefundShopOrderRequest{}
+	mi := &file_shop_v1_shop_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRefundShopOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRefundShopOrderRequest) ProtoMessage() {}
+
+func (x *AdminRefundShopOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_shop_v1_shop_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRefundShopOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminRefundShopOrderRequest) Descriptor() ([]byte, []int) {
+	return file_shop_v1_shop_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AdminRefundShopOrderRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *AdminRefundShopOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminRefundShopOrderRequest) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *AdminRefundShopOrderRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminRefundShopOrderRequest) GetOperator() string {
+	if x != nil {
+		return x.Operator
+	}
+	return ""
+}
+
+func (x *AdminRefundShopOrderRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *AdminRefundShopOrderRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+type ShopRefundReply struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Ok                 bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	RefundId           string                 `protobuf:"bytes,2,opt,name=refund_id,json=refundId,proto3" json:"refund_id,omitempty"`
+	OrderId            string                 `protobuf:"bytes,3,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	BizId              string                 `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Status             string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
+	Amount             int64                  `protobuf:"varint,6,opt,name=amount,proto3" json:"amount,omitempty"`
+	Currency           string                 `protobuf:"bytes,7,opt,name=currency,proto3" json:"currency,omitempty"`
+	Reason             string                 `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`
+	RewardRecoveryJson string                 `protobuf:"bytes,9,opt,name=reward_recovery_json,json=rewardRecoveryJson,proto3" json:"reward_recovery_json,omitempty"`
+	CostJson           string                 `protobuf:"bytes,10,opt,name=cost_json,json=costJson,proto3" json:"cost_json,omitempty"`
+	Order              *OrderReply            `protobuf:"bytes,11,opt,name=order,proto3" json:"order,omitempty"`
+	Duplicate          bool                   `protobuf:"varint,12,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ShopRefundReply) Reset() {
+	*x = ShopRefundReply{}
+	mi := &file_shop_v1_shop_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ShopRefundReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ShopRefundReply) ProtoMessage() {}
+
+func (x *ShopRefundReply) ProtoReflect() protoreflect.Message {
+	mi := &file_shop_v1_shop_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ShopRefundReply.ProtoReflect.Descriptor instead.
+func (*ShopRefundReply) Descriptor() ([]byte, []int) {
+	return file_shop_v1_shop_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ShopRefundReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ShopRefundReply) GetRefundId() string {
+	if x != nil {
+		return x.RefundId
+	}
+	return ""
+}
+
+func (x *ShopRefundReply) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *ShopRefundReply) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *ShopRefundReply) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ShopRefundReply) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *ShopRefundReply) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *ShopRefundReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ShopRefundReply) GetRewardRecoveryJson() string {
+	if x != nil {
+		return x.RewardRecoveryJson
+	}
+	return ""
+}
+
+func (x *ShopRefundReply) GetCostJson() string {
+	if x != nil {
+		return x.CostJson
+	}
+	return ""
+}
+
+func (x *ShopRefundReply) GetOrder() *OrderReply {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+func (x *ShopRefundReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+type ShopRefundInfo struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	RefundId            string                 `protobuf:"bytes,1,opt,name=refund_id,json=refundId,proto3" json:"refund_id,omitempty"`
+	OrderId             string                 `protobuf:"bytes,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	BizId               string                 `protobuf:"bytes,3,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	PlayerId            int64                  `protobuf:"varint,4,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Amount              int64                  `protobuf:"varint,5,opt,name=amount,proto3" json:"amount,omitempty"`
+	Currency            string                 `protobuf:"bytes,6,opt,name=currency,proto3" json:"currency,omitempty"`
+	Status              string                 `protobuf:"bytes,7,opt,name=status,proto3" json:"status,omitempty"`
+	PreviousOrderStatus string                 `protobuf:"bytes,8,opt,name=previous_order_status,json=previousOrderStatus,proto3" json:"previous_order_status,omitempty"`
+	Reason              string                 `protobuf:"bytes,9,opt,name=reason,proto3" json:"reason,omitempty"`
+	Operator            string                 `protobuf:"bytes,10,opt,name=operator,proto3" json:"operator,omitempty"`
+	ApprovalId          string                 `protobuf:"bytes,11,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	RewardRecoveryJson  string                 `protobuf:"bytes,12,opt,name=reward_recovery_json,json=rewardRecoveryJson,proto3" json:"reward_recovery_json,omitempty"`
+	CostJson            string                 `protobuf:"bytes,13,opt,name=cost_json,json=costJson,proto3" json:"cost_json,omitempty"`
+	ErrorMessage        string                 `protobuf:"bytes,14,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	CreatedAt           int64                  `protobuf:"varint,15,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt           int64                  `protobuf:"varint,16,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *ShopRefundInfo) Reset() {
+	*x = ShopRefundInfo{}
+	mi := &file_shop_v1_shop_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ShopRefundInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ShopRefundInfo) ProtoMessage() {}
+
+func (x *ShopRefundInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_shop_v1_shop_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ShopRefundInfo.ProtoReflect.Descriptor instead.
+func (*ShopRefundInfo) Descriptor() ([]byte, []int) {
+	return file_shop_v1_shop_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ShopRefundInfo) GetRefundId() string {
+	if x != nil {
+		return x.RefundId
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *ShopRefundInfo) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *ShopRefundInfo) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetPreviousOrderStatus() string {
+	if x != nil {
+		return x.PreviousOrderStatus
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetOperator() string {
+	if x != nil {
+		return x.Operator
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetRewardRecoveryJson() string {
+	if x != nil {
+		return x.RewardRecoveryJson
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetCostJson() string {
+	if x != nil {
+		return x.CostJson
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+func (x *ShopRefundInfo) GetCreatedAt() int64 {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return 0
+}
+
+func (x *ShopRefundInfo) GetUpdatedAt() int64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
 var File_shop_v1_shop_proto protoreflect.FileDescriptor
 
 const file_shop_v1_shop_proto_rawDesc = "" +
@@ -617,7 +1167,7 @@ const file_shop_v1_shop_proto_rawDesc = "" +
 	"\tduplicate\x18\b \x01(\bR\tduplicate\"I\n" +
 	"\x0fGetOrderRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
-	"\border_id\x18\x02 \x01(\tR\aorderId\"\xa4\x02\n" +
+	"\border_id\x18\x02 \x01(\tR\aorderId\"\xdc\x02\n" +
 	"\n" +
 	"OrderReply\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\x12\x1b\n" +
@@ -634,11 +1184,73 @@ const file_shop_v1_shop_proto_rawDesc = "" +
 	"created_at\x18\t \x01(\x03R\tcreatedAt\x12\x1d\n" +
 	"\n" +
 	"updated_at\x18\n" +
-	" \x01(\x03R\tupdatedAt2\xba\x01\n" +
+	" \x01(\x03R\tupdatedAt\x12\x15\n" +
+	"\x06biz_id\x18\v \x01(\tR\x05bizId\x12\x1f\n" +
+	"\vretry_count\x18\f \x01(\x05R\n" +
+	"retryCount\"\xa7\x01\n" +
+	"\x1aAdminCloseShopOrderRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
+	"\border_id\x18\x02 \x01(\tR\aorderId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1a\n" +
+	"\boperator\x18\x04 \x01(\tR\boperator\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\"\x8c\x01\n" +
+	"\x19AdminShopOrderActionReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1c\n" +
+	"\tduplicate\x18\x02 \x01(\bR\tduplicate\x12)\n" +
+	"\x05order\x18\x03 \x01(\v2\x13.shop.v1.OrderReplyR\x05order\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xe0\x01\n" +
+	"\x1bAdminRefundShopOrderRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
+	"\border_id\x18\x02 \x01(\tR\aorderId\x12\x15\n" +
+	"\x06biz_id\x18\x03 \x01(\tR\x05bizId\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1a\n" +
+	"\boperator\x18\x05 \x01(\tR\boperator\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x06 \x01(\tR\trequestId\x12\x1f\n" +
+	"\vapproval_id\x18\a \x01(\tR\n" +
+	"approvalId\"\xec\x02\n" +
+	"\x0fShopRefundReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1b\n" +
+	"\trefund_id\x18\x02 \x01(\tR\brefundId\x12\x19\n" +
+	"\border_id\x18\x03 \x01(\tR\aorderId\x12\x15\n" +
+	"\x06biz_id\x18\x04 \x01(\tR\x05bizId\x12\x16\n" +
+	"\x06status\x18\x05 \x01(\tR\x06status\x12\x16\n" +
+	"\x06amount\x18\x06 \x01(\x03R\x06amount\x12\x1a\n" +
+	"\bcurrency\x18\a \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06reason\x18\b \x01(\tR\x06reason\x120\n" +
+	"\x14reward_recovery_json\x18\t \x01(\tR\x12rewardRecoveryJson\x12\x1b\n" +
+	"\tcost_json\x18\n" +
+	" \x01(\tR\bcostJson\x12)\n" +
+	"\x05order\x18\v \x01(\v2\x13.shop.v1.OrderReplyR\x05order\x12\x1c\n" +
+	"\tduplicate\x18\f \x01(\bR\tduplicate\"\x83\x04\n" +
+	"\x0eShopRefundInfo\x12\x1b\n" +
+	"\trefund_id\x18\x01 \x01(\tR\brefundId\x12\x19\n" +
+	"\border_id\x18\x02 \x01(\tR\aorderId\x12\x15\n" +
+	"\x06biz_id\x18\x03 \x01(\tR\x05bizId\x12\x1b\n" +
+	"\tplayer_id\x18\x04 \x01(\x03R\bplayerId\x12\x16\n" +
+	"\x06amount\x18\x05 \x01(\x03R\x06amount\x12\x1a\n" +
+	"\bcurrency\x18\x06 \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06status\x18\a \x01(\tR\x06status\x122\n" +
+	"\x15previous_order_status\x18\b \x01(\tR\x13previousOrderStatus\x12\x16\n" +
+	"\x06reason\x18\t \x01(\tR\x06reason\x12\x1a\n" +
+	"\boperator\x18\n" +
+	" \x01(\tR\boperator\x12\x1f\n" +
+	"\vapproval_id\x18\v \x01(\tR\n" +
+	"approvalId\x120\n" +
+	"\x14reward_recovery_json\x18\f \x01(\tR\x12rewardRecoveryJson\x12\x1b\n" +
+	"\tcost_json\x18\r \x01(\tR\bcostJson\x12#\n" +
+	"\rerror_message\x18\x0e \x01(\tR\ferrorMessage\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\x0f \x01(\x03R\tcreatedAt\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\x10 \x01(\x03R\tupdatedAt2\xea\x02\n" +
 	"\x04Shop\x12H\n" +
 	"\fListProducts\x12\x1c.shop.v1.ListProductsRequest\x1a\x1a.shop.v1.ListProductsReply\x12-\n" +
 	"\x03Buy\x12\x13.shop.v1.BuyRequest\x1a\x11.shop.v1.BuyReply\x129\n" +
-	"\bGetOrder\x12\x18.shop.v1.GetOrderRequest\x1a\x13.shop.v1.OrderReplyB!Z\x1fngame/api/gen/go/shop/v1;shopv1b\x06proto3"
+	"\bGetOrder\x12\x18.shop.v1.GetOrderRequest\x1a\x13.shop.v1.OrderReply\x12Z\n" +
+	"\x0fAdminCloseOrder\x12#.shop.v1.AdminCloseShopOrderRequest\x1a\".shop.v1.AdminShopOrderActionReply\x12R\n" +
+	"\x10AdminRefundOrder\x12$.shop.v1.AdminRefundShopOrderRequest\x1a\x18.shop.v1.ShopRefundReplyB!Z\x1fngame/api/gen/go/shop/v1;shopv1b\x06proto3"
 
 var (
 	file_shop_v1_shop_proto_rawDescOnce sync.Once
@@ -652,29 +1264,40 @@ func file_shop_v1_shop_proto_rawDescGZIP() []byte {
 	return file_shop_v1_shop_proto_rawDescData
 }
 
-var file_shop_v1_shop_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_shop_v1_shop_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_shop_v1_shop_proto_goTypes = []any{
-	(*ListProductsRequest)(nil), // 0: shop.v1.ListProductsRequest
-	(*ProductInfo)(nil),         // 1: shop.v1.ProductInfo
-	(*ListProductsReply)(nil),   // 2: shop.v1.ListProductsReply
-	(*BuyRequest)(nil),          // 3: shop.v1.BuyRequest
-	(*BuyReply)(nil),            // 4: shop.v1.BuyReply
-	(*GetOrderRequest)(nil),     // 5: shop.v1.GetOrderRequest
-	(*OrderReply)(nil),          // 6: shop.v1.OrderReply
+	(*ListProductsRequest)(nil),         // 0: shop.v1.ListProductsRequest
+	(*ProductInfo)(nil),                 // 1: shop.v1.ProductInfo
+	(*ListProductsReply)(nil),           // 2: shop.v1.ListProductsReply
+	(*BuyRequest)(nil),                  // 3: shop.v1.BuyRequest
+	(*BuyReply)(nil),                    // 4: shop.v1.BuyReply
+	(*GetOrderRequest)(nil),             // 5: shop.v1.GetOrderRequest
+	(*OrderReply)(nil),                  // 6: shop.v1.OrderReply
+	(*AdminCloseShopOrderRequest)(nil),  // 7: shop.v1.AdminCloseShopOrderRequest
+	(*AdminShopOrderActionReply)(nil),   // 8: shop.v1.AdminShopOrderActionReply
+	(*AdminRefundShopOrderRequest)(nil), // 9: shop.v1.AdminRefundShopOrderRequest
+	(*ShopRefundReply)(nil),             // 10: shop.v1.ShopRefundReply
+	(*ShopRefundInfo)(nil),              // 11: shop.v1.ShopRefundInfo
 }
 var file_shop_v1_shop_proto_depIdxs = []int32{
-	1, // 0: shop.v1.ListProductsReply.products:type_name -> shop.v1.ProductInfo
-	0, // 1: shop.v1.Shop.ListProducts:input_type -> shop.v1.ListProductsRequest
-	3, // 2: shop.v1.Shop.Buy:input_type -> shop.v1.BuyRequest
-	5, // 3: shop.v1.Shop.GetOrder:input_type -> shop.v1.GetOrderRequest
-	2, // 4: shop.v1.Shop.ListProducts:output_type -> shop.v1.ListProductsReply
-	4, // 5: shop.v1.Shop.Buy:output_type -> shop.v1.BuyReply
-	6, // 6: shop.v1.Shop.GetOrder:output_type -> shop.v1.OrderReply
-	4, // [4:7] is the sub-list for method output_type
-	1, // [1:4] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	1,  // 0: shop.v1.ListProductsReply.products:type_name -> shop.v1.ProductInfo
+	6,  // 1: shop.v1.AdminShopOrderActionReply.order:type_name -> shop.v1.OrderReply
+	6,  // 2: shop.v1.ShopRefundReply.order:type_name -> shop.v1.OrderReply
+	0,  // 3: shop.v1.Shop.ListProducts:input_type -> shop.v1.ListProductsRequest
+	3,  // 4: shop.v1.Shop.Buy:input_type -> shop.v1.BuyRequest
+	5,  // 5: shop.v1.Shop.GetOrder:input_type -> shop.v1.GetOrderRequest
+	7,  // 6: shop.v1.Shop.AdminCloseOrder:input_type -> shop.v1.AdminCloseShopOrderRequest
+	9,  // 7: shop.v1.Shop.AdminRefundOrder:input_type -> shop.v1.AdminRefundShopOrderRequest
+	2,  // 8: shop.v1.Shop.ListProducts:output_type -> shop.v1.ListProductsReply
+	4,  // 9: shop.v1.Shop.Buy:output_type -> shop.v1.BuyReply
+	6,  // 10: shop.v1.Shop.GetOrder:output_type -> shop.v1.OrderReply
+	8,  // 11: shop.v1.Shop.AdminCloseOrder:output_type -> shop.v1.AdminShopOrderActionReply
+	10, // 12: shop.v1.Shop.AdminRefundOrder:output_type -> shop.v1.ShopRefundReply
+	8,  // [8:13] is the sub-list for method output_type
+	3,  // [3:8] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_shop_v1_shop_proto_init() }
@@ -688,7 +1311,7 @@ func file_shop_v1_shop_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shop_v1_shop_proto_rawDesc), len(file_shop_v1_shop_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

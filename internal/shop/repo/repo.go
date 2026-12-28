@@ -27,7 +27,7 @@ func New(db *gorm.DB) *Repository {
 
 // AutoMigrate 自动迁移商店表结构。
 func (r *Repository) AutoMigrate() error {
-	return r.db.AutoMigrate(&model.Order{}, &model.PurchaseLimit{})
+	return r.db.AutoMigrate(&model.Order{}, &model.PurchaseLimit{}, &model.Refund{})
 }
 
 // GetOrder 按 (player_id, order_id) 查询订单，不存在返回 (nil, nil)。
@@ -149,7 +149,7 @@ func (r *Repository) ReserveAndCreateOrder(
 // 返回 false 表示状态已被并发请求推进或订单不存在。
 func (r *Repository) MarkCharged(ctx context.Context, playerID int64, orderID string) (bool, error) {
 	res := r.db.WithContext(ctx).Model(&model.Order{}).
-		Where("player_id = ? AND id = ? AND status = ?", playerID, orderID, model.StatusCreated).
+		Where("player_id = ? AND id = ? AND status = ?", playerID, orderID, model.StatusCharging).
 		Updates(map[string]any{
 			"status":      model.StatusCharged,
 			"reason":      "",
@@ -181,7 +181,7 @@ func (r *Repository) MarkDelivered(ctx context.Context, playerID int64, orderID 
 func (r *Repository) MarkFailed(ctx context.Context, playerID int64, orderID, reason string) (bool, error) {
 	res := r.db.WithContext(ctx).Model(&model.Order{}).
 		Where("player_id = ? AND id = ? AND status IN ?", playerID, orderID,
-			[]string{model.StatusCreated, model.StatusCharged}).
+			[]string{model.StatusCreated, model.StatusCharging, model.StatusCharged}).
 		Updates(map[string]any{
 			"status":     model.StatusFailed,
 			"reason":     reason,
@@ -215,7 +215,7 @@ func (r *Repository) IncRetry(ctx context.Context, playerID int64, orderID, reas
 	now := time.Now()
 	if err := r.db.WithContext(ctx).Model(&model.Order{}).
 		Where("player_id = ? AND id = ? AND status IN ?", playerID, orderID,
-			[]string{model.StatusCreated, model.StatusCharged}).
+			[]string{model.StatusCreated, model.StatusCharging, model.StatusCharged}).
 		Updates(map[string]any{
 			"retry_count": gorm.Expr("retry_count + 1"),
 			"reason":      reason,
@@ -266,4 +266,193 @@ func (r *Repository) ListStaleOrders(ctx context.Context, status string, before 
 		Limit(limit).
 		Find(&rows).Error
 	return rows, err
+}
+
+// ErrRefundStateConflict 表示订单当前状态不满足退款前置条件。
+var ErrRefundStateConflict = errors.New("shop order state does not allow refund")
+
+// ErrRefundConflict 表示同一订单已存在不同 biz_id 的退款单。
+var ErrRefundConflict = errors.New("shop refund already exists with different biz_id")
+
+// ErrOrderNotFound 表示按分片键未查询到订单。
+var ErrOrderNotFound = errors.New("shop order not found")
+
+// MarkCharging 将 created 订单占位到 charging，防止扣款期间被管理端并发关单。
+func (r *Repository) MarkCharging(ctx context.Context, playerID int64, orderID string) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&model.Order{}).
+		Where("player_id = ? AND id = ? AND status = ?", playerID, orderID, model.StatusCreated).
+		Updates(map[string]any{
+			"status":     model.StatusCharging,
+			"updated_at": time.Now(),
+		})
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
+}
+
+// GetRefundByOrder 按 (player_id, order_id) 查询退款单，不存在返回 (nil, nil)。
+func (r *Repository) GetRefundByOrder(ctx context.Context, playerID int64, orderID string) (*model.Refund, error) {
+	var rf model.Refund
+	err := r.db.WithContext(ctx).
+		Where("player_id = ? AND order_id = ?", playerID, orderID).Take(&rf).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &rf, nil
+}
+
+// BeginRefund 原子地创建退款单并将订单推进到 refunding；已有同 biz_id 退款单则返回该单据。
+//
+// build 回调基于事务内读取到的最新订单状态构造退款单，保证 previous_order_status 准确；
+// 订单状态迁移与退款单插入在同一事务，任一步失败整体回滚，避免出现无订单状态的孤儿退款单。
+func (r *Repository) BeginRefund(
+	ctx context.Context,
+	playerID int64,
+	orderID, bizID string,
+	build func(order *model.Order) (*model.Refund, error),
+) (refund *model.Refund, created bool, err error) {
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var order model.Order
+		if e := tx.Where("player_id = ? AND id = ?", playerID, orderID).Take(&order).Error; e != nil {
+			if errors.Is(e, gorm.ErrRecordNotFound) {
+				return ErrOrderNotFound
+			}
+			return e
+		}
+		// 先按订单或 biz_id 查找已有退款单，保证同 biz_id 重放幂等、不同 biz_id 拒绝。
+		var existing model.Refund
+		e := tx.Where("player_id = ? AND (order_id = ? OR biz_id = ?)", playerID, orderID, bizID).
+			Take(&existing).Error
+		if e == nil {
+			if existing.BizID != bizID || existing.OrderID != orderID {
+				return ErrRefundConflict
+			}
+			// 失败后重试时重新占用 refunding，保证 CompleteRefund 能把订单推进到 refunded；
+			// 若订单在此期间被改为其他状态则拒绝，避免在非原状态上完成退款。
+			if existing.Status != model.RefundStatusCompleted && order.Status != model.StatusRefunding {
+				prev := existing.PreviousOrderStatus
+				if prev == "" {
+					prev = model.StatusDelivered
+				}
+				if order.Status != prev {
+					return ErrRefundStateConflict
+				}
+				res := tx.Model(&model.Order{}).
+					Where("player_id = ? AND id = ? AND status = ?", playerID, orderID, prev).
+					Updates(map[string]any{
+						"status":     model.StatusRefunding,
+						"reason":     "refund processing",
+						"updated_at": time.Now(),
+					})
+				if res.Error != nil {
+					return res.Error
+				}
+				if res.RowsAffected == 0 {
+					return ErrRefundStateConflict
+				}
+			}
+			refund = &existing
+			created = false
+			return nil
+		}
+		if !errors.Is(e, gorm.ErrRecordNotFound) {
+			return e
+		}
+		switch order.Status {
+		case model.StatusCharged, model.StatusDelivered, model.StatusFailed:
+		default:
+			return ErrRefundStateConflict
+		}
+		rf, e := build(&order)
+		if e != nil {
+			return e
+		}
+		if e := tx.Create(rf).Error; e != nil {
+			return e
+		}
+		res := tx.Model(&model.Order{}).
+			Where("player_id = ? AND id = ? AND status = ?", playerID, orderID, order.Status).
+			Updates(map[string]any{
+				"status":     model.StatusRefunding,
+				"reason":     "refund processing",
+				"updated_at": time.Now(),
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrRefundStateConflict
+		}
+		refund = rf
+		created = true
+		return nil
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return refund, created, nil
+}
+
+// CompleteRefund 将退款单推进到 completed 并把订单置为 refunded 终态。
+func (r *Repository) CompleteRefund(ctx context.Context, playerID int64, refundID, orderID string) error {
+	now := time.Now()
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.Refund{}).
+			Where("player_id = ? AND refund_id = ?", playerID, refundID).
+			Updates(map[string]any{
+				"status":        model.RefundStatusCompleted,
+				"error_message": "",
+				"updated_at":    now,
+			}).Error; err != nil {
+			return err
+		}
+		res := tx.Model(&model.Order{}).
+			Where("player_id = ? AND id = ? AND status = ?", playerID, orderID, model.StatusRefunding).
+			Updates(map[string]any{
+				"status":     model.StatusRefunded,
+				"reason":     "refunded",
+				"updated_at": now,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrRefundStateConflict
+		}
+		return nil
+	})
+}
+
+// FailRefund 记录退款失败并把订单恢复到退款前状态，允许同一 biz_id 重试时继续处理。
+func (r *Repository) FailRefund(ctx context.Context, rf *model.Refund, errMsg string) error {
+	if len(errMsg) > 255 {
+		errMsg = errMsg[:255]
+	}
+	now := time.Now()
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.Refund{}).
+			Where("player_id = ? AND refund_id = ?", rf.PlayerID, rf.RefundID).
+			Updates(map[string]any{
+				"status":        model.RefundStatusFailed,
+				"error_message": errMsg,
+				"updated_at":    now,
+			}).Error; err != nil {
+			return err
+		}
+		prev := rf.PreviousOrderStatus
+		if prev == "" {
+			prev = model.StatusDelivered
+		}
+		return tx.Model(&model.Order{}).
+			Where("player_id = ? AND id = ? AND status = ?", rf.PlayerID, rf.OrderID, model.StatusRefunding).
+			Updates(map[string]any{
+				"status":     prev,
+				"reason":     errMsg,
+				"updated_at": now,
+			}).Error
+	})
 }

@@ -299,6 +299,170 @@ func (x *BalanceReply) GetCurrency() string {
 	return ""
 }
 
+type RefundRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	// currency 为空或 gold 表示金币，diamond 表示钻石。
+	Currency string `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
+	// original_biz_type/original_biz_id 指向被退款的原始流水。
+	OriginalBizType string `protobuf:"bytes,3,opt,name=original_biz_type,json=originalBizType,proto3" json:"original_biz_type,omitempty"`
+	OriginalBizId   string `protobuf:"bytes,4,opt,name=original_biz_id,json=originalBizId,proto3" json:"original_biz_id,omitempty"`
+	// refund_biz_id 是退款流水号；账本统一以 biz_type=refund 落库。
+	RefundBizId string `protobuf:"bytes,5,opt,name=refund_biz_id,json=refundBizId,proto3" json:"refund_biz_id,omitempty"`
+	// amount 必须等于原始流水金额的绝对值，当前仅支持整单全额退款。
+	Amount        int64 `protobuf:"varint,6,opt,name=amount,proto3" json:"amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RefundRequest) Reset() {
+	*x = RefundRequest{}
+	mi := &file_wallet_v1_wallet_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RefundRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RefundRequest) ProtoMessage() {}
+
+func (x *RefundRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wallet_v1_wallet_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RefundRequest.ProtoReflect.Descriptor instead.
+func (*RefundRequest) Descriptor() ([]byte, []int) {
+	return file_wallet_v1_wallet_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *RefundRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *RefundRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *RefundRequest) GetOriginalBizType() string {
+	if x != nil {
+		return x.OriginalBizType
+	}
+	return ""
+}
+
+func (x *RefundRequest) GetOriginalBizId() string {
+	if x != nil {
+		return x.OriginalBizId
+	}
+	return ""
+}
+
+func (x *RefundRequest) GetRefundBizId() string {
+	if x != nil {
+		return x.RefundBizId
+	}
+	return ""
+}
+
+func (x *RefundRequest) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+type RefundReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Balance       int64                  `protobuf:"varint,2,opt,name=balance,proto3" json:"balance,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,3,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	Currency      string                 `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	Amount        int64                  `protobuf:"varint,5,opt,name=amount,proto3" json:"amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RefundReply) Reset() {
+	*x = RefundReply{}
+	mi := &file_wallet_v1_wallet_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RefundReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RefundReply) ProtoMessage() {}
+
+func (x *RefundReply) ProtoReflect() protoreflect.Message {
+	mi := &file_wallet_v1_wallet_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RefundReply.ProtoReflect.Descriptor instead.
+func (*RefundReply) Descriptor() ([]byte, []int) {
+	return file_wallet_v1_wallet_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RefundReply) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *RefundReply) GetBalance() int64 {
+	if x != nil {
+		return x.Balance
+	}
+	return 0
+}
+
+func (x *RefundReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+func (x *RefundReply) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *RefundReply) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
 var File_wallet_v1_wallet_proto protoreflect.FileDescriptor
 
 const file_wallet_v1_wallet_proto_rawDesc = "" +
@@ -323,12 +487,26 @@ const file_wallet_v1_wallet_proto_rawDesc = "" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x18\n" +
 	"\abalance\x18\x02 \x01(\x03R\abalance\x12\x1c\n" +
 	"\tduplicate\x18\x03 \x01(\bR\tduplicate\x12\x1a\n" +
-	"\bcurrency\x18\x04 \x01(\tR\bcurrency2\xc5\x01\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency\"\xd8\x01\n" +
+	"\rRefundRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x1a\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12*\n" +
+	"\x11original_biz_type\x18\x03 \x01(\tR\x0foriginalBizType\x12&\n" +
+	"\x0foriginal_biz_id\x18\x04 \x01(\tR\roriginalBizId\x12\"\n" +
+	"\rrefund_biz_id\x18\x05 \x01(\tR\vrefundBizId\x12\x16\n" +
+	"\x06amount\x18\x06 \x01(\x03R\x06amount\"\x96\x01\n" +
+	"\vRefundReply\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x18\n" +
+	"\abalance\x18\x02 \x01(\x03R\abalance\x12\x1c\n" +
+	"\tduplicate\x18\x03 \x01(\bR\tduplicate\x12\x1a\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06amount\x18\x05 \x01(\x03R\x06amount2\x81\x02\n" +
 	"\x06Wallet\x12;\n" +
 	"\x06Credit\x12\x18.wallet.v1.CreditRequest\x1a\x17.wallet.v1.BalanceReply\x129\n" +
 	"\x05Debit\x12\x17.wallet.v1.DebitRequest\x1a\x17.wallet.v1.BalanceReply\x12C\n" +
 	"\n" +
-	"GetBalance\x12\x1c.wallet.v1.GetBalanceRequest\x1a\x17.wallet.v1.BalanceReplyB%Z#ngame/api/gen/go/wallet/v1;walletv1b\x06proto3"
+	"GetBalance\x12\x1c.wallet.v1.GetBalanceRequest\x1a\x17.wallet.v1.BalanceReply\x12:\n" +
+	"\x06Refund\x12\x18.wallet.v1.RefundRequest\x1a\x16.wallet.v1.RefundReplyB%Z#ngame/api/gen/go/wallet/v1;walletv1b\x06proto3"
 
 var (
 	file_wallet_v1_wallet_proto_rawDescOnce sync.Once
@@ -342,22 +520,26 @@ func file_wallet_v1_wallet_proto_rawDescGZIP() []byte {
 	return file_wallet_v1_wallet_proto_rawDescData
 }
 
-var file_wallet_v1_wallet_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_wallet_v1_wallet_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_wallet_v1_wallet_proto_goTypes = []any{
 	(*CreditRequest)(nil),     // 0: wallet.v1.CreditRequest
 	(*DebitRequest)(nil),      // 1: wallet.v1.DebitRequest
 	(*GetBalanceRequest)(nil), // 2: wallet.v1.GetBalanceRequest
 	(*BalanceReply)(nil),      // 3: wallet.v1.BalanceReply
+	(*RefundRequest)(nil),     // 4: wallet.v1.RefundRequest
+	(*RefundReply)(nil),       // 5: wallet.v1.RefundReply
 }
 var file_wallet_v1_wallet_proto_depIdxs = []int32{
 	0, // 0: wallet.v1.Wallet.Credit:input_type -> wallet.v1.CreditRequest
 	1, // 1: wallet.v1.Wallet.Debit:input_type -> wallet.v1.DebitRequest
 	2, // 2: wallet.v1.Wallet.GetBalance:input_type -> wallet.v1.GetBalanceRequest
-	3, // 3: wallet.v1.Wallet.Credit:output_type -> wallet.v1.BalanceReply
-	3, // 4: wallet.v1.Wallet.Debit:output_type -> wallet.v1.BalanceReply
-	3, // 5: wallet.v1.Wallet.GetBalance:output_type -> wallet.v1.BalanceReply
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
+	4, // 3: wallet.v1.Wallet.Refund:input_type -> wallet.v1.RefundRequest
+	3, // 4: wallet.v1.Wallet.Credit:output_type -> wallet.v1.BalanceReply
+	3, // 5: wallet.v1.Wallet.Debit:output_type -> wallet.v1.BalanceReply
+	3, // 6: wallet.v1.Wallet.GetBalance:output_type -> wallet.v1.BalanceReply
+	5, // 7: wallet.v1.Wallet.Refund:output_type -> wallet.v1.RefundReply
+	4, // [4:8] is the sub-list for method output_type
+	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -374,7 +556,7 @@ func file_wallet_v1_wallet_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wallet_v1_wallet_proto_rawDesc), len(file_wallet_v1_wallet_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

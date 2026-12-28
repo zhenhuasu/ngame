@@ -32,7 +32,7 @@
      --vschema-file deploy/vitess/vschema.json player_sharded
    ```
    将 `player_sharded` 的 VSchema 应用后，再对 `global` keyspace 应用其表定义。
-3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`、`0003_phase1_playable.sql`、`0004_phase2_engine.sql`、`0005_phase2_retention.sql`、`0006_phase2_ops_account.sql`、`0007_phase2_rank_season.sql`、`0008_phase3_admin.sql`；新库直接使用 `schema/*.sql`。
+3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`、`0003_phase1_playable.sql`、`0004_phase2_engine.sql`、`0005_phase2_retention.sql`、`0006_phase2_ops_account.sql`、`0007_phase2_rank_season.sql`、`0008_phase3_admin.sql`、`0009_phase3_admin_b.sql`；新库直接使用 `schema/*.sql`。
 4. 修改服务配置：DSN 的 database 段按服务指向对应 keyspace，`auto_migrate: false`：
    - `player_sharded`：`player`、`battle`、`inventory`、`mail`、`wallet`、`shop`、`reconcile`；
    - `global`：`account`、`config`、`payment`、`rank`；
@@ -43,6 +43,7 @@
    阶段二批次 3 新增表路由：`player_sharded` 包含 `global_mail_claim`（主键 `player_id, global_mail_id`）；`global` 包含 `global_mail`、`announcement`。`mail` 服务同时使用两类 keyspace：`mysql.dsn` 指向 `player_sharded`，`mysql.global_dsn` 指向 `global`；未配置 `global_dsn` 时回退复用 `dsn`（本地单库）。全服邮件领取状态清理任务先查 `global.global_mail` 过期 ID，再按 `global_mail_id IN (...)` 删除 `global_mail_claim`；该 DELETE 无 `player_id` 会广播全部分片，属于低频后台批处理（每批 500 个 ID），启用 `retention.global_mail_claim_days` 前请评估分片数。
    阶段二批次 4 新增表路由：`global` 包含 `rank_season`、`rank_season_reward`、`rank_season_snapshot`；`rank` 服务只访问 `global` keyspace（`mysql.dsn` 指向 `global`），排行榜实时榜仍在 Redis。
    阶段三批次 A 新增/变更：`global.account` 增加 `mute_until`（0 未禁言，Unix 秒）；`global` 新增 `admin_audit_log`（只追加，按 `action`、`(target_type, target_id)`、`created_at` 索引）。`admin` 服务的玩家总览以 `mysql.dsn`（`player_sharded`）按 `player_id` 读玩家/进度/背包/邮件/订单/风控，以 `mysql.global_dsn` 读 `account`/`payment_order` 并写 `admin_audit_log`；分片部署下两个 DSN 均应配置（未配置 `global_dsn` 时回退复用 `dsn`，仅适用于单库）。
+   阶段三批次 B 新增/变更：`global.admin_audit_log` 增加 `operator_id`/`approval_id`；`global` 新增 `payment_refund`、`admin_user`、`admin_role`、`admin_user_role`、`admin_role_permission`、`admin_session`、`admin_approval`、`config_version`、`config_release`（配置发布/回滚版本与流水平台级热刷新信号）；`player_sharded` 新增 `shop_refund`（主键 `refund_id`，唯一键 `(order_id)`、`(biz_id)`，按 `player_id` 分片读取）。`admin` 服务不新增 keyspace，仍以双 DSN 访问（`player_sharded` 读 `shop_refund` 与总览，`global` 读写 RBAC/审批/充值退款/配置版本/审计）；`config` 服务在 `global` 读写 `config_version`/`config_release`（并继续使用 `stage_config_version`）。
 
    ```yaml
    # 以玩家维度服务为例
@@ -73,7 +74,7 @@
 - **留存**：`player_signin`、`player_quest_progress`、`player_guide`、`player_event_ledger` 所有查询均带 `player_id`，主键均以 `player_id` 为第一列，可单分片路由。
 - **全服邮件与公告**：`global_mail`/`announcement` 位于 `global` 未分片 keyspace，按主键/状态查询；`global_mail_claim` 位于 `player_sharded`，按 `(player_id, global_mail_id)` 主键单分片读写，不跨分片查询。
 - **赛季排行榜**：`rank_season`、`rank_season_reward`、`rank_season_snapshot` 均位于 `global` 未分片 keyspace，分别按赛季 ID、`(season_id, player_id)` 唯一键与 `(season_id, board, board_key, board_rank)` 唯一键查询；结算扫描只命中到期且未结算的少量赛季。
-- **GM 后台与审计**：`admin_audit_log` 位于 `global` 未分片 keyspace，仅追加与按主键倒序分页查询；玩家总览的所有 `player_sharded` 查询均带 `player_id` 条件（`player.id` 按 `id`），每条列表独立 `LIMIT`，不会跨分片聚合大结果集。
+- **GM 后台与审计**：`admin_audit_log`、`admin_user`/`admin_role`/`admin_user_role`/`admin_role_permission`、`admin_session`、`admin_approval`、`payment_refund`、`config_version`、`config_release` 位于 `global` 未分片 keyspace；`shop_refund` 位于 `player_sharded`（按 `player_id` 分片，订单号/退款单查询均带 `player_id` 或在管理端分类型查询）。玩家总览的所有 `player_sharded` 查询均带 `player_id` 条件（`player.id` 按 `id`），每条列表独立 `LIMIT`，不会跨分片聚合大结果集。`admin` 会话仅保存 token 的 SHA-256 哈希；审批单保存冻结 `payload_json` 与 `payload_hash`，批准执行仅使用冻结参数。
 - **自增主键**：`reward_ledger`、`inventory_ledger`、`gold_ledger`、`mail`、`player_mail` 仍使用自增 ID，
   在 Vitess sharded keyspace 中需要配置 sequence（或由后续改造改用雪花 ID）。若未配置 sequence，
   上线前应切换为应用层 ID。

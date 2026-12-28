@@ -30,6 +30,19 @@ tracing:
   endpoint: "${OTLP_ENDPOINT:-tempo:4317}"
   sample_ratio: 0.001
   insecure: true
+# 管理端会话、初始管理员与双人审批策略；阈值使用严格大于判断。
+admin:
+  session_ttl_hours: 8
+  approval:
+    grant_gold_threshold: 1000000
+    grant_diamond_threshold: 100000
+    grant_exp_threshold: 5000000
+    grant_item_threshold: 1000
+    refund_always: true
+    config_change_always: true
+  # 生产不提供默认初始密码：通过 ADMIN_BOOTSTRAP_USERNAME/PASSWORD 注入，未配置则跳过自动创建。
+  bootstrap_username: "${ADMIN_BOOTSTRAP_USERNAME:-}"
+  bootstrap_password: "${ADMIN_BOOTSTRAP_PASSWORD:-}"
 circuitbreaker:
   enabled: true
   max_requests: 5

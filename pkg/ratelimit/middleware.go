@@ -14,7 +14,7 @@ import (
 // Rule 描述一条按路径前缀匹配的限流规则。
 type Rule struct {
 	PathPrefix string
-	Dimension  string // global | ip | player
+	Dimension  string // global | ip | player | admin
 	Limit      int
 	Window     time.Duration
 }
@@ -25,6 +25,7 @@ type Rule struct {
 //   - global：全服共享配额
 //   - ip：按客户端 IP
 //   - player：按 JWT 注入的 player_id（需挂载在鉴权中间件之后）
+//   - admin：按管理员认证后注入的安全 key（管理员 ID + token 哈希前缀，不使用明文 token）
 //
 // Redis 故障时由 Limiter.failOpen 决定放行或拒绝，超限返回 HTTP 429。
 func GinMiddleware(l *Limiter, rules []Rule) gin.HandlerFunc {
@@ -106,6 +107,13 @@ func dimensionKey(c *gin.Context, dimension string) (string, bool) {
 			return "", false
 		}
 		return fmt.Sprintf("player:%d", id), true
+	case "admin":
+		// 必须挂载在管理员认证中间件之后，未认证时返回 false 跳过该规则。
+		key := httpx.AdminKey(c)
+		if key == "" {
+			return "", false
+		}
+		return "admin:" + key, true
 	default:
 		return "", false
 	}

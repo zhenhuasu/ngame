@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+package config.v1;
+
+option go_package = "ngame/api/gen/go/config/v1;configv1";
+
+// ConfigAdmin 提供运营配置的查询、发布与回滚能力，仅供内部管理端调用。
+//
+// 每次发布或回滚都会生成只增不减的新版本并写入发布流水，
+// 回滚通过复制历史快照为新版本实现，不删除也不改写历史记录。
+service ConfigAdmin {
+  rpc ListConfigs(AdminListConfigsRequest) returns (AdminListConfigsReply);
+  rpc GetConfig(AdminGetConfigRequest) returns (ConfigEntry);
+  rpc ListConfigVersions(AdminListConfigVersionsRequest) returns (AdminListConfigVersionsReply);
+  rpc PublishConfig(AdminPublishConfigRequest) returns (ConfigEntry);
+  rpc RollbackConfig(AdminRollbackConfigRequest) returns (ConfigEntry);
+}
+
+// ConfigEntry 描述某个配置项当前生效版本或一个历史版本快照。
+message ConfigEntry {
+  string config_type = 1;
+  string config_key = 2;
+  int32 version = 3;
+  string config_json = 4;
+  int64 updated_at = 5;
+}
+
+message AdminListConfigsRequest {
+  // config_type 为空时返回全部类型；合法值见服务实现白名单。
+  string config_type = 1;
+  int32 limit = 2;
+  int32 offset = 3;
+}
+
+message AdminListConfigsReply {
+  repeated ConfigEntry entries = 1;
+}
+
+message AdminGetConfigRequest {
+  string config_type = 1;
+  string config_key = 2;
+}
+
+message AdminListConfigVersionsRequest {
+  string config_type = 1;
+  string config_key = 2;
+  int32 limit = 3;
+  // before_version 仅返回版本号小于该值的历史快照，0 表示从最新开始。
+  int32 before_version = 4;
+}
+
+message AdminListConfigVersionsReply {
+  repeated ConfigEntry entries = 1;
+}
+
+message AdminPublishConfigRequest {
+  string config_type = 1;
+  string config_key = 2;
+  string config_json = 3;
+  // expected_version 为当前版本乐观锁；0 表示要求当前不存在该配置。
+  int32 expected_version = 4;
+  string operator = 5;
+  string approval_id = 6;
+  string reason = 7;
+  string request_id = 8;
+}
+
+message AdminRollbackConfigRequest {
+  string config_type = 1;
+  string config_key = 2;
+  int32 target_version = 3;
+  int32 expected_version = 4;
+  string operator = 5;
+  string approval_id = 6;
+  string reason = 7;
+  string request_id = 8;
+}

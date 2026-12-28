@@ -74,16 +74,19 @@ func (x *CreateOrderRequest) GetProductId() string {
 }
 
 type OrderReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
-	PlayerId      int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	ProductId     string                 `protobuf:"bytes,3,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
-	Amount        int64                  `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"` // 金额（分）
-	Gold          int64                  `protobuf:"varint,5,opt,name=gold,proto3" json:"gold,omitempty"`     // 到账金币数
-	Status        string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`  // created | paid | delivered | closed
-	Channel       string                 `protobuf:"bytes,7,opt,name=channel,proto3" json:"channel,omitempty"`
-	CreatedAt     int64                  `protobuf:"varint,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	PaidAt        int64                  `protobuf:"varint,9,opt,name=paid_at,json=paidAt,proto3" json:"paid_at,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	OrderId   string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	PlayerId  int64                  `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	ProductId string                 `protobuf:"bytes,3,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	Amount    int64                  `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"` // 金额（分）
+	Gold      int64                  `protobuf:"varint,5,opt,name=gold,proto3" json:"gold,omitempty"`     // 到账金币数
+	Status    string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`  // created | paid | delivered | closed
+	Channel   string                 `protobuf:"bytes,7,opt,name=channel,proto3" json:"channel,omitempty"`
+	CreatedAt int64                  `protobuf:"varint,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	PaidAt    int64                  `protobuf:"varint,9,opt,name=paid_at,json=paidAt,proto3" json:"paid_at,omitempty"`
+	// item_id / item_count 为附赠道具，供管理端订单详情与退款排查展示。
+	ItemId        int32 `protobuf:"varint,10,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	ItemCount     int64 `protobuf:"varint,11,opt,name=item_count,json=itemCount,proto3" json:"item_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -177,6 +180,20 @@ func (x *OrderReply) GetCreatedAt() int64 {
 func (x *OrderReply) GetPaidAt() int64 {
 	if x != nil {
 		return x.PaidAt
+	}
+	return 0
+}
+
+func (x *OrderReply) GetItemId() int32 {
+	if x != nil {
+		return x.ItemId
+	}
+	return 0
+}
+
+func (x *OrderReply) GetItemCount() int64 {
+	if x != nil {
+		return x.ItemCount
 	}
 	return 0
 }
@@ -405,6 +422,419 @@ func (x *GetOrderRequest) GetPlayerId() int64 {
 	return 0
 }
 
+type AdminGetPaymentOrderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminGetPaymentOrderRequest) Reset() {
+	*x = AdminGetPaymentOrderRequest{}
+	mi := &file_payment_v1_payment_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminGetPaymentOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminGetPaymentOrderRequest) ProtoMessage() {}
+
+func (x *AdminGetPaymentOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_v1_payment_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminGetPaymentOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminGetPaymentOrderRequest) Descriptor() ([]byte, []int) {
+	return file_payment_v1_payment_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *AdminGetPaymentOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+type AdminClosePaymentOrderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	Operator      string                 `protobuf:"bytes,3,opt,name=operator,proto3" json:"operator,omitempty"`
+	RequestId     string                 `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminClosePaymentOrderRequest) Reset() {
+	*x = AdminClosePaymentOrderRequest{}
+	mi := &file_payment_v1_payment_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminClosePaymentOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminClosePaymentOrderRequest) ProtoMessage() {}
+
+func (x *AdminClosePaymentOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_v1_payment_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminClosePaymentOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminClosePaymentOrderRequest) Descriptor() ([]byte, []int) {
+	return file_payment_v1_payment_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *AdminClosePaymentOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminClosePaymentOrderRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminClosePaymentOrderRequest) GetOperator() string {
+	if x != nil {
+		return x.Operator
+	}
+	return ""
+}
+
+func (x *AdminClosePaymentOrderRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+type AdminPaymentOrderActionReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,2,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	Order         *OrderReply            `protobuf:"bytes,3,opt,name=order,proto3" json:"order,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminPaymentOrderActionReply) Reset() {
+	*x = AdminPaymentOrderActionReply{}
+	mi := &file_payment_v1_payment_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminPaymentOrderActionReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminPaymentOrderActionReply) ProtoMessage() {}
+
+func (x *AdminPaymentOrderActionReply) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_v1_payment_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminPaymentOrderActionReply.ProtoReflect.Descriptor instead.
+func (*AdminPaymentOrderActionReply) Descriptor() ([]byte, []int) {
+	return file_payment_v1_payment_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *AdminPaymentOrderActionReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AdminPaymentOrderActionReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+func (x *AdminPaymentOrderActionReply) GetOrder() *OrderReply {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+func (x *AdminPaymentOrderActionReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type AdminRefundPaymentOrderRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	OrderId string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	// biz_id 强制非空，同一 biz_id 重复请求返回同一退款单。
+	BizId         string `protobuf:"bytes,2,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Reason        string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Operator      string `protobuf:"bytes,4,opt,name=operator,proto3" json:"operator,omitempty"`
+	RequestId     string `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ApprovalId    string `protobuf:"bytes,6,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminRefundPaymentOrderRequest) Reset() {
+	*x = AdminRefundPaymentOrderRequest{}
+	mi := &file_payment_v1_payment_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRefundPaymentOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRefundPaymentOrderRequest) ProtoMessage() {}
+
+func (x *AdminRefundPaymentOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_v1_payment_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRefundPaymentOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminRefundPaymentOrderRequest) Descriptor() ([]byte, []int) {
+	return file_payment_v1_payment_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetOperator() string {
+	if x != nil {
+		return x.Operator
+	}
+	return ""
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+type PaymentRefundReply struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Ok               bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	RefundId         string                 `protobuf:"bytes,2,opt,name=refund_id,json=refundId,proto3" json:"refund_id,omitempty"`
+	OrderId          string                 `protobuf:"bytes,3,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	BizId            string                 `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Status           string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
+	Amount           int64                  `protobuf:"varint,6,opt,name=amount,proto3" json:"amount,omitempty"`
+	Reason           string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	WalletRefunded   bool                   `protobuf:"varint,8,opt,name=wallet_refunded,json=walletRefunded,proto3" json:"wallet_refunded,omitempty"`
+	ChannelRefunded  bool                   `protobuf:"varint,9,opt,name=channel_refunded,json=channelRefunded,proto3" json:"channel_refunded,omitempty"`
+	ChannelRefundId  string                 `protobuf:"bytes,10,opt,name=channel_refund_id,json=channelRefundId,proto3" json:"channel_refund_id,omitempty"`
+	ItemRecoveryJson string                 `protobuf:"bytes,11,opt,name=item_recovery_json,json=itemRecoveryJson,proto3" json:"item_recovery_json,omitempty"`
+	ErrorMessage     string                 `protobuf:"bytes,12,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	Order            *OrderReply            `protobuf:"bytes,13,opt,name=order,proto3" json:"order,omitempty"`
+	Duplicate        bool                   `protobuf:"varint,14,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PaymentRefundReply) Reset() {
+	*x = PaymentRefundReply{}
+	mi := &file_payment_v1_payment_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentRefundReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentRefundReply) ProtoMessage() {}
+
+func (x *PaymentRefundReply) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_v1_payment_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentRefundReply.ProtoReflect.Descriptor instead.
+func (*PaymentRefundReply) Descriptor() ([]byte, []int) {
+	return file_payment_v1_payment_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *PaymentRefundReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *PaymentRefundReply) GetRefundId() string {
+	if x != nil {
+		return x.RefundId
+	}
+	return ""
+}
+
+func (x *PaymentRefundReply) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *PaymentRefundReply) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *PaymentRefundReply) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *PaymentRefundReply) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *PaymentRefundReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PaymentRefundReply) GetWalletRefunded() bool {
+	if x != nil {
+		return x.WalletRefunded
+	}
+	return false
+}
+
+func (x *PaymentRefundReply) GetChannelRefunded() bool {
+	if x != nil {
+		return x.ChannelRefunded
+	}
+	return false
+}
+
+func (x *PaymentRefundReply) GetChannelRefundId() string {
+	if x != nil {
+		return x.ChannelRefundId
+	}
+	return ""
+}
+
+func (x *PaymentRefundReply) GetItemRecoveryJson() string {
+	if x != nil {
+		return x.ItemRecoveryJson
+	}
+	return ""
+}
+
+func (x *PaymentRefundReply) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+func (x *PaymentRefundReply) GetOrder() *OrderReply {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+func (x *PaymentRefundReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
 var File_payment_v1_payment_proto protoreflect.FileDescriptor
 
 const file_payment_v1_payment_proto_rawDesc = "" +
@@ -414,7 +844,7 @@ const file_payment_v1_payment_proto_rawDesc = "" +
 	"\x12CreateOrderRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x1d\n" +
 	"\n" +
-	"product_id\x18\x02 \x01(\tR\tproductId\"\xf9\x01\n" +
+	"product_id\x18\x02 \x01(\tR\tproductId\"\xb1\x02\n" +
 	"\n" +
 	"OrderReply\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\x12\x1b\n" +
@@ -427,7 +857,11 @@ const file_payment_v1_payment_proto_rawDesc = "" +
 	"\achannel\x18\a \x01(\tR\achannel\x12\x1d\n" +
 	"\n" +
 	"created_at\x18\b \x01(\x03R\tcreatedAt\x12\x17\n" +
-	"\apaid_at\x18\t \x01(\x03R\x06paidAt\"`\n" +
+	"\apaid_at\x18\t \x01(\x03R\x06paidAt\x12\x17\n" +
+	"\aitem_id\x18\n" +
+	" \x01(\x05R\x06itemId\x12\x1d\n" +
+	"\n" +
+	"item_count\x18\v \x01(\x03R\titemCount\"`\n" +
 	"\rNotifyRequest\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\x12\x16\n" +
 	"\x06amount\x18\x02 \x01(\x03R\x06amount\x12\x1c\n" +
@@ -441,12 +875,53 @@ const file_payment_v1_payment_proto_rawDesc = "" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"I\n" +
 	"\x0fGetOrderRequest\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\x12\x1b\n" +
-	"\tplayer_id\x18\x02 \x01(\x03R\bplayerId2\x8f\x02\n" +
+	"\tplayer_id\x18\x02 \x01(\x03R\bplayerId\"8\n" +
+	"\x1bAdminGetPaymentOrderRequest\x12\x19\n" +
+	"\border_id\x18\x01 \x01(\tR\aorderId\"\x8d\x01\n" +
+	"\x1dAdminClosePaymentOrderRequest\x12\x19\n" +
+	"\border_id\x18\x01 \x01(\tR\aorderId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1a\n" +
+	"\boperator\x18\x03 \x01(\tR\boperator\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x04 \x01(\tR\trequestId\"\x92\x01\n" +
+	"\x1cAdminPaymentOrderActionReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1c\n" +
+	"\tduplicate\x18\x02 \x01(\bR\tduplicate\x12,\n" +
+	"\x05order\x18\x03 \x01(\v2\x16.payment.v1.OrderReplyR\x05order\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xc6\x01\n" +
+	"\x1eAdminRefundPaymentOrderRequest\x12\x19\n" +
+	"\border_id\x18\x01 \x01(\tR\aorderId\x12\x15\n" +
+	"\x06biz_id\x18\x02 \x01(\tR\x05bizId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1a\n" +
+	"\boperator\x18\x04 \x01(\tR\boperator\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\x12\x1f\n" +
+	"\vapproval_id\x18\x06 \x01(\tR\n" +
+	"approvalId\"\xda\x03\n" +
+	"\x12PaymentRefundReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1b\n" +
+	"\trefund_id\x18\x02 \x01(\tR\brefundId\x12\x19\n" +
+	"\border_id\x18\x03 \x01(\tR\aorderId\x12\x15\n" +
+	"\x06biz_id\x18\x04 \x01(\tR\x05bizId\x12\x16\n" +
+	"\x06status\x18\x05 \x01(\tR\x06status\x12\x16\n" +
+	"\x06amount\x18\x06 \x01(\x03R\x06amount\x12\x16\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\x12'\n" +
+	"\x0fwallet_refunded\x18\b \x01(\bR\x0ewalletRefunded\x12)\n" +
+	"\x10channel_refunded\x18\t \x01(\bR\x0fchannelRefunded\x12*\n" +
+	"\x11channel_refund_id\x18\n" +
+	" \x01(\tR\x0fchannelRefundId\x12,\n" +
+	"\x12item_recovery_json\x18\v \x01(\tR\x10itemRecoveryJson\x12#\n" +
+	"\rerror_message\x18\f \x01(\tR\ferrorMessage\x12,\n" +
+	"\x05order\x18\r \x01(\v2\x16.payment.v1.OrderReplyR\x05order\x12\x1c\n" +
+	"\tduplicate\x18\x0e \x01(\bR\tduplicate2\xa9\x04\n" +
 	"\aPayment\x12E\n" +
 	"\vCreateOrder\x12\x1e.payment.v1.CreateOrderRequest\x1a\x16.payment.v1.OrderReply\x12<\n" +
 	"\x06Notify\x12\x19.payment.v1.NotifyRequest\x1a\x17.payment.v1.NotifyReply\x12>\n" +
 	"\aMockPay\x12\x1a.payment.v1.MockPayRequest\x1a\x17.payment.v1.NotifyReply\x12?\n" +
-	"\bGetOrder\x12\x1b.payment.v1.GetOrderRequest\x1a\x16.payment.v1.OrderReplyB'Z%ngame/api/gen/go/payment/v1;paymentv1b\x06proto3"
+	"\bGetOrder\x12\x1b.payment.v1.GetOrderRequest\x1a\x16.payment.v1.OrderReply\x12P\n" +
+	"\rAdminGetOrder\x12'.payment.v1.AdminGetPaymentOrderRequest\x1a\x16.payment.v1.OrderReply\x12f\n" +
+	"\x0fAdminCloseOrder\x12).payment.v1.AdminClosePaymentOrderRequest\x1a(.payment.v1.AdminPaymentOrderActionReply\x12^\n" +
+	"\x10AdminRefundOrder\x12*.payment.v1.AdminRefundPaymentOrderRequest\x1a\x1e.payment.v1.PaymentRefundReplyB'Z%ngame/api/gen/go/payment/v1;paymentv1b\x06proto3"
 
 var (
 	file_payment_v1_payment_proto_rawDescOnce sync.Once
@@ -460,29 +935,42 @@ func file_payment_v1_payment_proto_rawDescGZIP() []byte {
 	return file_payment_v1_payment_proto_rawDescData
 }
 
-var file_payment_v1_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_payment_v1_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_payment_v1_payment_proto_goTypes = []any{
-	(*CreateOrderRequest)(nil), // 0: payment.v1.CreateOrderRequest
-	(*OrderReply)(nil),         // 1: payment.v1.OrderReply
-	(*NotifyRequest)(nil),      // 2: payment.v1.NotifyRequest
-	(*MockPayRequest)(nil),     // 3: payment.v1.MockPayRequest
-	(*NotifyReply)(nil),        // 4: payment.v1.NotifyReply
-	(*GetOrderRequest)(nil),    // 5: payment.v1.GetOrderRequest
+	(*CreateOrderRequest)(nil),             // 0: payment.v1.CreateOrderRequest
+	(*OrderReply)(nil),                     // 1: payment.v1.OrderReply
+	(*NotifyRequest)(nil),                  // 2: payment.v1.NotifyRequest
+	(*MockPayRequest)(nil),                 // 3: payment.v1.MockPayRequest
+	(*NotifyReply)(nil),                    // 4: payment.v1.NotifyReply
+	(*GetOrderRequest)(nil),                // 5: payment.v1.GetOrderRequest
+	(*AdminGetPaymentOrderRequest)(nil),    // 6: payment.v1.AdminGetPaymentOrderRequest
+	(*AdminClosePaymentOrderRequest)(nil),  // 7: payment.v1.AdminClosePaymentOrderRequest
+	(*AdminPaymentOrderActionReply)(nil),   // 8: payment.v1.AdminPaymentOrderActionReply
+	(*AdminRefundPaymentOrderRequest)(nil), // 9: payment.v1.AdminRefundPaymentOrderRequest
+	(*PaymentRefundReply)(nil),             // 10: payment.v1.PaymentRefundReply
 }
 var file_payment_v1_payment_proto_depIdxs = []int32{
-	0, // 0: payment.v1.Payment.CreateOrder:input_type -> payment.v1.CreateOrderRequest
-	2, // 1: payment.v1.Payment.Notify:input_type -> payment.v1.NotifyRequest
-	3, // 2: payment.v1.Payment.MockPay:input_type -> payment.v1.MockPayRequest
-	5, // 3: payment.v1.Payment.GetOrder:input_type -> payment.v1.GetOrderRequest
-	1, // 4: payment.v1.Payment.CreateOrder:output_type -> payment.v1.OrderReply
-	4, // 5: payment.v1.Payment.Notify:output_type -> payment.v1.NotifyReply
-	4, // 6: payment.v1.Payment.MockPay:output_type -> payment.v1.NotifyReply
-	1, // 7: payment.v1.Payment.GetOrder:output_type -> payment.v1.OrderReply
-	4, // [4:8] is the sub-list for method output_type
-	0, // [0:4] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1,  // 0: payment.v1.AdminPaymentOrderActionReply.order:type_name -> payment.v1.OrderReply
+	1,  // 1: payment.v1.PaymentRefundReply.order:type_name -> payment.v1.OrderReply
+	0,  // 2: payment.v1.Payment.CreateOrder:input_type -> payment.v1.CreateOrderRequest
+	2,  // 3: payment.v1.Payment.Notify:input_type -> payment.v1.NotifyRequest
+	3,  // 4: payment.v1.Payment.MockPay:input_type -> payment.v1.MockPayRequest
+	5,  // 5: payment.v1.Payment.GetOrder:input_type -> payment.v1.GetOrderRequest
+	6,  // 6: payment.v1.Payment.AdminGetOrder:input_type -> payment.v1.AdminGetPaymentOrderRequest
+	7,  // 7: payment.v1.Payment.AdminCloseOrder:input_type -> payment.v1.AdminClosePaymentOrderRequest
+	9,  // 8: payment.v1.Payment.AdminRefundOrder:input_type -> payment.v1.AdminRefundPaymentOrderRequest
+	1,  // 9: payment.v1.Payment.CreateOrder:output_type -> payment.v1.OrderReply
+	4,  // 10: payment.v1.Payment.Notify:output_type -> payment.v1.NotifyReply
+	4,  // 11: payment.v1.Payment.MockPay:output_type -> payment.v1.NotifyReply
+	1,  // 12: payment.v1.Payment.GetOrder:output_type -> payment.v1.OrderReply
+	1,  // 13: payment.v1.Payment.AdminGetOrder:output_type -> payment.v1.OrderReply
+	8,  // 14: payment.v1.Payment.AdminCloseOrder:output_type -> payment.v1.AdminPaymentOrderActionReply
+	10, // 15: payment.v1.Payment.AdminRefundOrder:output_type -> payment.v1.PaymentRefundReply
+	9,  // [9:16] is the sub-list for method output_type
+	2,  // [2:9] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_payment_v1_payment_proto_init() }
@@ -496,7 +984,7 @@ func file_payment_v1_payment_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_payment_v1_payment_proto_rawDesc), len(file_payment_v1_payment_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

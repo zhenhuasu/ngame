@@ -27,6 +27,10 @@ func (s *Service) UnbanAccount(ctx context.Context, req *adminv1.UnbanAccountReq
 func (s *Service) setStatus(ctx context.Context, meta *adminv1.AuditMeta, playerID int64, value int32,
 	action string) (*adminv1.AccountControlReply, error) {
 	params := map[string]any{"status": value}
+	if err := s.authorizeMeta(ctx, meta, permPlayerAccount); err != nil {
+		s.recordAction(ctx, meta, action, "player", playerID, params, err)
+		return nil, err
+	}
 	if playerID <= 0 {
 		err := status.Error(codes.InvalidArgument, "player_id required")
 		s.recordAction(ctx, meta, action, "player", playerID, params, err)
@@ -58,6 +62,10 @@ func (s *Service) setStatus(ctx context.Context, meta *adminv1.AuditMeta, player
 // KickAccount 踢玩家下线：复用 Logout 递增 session_version 并清理会话缓存。
 func (s *Service) KickAccount(ctx context.Context, req *adminv1.KickAccountRequest) (*adminv1.AccountControlReply, error) {
 	playerID := req.GetPlayerId()
+	if err := s.authorizeMeta(ctx, req.GetAudit(), permPlayerAccount); err != nil {
+		s.recordAction(ctx, req.GetAudit(), "kick_account", "player", playerID, map[string]any{}, err)
+		return nil, err
+	}
 	if playerID <= 0 {
 		err := status.Error(codes.InvalidArgument, "player_id required")
 		s.recordAction(ctx, req.GetAudit(), "kick_account", "player", playerID, map[string]any{}, err)
@@ -93,6 +101,10 @@ func (s *Service) MuteAccount(ctx context.Context, req *adminv1.MuteAccountReque
 	playerID := req.GetPlayerId()
 	duration := req.GetDurationSeconds()
 	params := map[string]any{"duration_seconds": duration}
+	if err := s.authorizeMeta(ctx, req.GetAudit(), permPlayerAccount); err != nil {
+		s.recordAction(ctx, req.GetAudit(), "mute_account", "player", playerID, params, err)
+		return nil, err
+	}
 	if playerID <= 0 {
 		err := status.Error(codes.InvalidArgument, "player_id required")
 		s.recordAction(ctx, req.GetAudit(), "mute_account", "player", playerID, params, err)

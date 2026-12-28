@@ -13,6 +13,28 @@ import (
 //
 // 任务与成就共用 player_quest_progress 表，这里强制校验 ID 全局唯一，
 // 防止启动后出现两个业务写同一进度行导致进度串线。
+// validateRetentionConfig 在写入缓存前校验任务与成就 ID 不冲突。
+//
+// 校验必须发生在替换内存缓存之前：否则 KeepOldCache 语义被破坏，
+// 一个损坏的库会让正在服务的实例先清掉可用配置再报错。
+func validateRetentionConfig(quests []model.QuestConfig, achievements []model.AchievementConfig) error {
+	seen := make(map[int32]string, len(quests)+len(achievements))
+	for _, q := range quests {
+		if prev, ok := seen[q.QuestID]; ok {
+			return fmt.Errorf("quest id %d conflicts with %s", q.QuestID, prev)
+		}
+		seen[q.QuestID] = "quest"
+	}
+	for _, a := range achievements {
+		if prev, ok := seen[a.AchievementID]; ok {
+			return fmt.Errorf("achievement id %d conflicts with %s", a.AchievementID, prev)
+		}
+		seen[a.AchievementID] = "achievement"
+	}
+	return nil
+}
+
+// loadRetentionUnlocked 在调用方已持有写锁时将留存配置写入内存缓存。
 func (s *Service) loadRetentionUnlocked(
 	signin *model.SigninConfig,
 	quests []model.QuestConfig,

@@ -22,6 +22,7 @@ const (
 	Wallet_Credit_FullMethodName     = "/wallet.v1.Wallet/Credit"
 	Wallet_Debit_FullMethodName      = "/wallet.v1.Wallet/Debit"
 	Wallet_GetBalance_FullMethodName = "/wallet.v1.Wallet/GetBalance"
+	Wallet_Refund_FullMethodName     = "/wallet.v1.Wallet/Refund"
 )
 
 // WalletClient is the client API for Wallet service.
@@ -39,6 +40,8 @@ type WalletClient interface {
 	Debit(ctx context.Context, in *DebitRequest, opts ...grpc.CallOption) (*BalanceReply, error)
 	// GetBalance 查询当前余额。
 	GetBalance(ctx context.Context, in *GetBalanceRequest, opts ...grpc.CallOption) (*BalanceReply, error)
+	// Refund 依据原始流水执行整单反向退款；同一 refund_biz_id 幂等，且会校验原始流水存在。
+	Refund(ctx context.Context, in *RefundRequest, opts ...grpc.CallOption) (*RefundReply, error)
 }
 
 type walletClient struct {
@@ -79,6 +82,16 @@ func (c *walletClient) GetBalance(ctx context.Context, in *GetBalanceRequest, op
 	return out, nil
 }
 
+func (c *walletClient) Refund(ctx context.Context, in *RefundRequest, opts ...grpc.CallOption) (*RefundReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RefundReply)
+	err := c.cc.Invoke(ctx, Wallet_Refund_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // WalletServer is the server API for Wallet service.
 // All implementations must embed UnimplementedWalletServer
 // for forward compatibility.
@@ -94,6 +107,8 @@ type WalletServer interface {
 	Debit(context.Context, *DebitRequest) (*BalanceReply, error)
 	// GetBalance 查询当前余额。
 	GetBalance(context.Context, *GetBalanceRequest) (*BalanceReply, error)
+	// Refund 依据原始流水执行整单反向退款；同一 refund_biz_id 幂等，且会校验原始流水存在。
+	Refund(context.Context, *RefundRequest) (*RefundReply, error)
 	mustEmbedUnimplementedWalletServer()
 }
 
@@ -112,6 +127,9 @@ func (UnimplementedWalletServer) Debit(context.Context, *DebitRequest) (*Balance
 }
 func (UnimplementedWalletServer) GetBalance(context.Context, *GetBalanceRequest) (*BalanceReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetBalance not implemented")
+}
+func (UnimplementedWalletServer) Refund(context.Context, *RefundRequest) (*RefundReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method Refund not implemented")
 }
 func (UnimplementedWalletServer) mustEmbedUnimplementedWalletServer() {}
 func (UnimplementedWalletServer) testEmbeddedByValue()                {}
@@ -188,6 +206,24 @@ func _Wallet_GetBalance_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Wallet_Refund_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RefundRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WalletServer).Refund(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Wallet_Refund_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WalletServer).Refund(ctx, req.(*RefundRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Wallet_ServiceDesc is the grpc.ServiceDesc for Wallet service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -206,6 +242,10 @@ var Wallet_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetBalance",
 			Handler:    _Wallet_GetBalance_Handler,
+		},
+		{
+			MethodName: "Refund",
+			Handler:    _Wallet_Refund_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

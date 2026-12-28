@@ -94,6 +94,15 @@ func TestOrderStateTransitions(t *testing.T) {
 	if ok, err := r.MarkDelivered(ctx, 1, "o1"); err != nil || ok {
 		t.Fatalf("delivered from created must fail: ok=%v err=%v", ok, err)
 	}
+	if ok, err := r.MarkCharged(ctx, 1, "o1"); err != nil || ok {
+		t.Fatalf("charge from created must fail: ok=%v err=%v", ok, err)
+	}
+	if ok, err := r.MarkCharging(ctx, 1, "o1"); err != nil || !ok {
+		t.Fatalf("mark charging: ok=%v err=%v", ok, err)
+	}
+	if ok, err := r.MarkCharging(ctx, 1, "o1"); err != nil || ok {
+		t.Fatalf("second charging must not transition: ok=%v err=%v", ok, err)
+	}
 	if ok, err := r.MarkCharged(ctx, 1, "o1"); err != nil || !ok {
 		t.Fatalf("charge: ok=%v err=%v", ok, err)
 	}

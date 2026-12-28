@@ -12,9 +12,12 @@ import (
 
 	accountv1 "ngame/api/gen/go/account/v1"
 	adminv1 "ngame/api/gen/go/admin/v1"
+	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	mailv1 "ngame/api/gen/go/mail/v1"
+	paymentv1 "ngame/api/gen/go/payment/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
+	shopv1 "ngame/api/gen/go/shop/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/admin/model"
 	"ngame/internal/admin/repo"
@@ -42,15 +45,25 @@ type Service struct {
 	wallet    walletv1.WalletClient
 	mail      mailv1.MailClient
 	inventory inventoryv1.InventoryClient
+	shop      shopv1.ShopClient
+	payment   paymentv1.PaymentClient
+	cfgAdmin  configv1.ConfigAdminClient
+	policy    adminPolicy
 	logger    *zap.Logger
 }
 
 // New 构造 admin 服务。下游客户端由 main 通过 etcd 发现装配；日志为空时回退 no-op。
 func New(r *repo.Repository, account accountv1.AccountClient, player playerv1.PlayerClient,
 	wallet walletv1.WalletClient, mail mailv1.MailClient, inventory inventoryv1.InventoryClient,
-	logger *zap.Logger) *Service {
+	logger *zap.Logger, opts ...Option) *Service {
 	if logger == nil {
 		logger = zap.NewNop()
+	}
+	options := &Options{Policy: defaultPolicy()}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(options)
+		}
 	}
 	return &Service{
 		repo:      r,
@@ -59,6 +72,10 @@ func New(r *repo.Repository, account accountv1.AccountClient, player playerv1.Pl
 		wallet:    wallet,
 		mail:      mail,
 		inventory: inventory,
+		shop:      options.Shop,
+		payment:   options.Payment,
+		cfgAdmin:  options.Config,
+		policy:    options.Policy,
 		logger:    logger,
 	}
 }
@@ -67,6 +84,9 @@ func New(r *repo.Repository, account accountv1.AccountClient, player playerv1.Pl
 //
 // 仅做只读查询；每个分片表查询都带 player_id，账号不存在返回 NotFound 避免误判为空玩家。
 func (s *Service) GetPlayerOverview(ctx context.Context, req *adminv1.GetPlayerOverviewRequest) (*adminv1.PlayerOverviewReply, error) {
+	if err := s.authorizeMeta(ctx, req.GetAudit(), permPlayerRead); err != nil {
+		return nil, err
+	}
 	playerID := req.GetPlayerId()
 	if playerID <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "player_id required")

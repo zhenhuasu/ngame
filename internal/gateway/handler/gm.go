@@ -40,6 +40,7 @@ func (h *Handlers) GetAdminPlayerOverview(c *gin.Context) {
 	resp, err := h.Admin.GetPlayerOverview(c.Request.Context(), &adminv1.GetPlayerOverviewRequest{
 		PlayerId: playerID,
 		Limit:    limit,
+		Audit:    adminAuditMeta(c),
 	})
 	if err != nil {
 		fail(c, err)
@@ -49,11 +50,12 @@ func (h *Handlers) GetAdminPlayerOverview(c *gin.Context) {
 }
 
 type adminGrantRewardReq struct {
-	BizID   string `json:"biz_id"`
-	Gold    int64  `json:"gold"`
-	Diamond int64  `json:"diamond"`
-	Exp     int64  `json:"exp"`
-	Items   []struct {
+	BizID      string `json:"biz_id"`
+	ApprovalID string `json:"approval_id"`
+	Gold       int64  `json:"gold"`
+	Diamond    int64  `json:"diamond"`
+	Exp        int64  `json:"exp"`
+	Items      []struct {
 		ItemID int32 `json:"item_id"`
 		Count  int64 `json:"count"`
 	} `json:"items"`
@@ -78,13 +80,14 @@ func (h *Handlers) GrantAdminReward(c *gin.Context) {
 		items = append(items, &adminv1.RewardItem{ItemId: it.ItemID, Count: it.Count})
 	}
 	resp, err := h.Admin.GrantReward(c.Request.Context(), &adminv1.GrantRewardRequest{
-		PlayerId: playerID,
-		Gold:     req.Gold,
-		Diamond:  req.Diamond,
-		Exp:      req.Exp,
-		Items:    items,
-		BizId:    req.BizID,
-		Audit:    adminAuditMeta(c),
+		PlayerId:   playerID,
+		Gold:       req.Gold,
+		Diamond:    req.Diamond,
+		Exp:        req.Exp,
+		Items:      items,
+		BizId:      req.BizID,
+		ApprovalId: req.ApprovalID,
+		Audit:      adminAuditMeta(c),
 	})
 	if err != nil {
 		fail(c, err)
@@ -95,24 +98,27 @@ func (h *Handlers) GrantAdminReward(c *gin.Context) {
 		outItems = append(outItems, gin.H{"item_id": it.GetItemId(), "count": it.GetCount()})
 	}
 	httpx.OK(c, gin.H{
-		"ok":      resp.GetOk(),
-		"biz_id":  resp.GetBizId(),
-		"gold":    resp.GetGold(),
-		"diamond": resp.GetDiamond(),
-		"exp":     resp.GetExp(),
-		"items":   outItems,
+		"ok":                resp.GetOk(),
+		"biz_id":            resp.GetBizId(),
+		"gold":              resp.GetGold(),
+		"diamond":           resp.GetDiamond(),
+		"exp":               resp.GetExp(),
+		"items":             outItems,
+		"approval_required": resp.GetApprovalRequired(),
+		"approval_id":       resp.GetApprovalId(),
 	})
 }
 
 type adminSendMailReq struct {
-	BizID     string `json:"biz_id"`
-	Title     string `json:"title"`
-	Content   string `json:"content"`
-	Gold      int64  `json:"gold"`
-	Diamond   int64  `json:"diamond"`
-	ItemID    int32  `json:"item_id"`
-	ItemCount int64  `json:"item_count"`
-	ExpireAt  int64  `json:"expire_at"`
+	BizID      string `json:"biz_id"`
+	ApprovalID string `json:"approval_id"`
+	Title      string `json:"title"`
+	Content    string `json:"content"`
+	Gold       int64  `json:"gold"`
+	Diamond    int64  `json:"diamond"`
+	ItemID     int32  `json:"item_id"`
+	ItemCount  int64  `json:"item_count"`
+	ExpireAt   int64  `json:"expire_at"`
 }
 
 // SendAdminMail 管理端向指定玩家发送个人邮件；biz_id 强制非空保证重试不重复发件。
@@ -130,22 +136,28 @@ func (h *Handlers) SendAdminMail(c *gin.Context) {
 		return
 	}
 	resp, err := h.Admin.SendMail(c.Request.Context(), &adminv1.SendPlayerMailRequest{
-		PlayerId:  playerID,
-		Title:     req.Title,
-		Content:   req.Content,
-		Gold:      req.Gold,
-		Diamond:   req.Diamond,
-		ItemId:    req.ItemID,
-		ItemCount: req.ItemCount,
-		ExpireAt:  req.ExpireAt,
-		BizId:     req.BizID,
-		Audit:     adminAuditMeta(c),
+		PlayerId:   playerID,
+		Title:      req.Title,
+		Content:    req.Content,
+		Gold:       req.Gold,
+		Diamond:    req.Diamond,
+		ItemId:     req.ItemID,
+		ItemCount:  req.ItemCount,
+		ExpireAt:   req.ExpireAt,
+		BizId:      req.BizID,
+		ApprovalId: req.ApprovalID,
+		Audit:      adminAuditMeta(c),
 	})
 	if err != nil {
 		fail(c, err)
 		return
 	}
-	httpx.OK(c, gin.H{"mail_id": resp.GetMailId(), "biz_id": resp.GetBizId()})
+	httpx.OK(c, gin.H{
+		"mail_id":           resp.GetMailId(),
+		"biz_id":            resp.GetBizId(),
+		"approval_required": resp.GetApprovalRequired(),
+		"approval_id":       resp.GetApprovalId(),
+	})
 }
 
 // BanAdminPlayer 管理端封禁账号；旧 token 会因 session_version 递增立即失效。
@@ -258,6 +270,16 @@ func (h *Handlers) ListAdminAuditLogs(c *gin.Context) {
 		httpx.Fail(c, errcode.InvalidArgument, "invalid before_id")
 		return
 	}
+	from, err := parseOptionalInt64(c.Query("from"))
+	if err != nil {
+		httpx.Fail(c, errcode.InvalidArgument, "invalid from")
+		return
+	}
+	to, err := parseOptionalInt64(c.Query("to"))
+	if err != nil {
+		httpx.Fail(c, errcode.InvalidArgument, "invalid to")
+		return
+	}
 	if h.adminUnavailable(c) {
 		return
 	}
@@ -267,6 +289,9 @@ func (h *Handlers) ListAdminAuditLogs(c *gin.Context) {
 		TargetId:   targetID,
 		Limit:      limit,
 		BeforeId:   beforeID,
+		From:       from,
+		To:         to,
+		Audit:      adminAuditMeta(c),
 	})
 	if err != nil {
 		fail(c, err)
@@ -286,6 +311,8 @@ func (h *Handlers) ListAdminAuditLogs(c *gin.Context) {
 			"client_ip":     e.GetClientIp(),
 			"request_id":    e.GetRequestId(),
 			"created_at":    e.GetCreatedAt(),
+			"operator_id":   e.GetOperatorId(),
+			"approval_id":   e.GetApprovalId(),
 		})
 	}
 	httpx.OK(c, gin.H{
@@ -314,12 +341,20 @@ func (h *Handlers) adminUnavailable(c *gin.Context) bool {
 	return true
 }
 
-// adminAuditMeta 构造透传给 admin 服务的审计上下文；不携带 X-Admin-Token 明文。
+// adminAuditMeta 构造透传给 admin 服务的审计上下文；不携带 X-Admin-Token 或会话 token 明文。
+//
+// 会话管理员由认证中间件写入真实用户名与 ID，静态 X-Admin-Token 保持 admin_token/id=0；
+// 直接调用 handler 的单测没有认证上下文时回退 admin_token，保持阶段三批次 A 行为兼容。
 func adminAuditMeta(c *gin.Context) *adminv1.AuditMeta {
+	operator := httpx.AdminUsername(c)
+	if operator == "" {
+		operator = adminOperatorStatic
+	}
 	return &adminv1.AuditMeta{
-		Operator:  adminOperatorStatic,
-		ClientIp:  c.ClientIP(),
-		RequestId: c.GetString(httpx.ContextRequestID),
+		Operator:   operator,
+		ClientIp:   c.ClientIP(),
+		RequestId:  c.GetString(httpx.ContextRequestID),
+		OperatorId: httpx.AdminID(c),
 	}
 }
 
@@ -345,11 +380,16 @@ func (h *Handlers) recordAudit(c *gin.Context, action, targetType string, target
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), adminAuditWriteTimeout)
 	defer cancel()
+	operator := httpx.AdminUsername(c)
+	if operator == "" {
+		operator = adminOperatorStatic
+	}
 	if _, err := h.Admin.RecordAudit(ctx, &adminv1.RecordAuditRequest{
 		Action:       action,
 		TargetType:   targetType,
 		TargetId:     targetID,
-		Operator:     adminOperatorStatic,
+		Operator:     operator,
+		OperatorId:   httpx.AdminID(c),
 		ParamsJson:   paramsJSON,
 		Result:       result,
 		ErrorMessage: errMsg,

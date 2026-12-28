@@ -39,7 +39,7 @@ kubectl apply -f deploy/k8s/
 
 - `namespace.yaml`：命名空间 `ngame`
 - `configmap.yaml`：非敏感环境变量（etcd/redis/nats/kafka/clickhouse 地址、`MQ_DRIVER`、`TRACING_ENABLED`、`OTLP_ENDPOINT`、`BATTLE_VERIFY_MODE` 等）
-- `secret.yaml`：DSN、JWT 密钥、`ADMIN_TOKEN`、`PAYMENT_MOCK_SECRET`（生产请替换为 SealedSecrets/ExternalSecrets）
+- `secret.yaml`：DSN、JWT 密钥、`ADMIN_TOKEN`、`PAYMENT_MOCK_SECRET`、`ADMIN_BOOTSTRAP_USERNAME`/`ADMIN_BOOTSTRAP_PASSWORD`（生产请替换为 SealedSecrets/ExternalSecrets）
 - `deployments.yaml`：各服务的 Deployment（含 wallet 金币/钻石强一致账本、shop 虚拟商店与订单补偿、analytics 分析消费、presence 在线统计与 admin GM 后台/审计）（含就绪/存活探针、资源限制、metrics 端口与 Prometheus 抓取注解）
 - `services.yaml`：各服务 ClusterIP Service（同时暴露业务端口与名为 `metrics` 的指标端口），gateway 以 NodePort 30080 暴露
 - `hpa.yaml`：gateway、battle、presence、inventory、mail、payment、shop、analytics 的 HPA（依赖 metrics-server）
@@ -73,7 +73,8 @@ prometheus.io/path: "/metrics"
 | `TRACING_ENABLED` | `true` | 为 `false` 时关闭 OTLP 导出，业务照常运行 |
 | `OTLP_ENDPOINT` | `tempo:4317` | OTLP gRPC 地址 |
 | `BATTLE_VERIFY_MODE` | `full` | `full / sample / rule`；运行时可通过 Redis `cfg:battle:verify` 热覆盖 |
-| `ADMIN_TOKEN` | `change-me-admin-token` | 管理端 `X-Admin-Token`，留空则不注册 admin 路由 |
+| `ADMIN_TOKEN` | `change-me-admin-token` | 静态管理端 `X-Admin-Token`（break-glass 超管，审计 `operator=admin_token, operator_id=0`）；留空则仅在 admin 会话可用时注册管理路由 |
+| `ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD` | 空（需注入） | 阶段三批次 B 首个 `super_admin` 初始账号，仅首次启动且账号不存在时创建；生产不提供默认值，未配置则跳过自动创建。本地 compose 默认 `admin/admin123456`，上线后应立即修改密码或首次登录后重置 |
 | `PAYMENT_MOCK_SECRET` | `change-me-in-production` | Mock 支付渠道 HMAC 验签密钥 |
 | `REDIS_ADDR` | `redis:6379` | gateway 分布式限流与各服务缓存使用 |
 | `MQ_DRIVER` | `kafka` | 生产消息驱动，可临时切回 `nats` 回滚 |
@@ -84,6 +85,10 @@ prometheus.io/path: "/metrics"
 
 > Vitess 分片部署注意：`mail` 与 `admin` 的 `MYSQL_DSN` 指向 `player_sharded`、`MYSQL_GLOBAL_DSN` 指向 `global`；
 > `rank` 只访问 `global`，其 `MYSQL_DSN` 直接指向 `global`。完整表路由见 `deploy/vitess/README.md`。
+>
+> 存量库升级到阶段三批次 B 需先执行 `deploy/sql/migrations/0009_phase3_admin_b.sql`（global 与 player_sharded 两个 keyspace），
+> 再滚动发布 `admin`/`config`/`shop`/`payment`/`gateway`；`admin` 启动时会幂等初始化内置角色并按 `ADMIN_BOOTSTRAP_*` 创建首个超管。
+> `config` 服务通过轮询 `config_release` 最大 ID 实现多副本热刷新（默认 2s），发布/回滚后所有副本在数秒内生效。
 
 多副本雪花 ID：`pkg/idgen.NodeFromHost` 在 K8s 环境下根据 Pod 主机名哈希得到 `[0,1023]` 节点号；也可通过 `SNOWFLAKE_NODE` 显式指定。所有 Deployment 默认 2 副本，避免同毫秒 ID 冲突。
 
@@ -99,6 +104,13 @@ curl -H "X-Admin-Token: <token>" "http://<node-ip>:30080/api/v1/admin/risk-event
 # GM 玩家总览与审计查询（admin 服务需已部署，gateway 通过 gRPC 访问 admin:9113）
 curl -H "X-Admin-Token: <token>" "http://<node-ip>:30080/api/v1/admin/players/1001?limit=20"
 curl -H "X-Admin-Token: <token>" "http://<node-ip>:30080/api/v1/admin/audit-logs?action=grant_reward&limit=20"
+
+# 阶段三批次 B：管理员登录获取会话 token（仅存 SHA-256 哈希），后续用 Authorization: Bearer <token>
+curl -X POST "http://<node-ip>:30080/api/v1/admin/login" \
+  -H "Content-Type: application/json" -d '{"username":"<admin>","password":"<password>"}'
+curl -H "Authorization: Bearer <session-token>" "http://<node-ip>:30080/api/v1/admin/me"
+# 兼容静态 X-Admin-Token（break-glass）：存在该请求头时只按静态 token 校验，无效直接 401
+curl -H "X-Admin-Token: <token>" "http://<node-ip>:30080/api/v1/admin/approvals?status=pending"
 ```
 
 生产环境建议在 gateway 前增加 Ingress + TLS，并将 gateway Service 改为 ClusterIP。

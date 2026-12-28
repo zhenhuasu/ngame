@@ -21,6 +21,9 @@ x-common-env: &common-env
   JWT_SECRET: ngame-local-dev-secret-change-me
   ADMIN_TOKEN: ngame-admin-token
   PAYMENT_MOCK_SECRET: ngame-mock-secret
+  # admin 初始超级管理员（仅首次启动创建）；本地开发默认与 configs/local/admin.yaml 一致
+  ADMIN_BOOTSTRAP_USERNAME: "${ADMIN_BOOTSTRAP_USERNAME:-admin}"
+  ADMIN_BOOTSTRAP_PASSWORD: "${ADMIN_BOOTSTRAP_PASSWORD:-admin123456}"
   TRACING_ENABLED: "${TRACING_ENABLED:-false}"
   OTLP_ENDPOINT: tempo:4317
   BATTLE_VERIFY_MODE: full
@@ -293,6 +296,13 @@ services:
       mail:
         condition: service_started
       inventory:
+        condition: service_started
+      # 阶段三批次 B：订单关单/退款、配置发布回滚与管理端订单详情依赖下游 gRPC
+      config:
+        condition: service_started
+      shop:
+        condition: service_started
+      payment:
         condition: service_started
 
   # wallet 是金币强一致账本；必须与 MySQL 同 Region 部署，保证单分片事务提交

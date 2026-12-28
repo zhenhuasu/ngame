@@ -19,9 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Shop_ListProducts_FullMethodName = "/shop.v1.Shop/ListProducts"
-	Shop_Buy_FullMethodName          = "/shop.v1.Shop/Buy"
-	Shop_GetOrder_FullMethodName     = "/shop.v1.Shop/GetOrder"
+	Shop_ListProducts_FullMethodName     = "/shop.v1.Shop/ListProducts"
+	Shop_Buy_FullMethodName              = "/shop.v1.Shop/Buy"
+	Shop_GetOrder_FullMethodName         = "/shop.v1.Shop/GetOrder"
+	Shop_AdminCloseOrder_FullMethodName  = "/shop.v1.Shop/AdminCloseOrder"
+	Shop_AdminRefundOrder_FullMethodName = "/shop.v1.Shop/AdminRefundOrder"
 )
 
 // ShopClient is the client API for Shop service.
@@ -33,6 +35,10 @@ type ShopClient interface {
 	ListProducts(ctx context.Context, in *ListProductsRequest, opts ...grpc.CallOption) (*ListProductsReply, error)
 	Buy(ctx context.Context, in *BuyRequest, opts ...grpc.CallOption) (*BuyReply, error)
 	GetOrder(ctx context.Context, in *GetOrderRequest, opts ...grpc.CallOption) (*OrderReply, error)
+	// AdminCloseOrder 关闭未扣款的 created 订单并归还限购额度。
+	AdminCloseOrder(ctx context.Context, in *AdminCloseShopOrderRequest, opts ...grpc.CallOption) (*AdminShopOrderActionReply, error)
+	// AdminRefundOrder 对已扣款/已发货订单整单退款，biz_id 用于退款单幂等。
+	AdminRefundOrder(ctx context.Context, in *AdminRefundShopOrderRequest, opts ...grpc.CallOption) (*ShopRefundReply, error)
 }
 
 type shopClient struct {
@@ -73,6 +79,26 @@ func (c *shopClient) GetOrder(ctx context.Context, in *GetOrderRequest, opts ...
 	return out, nil
 }
 
+func (c *shopClient) AdminCloseOrder(ctx context.Context, in *AdminCloseShopOrderRequest, opts ...grpc.CallOption) (*AdminShopOrderActionReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminShopOrderActionReply)
+	err := c.cc.Invoke(ctx, Shop_AdminCloseOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *shopClient) AdminRefundOrder(ctx context.Context, in *AdminRefundShopOrderRequest, opts ...grpc.CallOption) (*ShopRefundReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ShopRefundReply)
+	err := c.cc.Invoke(ctx, Shop_AdminRefundOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ShopServer is the server API for Shop service.
 // All implementations must embed UnimplementedShopServer
 // for forward compatibility.
@@ -82,6 +108,10 @@ type ShopServer interface {
 	ListProducts(context.Context, *ListProductsRequest) (*ListProductsReply, error)
 	Buy(context.Context, *BuyRequest) (*BuyReply, error)
 	GetOrder(context.Context, *GetOrderRequest) (*OrderReply, error)
+	// AdminCloseOrder 关闭未扣款的 created 订单并归还限购额度。
+	AdminCloseOrder(context.Context, *AdminCloseShopOrderRequest) (*AdminShopOrderActionReply, error)
+	// AdminRefundOrder 对已扣款/已发货订单整单退款，biz_id 用于退款单幂等。
+	AdminRefundOrder(context.Context, *AdminRefundShopOrderRequest) (*ShopRefundReply, error)
 	mustEmbedUnimplementedShopServer()
 }
 
@@ -100,6 +130,12 @@ func (UnimplementedShopServer) Buy(context.Context, *BuyRequest) (*BuyReply, err
 }
 func (UnimplementedShopServer) GetOrder(context.Context, *GetOrderRequest) (*OrderReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetOrder not implemented")
+}
+func (UnimplementedShopServer) AdminCloseOrder(context.Context, *AdminCloseShopOrderRequest) (*AdminShopOrderActionReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdminCloseOrder not implemented")
+}
+func (UnimplementedShopServer) AdminRefundOrder(context.Context, *AdminRefundShopOrderRequest) (*ShopRefundReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdminRefundOrder not implemented")
 }
 func (UnimplementedShopServer) mustEmbedUnimplementedShopServer() {}
 func (UnimplementedShopServer) testEmbeddedByValue()              {}
@@ -176,6 +212,42 @@ func _Shop_GetOrder_Handler(srv interface{}, ctx context.Context, dec func(inter
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Shop_AdminCloseOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminCloseShopOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ShopServer).AdminCloseOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Shop_AdminCloseOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ShopServer).AdminCloseOrder(ctx, req.(*AdminCloseShopOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Shop_AdminRefundOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRefundShopOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ShopServer).AdminRefundOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Shop_AdminRefundOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ShopServer).AdminRefundOrder(ctx, req.(*AdminRefundShopOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Shop_ServiceDesc is the grpc.ServiceDesc for Shop service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -194,6 +266,14 @@ var Shop_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetOrder",
 			Handler:    _Shop_GetOrder_Handler,
+		},
+		{
+			MethodName: "AdminCloseOrder",
+			Handler:    _Shop_AdminCloseOrder_Handler,
+		},
+		{
+			MethodName: "AdminRefundOrder",
+			Handler:    _Shop_AdminRefundOrder_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

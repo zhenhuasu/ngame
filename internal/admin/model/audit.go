@@ -13,6 +13,8 @@ type AuditLog struct {
 	TargetType   string    `gorm:"column:target_type;size:32;not null;default:'';index:idx_admin_audit_target,priority:1"`
 	TargetID     int64     `gorm:"column:target_id;not null;default:0;index:idx_admin_audit_target,priority:2"`
 	Operator     string    `gorm:"column:operator;size:64;not null;default:''"`
+	OperatorID   int64     `gorm:"column:operator_id;not null;default:0"`
+	ApprovalID   string    `gorm:"column:approval_id;size:64;not null;default:''"`
 	ParamsJSON   string    `gorm:"column:params_json;type:text"`
 	Result       string    `gorm:"column:result;size:16;not null;default:'success'"`
 	ErrorMessage string    `gorm:"column:error_message;size:255;not null;default:''"`

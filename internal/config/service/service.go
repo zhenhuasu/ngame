@@ -20,14 +20,17 @@ import (
 // 同时加载历史版本快照，支持 battle 按开局版本精确回放。
 type Service struct {
 	configv1.UnimplementedConfigServer
+	configv1.UnimplementedConfigAdminServer
 
 	repo   *repo.Repository
 	logger *zap.Logger
 
-	mu         sync.RWMutex
-	stages     map[int32]cachedStage
-	history    map[int32]map[int32]cachedStage
-	maxVersion int32
+	mu sync.RWMutex
+	// lastReleaseID 记录最近一次已加载到的 config_release 最大 ID，用于多副本增量热刷新。
+	lastReleaseID int64
+	stages        map[int32]cachedStage
+	history       map[int32]map[int32]cachedStage
+	maxVersion    int32
 
 	metas      []*configv1.StageInfo
 	metaByID   map[int32]*configv1.StageInfo
@@ -85,6 +88,10 @@ func (s *Service) Load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	releaseID, err := s.repo.MaxReleaseID(ctx)
+	if err != nil {
+		return err
+	}
 	signinCfg, err := s.repo.GetSigninConfig(ctx)
 	if err != nil {
 		return err
@@ -101,9 +108,14 @@ func (s *Service) Load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// 在替换缓存前完成所有可能失败的校验，保证 Load 失败时旧缓存仍然可用。
+	if err := validateRetentionConfig(quests, achievements); err != nil {
+		return err
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.lastReleaseID = releaseID
 	s.stages = make(map[int32]cachedStage, len(rows))
 	s.history = make(map[int32]map[int32]cachedStage, len(rows))
 	s.maxVersion = 0

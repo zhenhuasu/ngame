@@ -21,12 +21,13 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// AuditMeta 是网关透传的审计上下文：静态 token 管理员暂统一记为 admin_token。
+// AuditMeta 是网关透传的审计上下文；接入管理员账号后 operator/operator_id 记录真实管理员。
 type AuditMeta struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Operator      string                 `protobuf:"bytes,1,opt,name=operator,proto3" json:"operator,omitempty"`
 	ClientIp      string                 `protobuf:"bytes,2,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
 	RequestId     string                 `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	OperatorId    int64                  `protobuf:"varint,4,opt,name=operator_id,json=operatorId,proto3" json:"operator_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -80,6 +81,13 @@ func (x *AuditMeta) GetRequestId() string {
 		return x.RequestId
 	}
 	return ""
+}
+
+func (x *AuditMeta) GetOperatorId() int64 {
+	if x != nil {
+		return x.OperatorId
+	}
+	return 0
 }
 
 type AccountState struct {
@@ -1066,7 +1074,8 @@ type GetPlayerOverviewRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
 	// limit 限制各列表条数，默认 20，服务端上限 100。
-	Limit         int32 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Limit         int32      `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Audit         *AuditMeta `protobuf:"bytes,3,opt,name=audit,proto3" json:"audit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1113,6 +1122,13 @@ func (x *GetPlayerOverviewRequest) GetLimit() int32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *GetPlayerOverviewRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
 }
 
 type PlayerOverviewReply struct {
@@ -1331,8 +1347,10 @@ type GrantRewardRequest struct {
 	Exp      int64                  `protobuf:"varint,4,opt,name=exp,proto3" json:"exp,omitempty"`
 	Items    []*RewardItem          `protobuf:"bytes,5,rep,name=items,proto3" json:"items,omitempty"`
 	// biz_id 强制非空，作为 wallet/player/inventory 统一业务幂等键。
-	BizId         string     `protobuf:"bytes,6,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
-	Audit         *AuditMeta `protobuf:"bytes,7,opt,name=audit,proto3" json:"audit,omitempty"`
+	BizId string     `protobuf:"bytes,6,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Audit *AuditMeta `protobuf:"bytes,7,opt,name=audit,proto3" json:"audit,omitempty"`
+	// approval_id 为超阈值操作的审批单号；为空时仅创建待审批单不执行。
+	ApprovalId    string `protobuf:"bytes,8,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1416,16 +1434,25 @@ func (x *GrantRewardRequest) GetAudit() *AuditMeta {
 	return nil
 }
 
+func (x *GrantRewardRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
 type GrantRewardReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
-	BizId         string                 `protobuf:"bytes,2,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
-	Gold          int64                  `protobuf:"varint,3,opt,name=gold,proto3" json:"gold,omitempty"`
-	Diamond       int64                  `protobuf:"varint,4,opt,name=diamond,proto3" json:"diamond,omitempty"`
-	Exp           int64                  `protobuf:"varint,5,opt,name=exp,proto3" json:"exp,omitempty"`
-	Items         []*RewardItem          `protobuf:"bytes,6,rep,name=items,proto3" json:"items,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Ok               bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	BizId            string                 `protobuf:"bytes,2,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Gold             int64                  `protobuf:"varint,3,opt,name=gold,proto3" json:"gold,omitempty"`
+	Diamond          int64                  `protobuf:"varint,4,opt,name=diamond,proto3" json:"diamond,omitempty"`
+	Exp              int64                  `protobuf:"varint,5,opt,name=exp,proto3" json:"exp,omitempty"`
+	Items            []*RewardItem          `protobuf:"bytes,6,rep,name=items,proto3" json:"items,omitempty"`
+	ApprovalRequired bool                   `protobuf:"varint,7,opt,name=approval_required,json=approvalRequired,proto3" json:"approval_required,omitempty"`
+	ApprovalId       string                 `protobuf:"bytes,8,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GrantRewardReply) Reset() {
@@ -1500,6 +1527,20 @@ func (x *GrantRewardReply) GetItems() []*RewardItem {
 	return nil
 }
 
+func (x *GrantRewardReply) GetApprovalRequired() bool {
+	if x != nil {
+		return x.ApprovalRequired
+	}
+	return false
+}
+
+func (x *GrantRewardReply) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
 type SendPlayerMailRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	PlayerId  int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
@@ -1513,6 +1554,7 @@ type SendPlayerMailRequest struct {
 	// biz_id 强制非空，确保发邮件重试幂等。
 	BizId         string     `protobuf:"bytes,9,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
 	Audit         *AuditMeta `protobuf:"bytes,10,opt,name=audit,proto3" json:"audit,omitempty"`
+	ApprovalId    string     `protobuf:"bytes,11,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1617,12 +1659,21 @@ func (x *SendPlayerMailRequest) GetAudit() *AuditMeta {
 	return nil
 }
 
+func (x *SendPlayerMailRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
 type SendPlayerMailReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MailId        int64                  `protobuf:"varint,1,opt,name=mail_id,json=mailId,proto3" json:"mail_id,omitempty"`
-	BizId         string                 `protobuf:"bytes,2,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	MailId           int64                  `protobuf:"varint,1,opt,name=mail_id,json=mailId,proto3" json:"mail_id,omitempty"`
+	BizId            string                 `protobuf:"bytes,2,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	ApprovalRequired bool                   `protobuf:"varint,3,opt,name=approval_required,json=approvalRequired,proto3" json:"approval_required,omitempty"`
+	ApprovalId       string                 `protobuf:"bytes,4,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SendPlayerMailReply) Reset() {
@@ -1665,6 +1716,20 @@ func (x *SendPlayerMailReply) GetMailId() int64 {
 func (x *SendPlayerMailReply) GetBizId() string {
 	if x != nil {
 		return x.BizId
+	}
+	return ""
+}
+
+func (x *SendPlayerMailReply) GetApprovalRequired() bool {
+	if x != nil {
+		return x.ApprovalRequired
+	}
+	return false
+}
+
+func (x *SendPlayerMailReply) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
 	}
 	return ""
 }
@@ -1945,7 +2010,11 @@ type ListAuditLogsRequest struct {
 	TargetId   int64                  `protobuf:"varint,3,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
 	Limit      int32                  `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
 	// before_id 用于按主键倒序翻页，仅返回 id < before_id 的记录。
-	BeforeId      int64 `protobuf:"varint,5,opt,name=before_id,json=beforeId,proto3" json:"before_id,omitempty"`
+	BeforeId int64 `protobuf:"varint,5,opt,name=before_id,json=beforeId,proto3" json:"before_id,omitempty"`
+	// from/to 为 Unix 秒时间过滤，0 表示不限制；列表查询时间上限由服务端校验。
+	From          int64      `protobuf:"varint,6,opt,name=from,proto3" json:"from,omitempty"`
+	To            int64      `protobuf:"varint,7,opt,name=to,proto3" json:"to,omitempty"`
+	Audit         *AuditMeta `protobuf:"bytes,8,opt,name=audit,proto3" json:"audit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2015,6 +2084,27 @@ func (x *ListAuditLogsRequest) GetBeforeId() int64 {
 	return 0
 }
 
+func (x *ListAuditLogsRequest) GetFrom() int64 {
+	if x != nil {
+		return x.From
+	}
+	return 0
+}
+
+func (x *ListAuditLogsRequest) GetTo() int64 {
+	if x != nil {
+		return x.To
+	}
+	return 0
+}
+
+func (x *ListAuditLogsRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
 type AuditLogEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2028,6 +2118,8 @@ type AuditLogEntry struct {
 	ClientIp      string                 `protobuf:"bytes,9,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
 	RequestId     string                 `protobuf:"bytes,10,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	CreatedAt     int64                  `protobuf:"varint,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	OperatorId    int64                  `protobuf:"varint,12,opt,name=operator_id,json=operatorId,proto3" json:"operator_id,omitempty"`
+	ApprovalId    string                 `protobuf:"bytes,13,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2139,6 +2231,20 @@ func (x *AuditLogEntry) GetCreatedAt() int64 {
 	return 0
 }
 
+func (x *AuditLogEntry) GetOperatorId() int64 {
+	if x != nil {
+		return x.OperatorId
+	}
+	return 0
+}
+
+func (x *AuditLogEntry) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
 type ListAuditLogsReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Entries       []*AuditLogEntry       `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
@@ -2210,6 +2316,8 @@ type RecordAuditRequest struct {
 	ErrorMessage  string                 `protobuf:"bytes,7,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
 	ClientIp      string                 `protobuf:"bytes,8,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
 	RequestId     string                 `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	OperatorId    int64                  `protobuf:"varint,10,opt,name=operator_id,json=operatorId,proto3" json:"operator_id,omitempty"`
+	ApprovalId    string                 `protobuf:"bytes,11,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2307,6 +2415,20 @@ func (x *RecordAuditRequest) GetRequestId() string {
 	return ""
 }
 
+func (x *RecordAuditRequest) GetOperatorId() int64 {
+	if x != nil {
+		return x.OperatorId
+	}
+	return 0
+}
+
+func (x *RecordAuditRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
 type RecordAuditReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2351,16 +2473,3478 @@ func (x *RecordAuditReply) GetId() int64 {
 	return 0
 }
 
+type AdminExportAuditLogsRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Action     string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	TargetType string                 `protobuf:"bytes,2,opt,name=target_type,json=targetType,proto3" json:"target_type,omitempty"`
+	TargetId   int64                  `protobuf:"varint,3,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
+	From       int64                  `protobuf:"varint,4,opt,name=from,proto3" json:"from,omitempty"`
+	To         int64                  `protobuf:"varint,5,opt,name=to,proto3" json:"to,omitempty"`
+	// limit 为本次导出最大行数，服务端强制上限。
+	Limit         int32      `protobuf:"varint,6,opt,name=limit,proto3" json:"limit,omitempty"`
+	Audit         *AuditMeta `protobuf:"bytes,7,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminExportAuditLogsRequest) Reset() {
+	*x = AdminExportAuditLogsRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminExportAuditLogsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminExportAuditLogsRequest) ProtoMessage() {}
+
+func (x *AdminExportAuditLogsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminExportAuditLogsRequest.ProtoReflect.Descriptor instead.
+func (*AdminExportAuditLogsRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *AdminExportAuditLogsRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *AdminExportAuditLogsRequest) GetTargetType() string {
+	if x != nil {
+		return x.TargetType
+	}
+	return ""
+}
+
+func (x *AdminExportAuditLogsRequest) GetTargetId() int64 {
+	if x != nil {
+		return x.TargetId
+	}
+	return 0
+}
+
+func (x *AdminExportAuditLogsRequest) GetFrom() int64 {
+	if x != nil {
+		return x.From
+	}
+	return 0
+}
+
+func (x *AdminExportAuditLogsRequest) GetTo() int64 {
+	if x != nil {
+		return x.To
+	}
+	return 0
+}
+
+func (x *AdminExportAuditLogsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *AdminExportAuditLogsRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminAuditLogsChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entries       []*AuditLogEntry       `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminAuditLogsChunk) Reset() {
+	*x = AdminAuditLogsChunk{}
+	mi := &file_admin_v1_admin_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminAuditLogsChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminAuditLogsChunk) ProtoMessage() {}
+
+func (x *AdminAuditLogsChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminAuditLogsChunk.ProtoReflect.Descriptor instead.
+func (*AdminAuditLogsChunk) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *AdminAuditLogsChunk) GetEntries() []*AuditLogEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+type AdminProfile struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Username    string                 `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	DisplayName string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	// status: active / disabled
+	Status        string   `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	Roles         []string `protobuf:"bytes,5,rep,name=roles,proto3" json:"roles,omitempty"`
+	Permissions   []string `protobuf:"bytes,6,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	ExpiresAt     int64    `protobuf:"varint,7,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminProfile) Reset() {
+	*x = AdminProfile{}
+	mi := &file_admin_v1_admin_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminProfile) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminProfile) ProtoMessage() {}
+
+func (x *AdminProfile) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminProfile.ProtoReflect.Descriptor instead.
+func (*AdminProfile) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *AdminProfile) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *AdminProfile) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *AdminProfile) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *AdminProfile) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AdminProfile) GetRoles() []string {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *AdminProfile) GetPermissions() []string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
+func (x *AdminProfile) GetExpiresAt() int64 {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return 0
+}
+
+type AdminLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Username      string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	ClientIp      string                 `protobuf:"bytes,3,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminLoginRequest) Reset() {
+	*x = AdminLoginRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminLoginRequest) ProtoMessage() {}
+
+func (x *AdminLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminLoginRequest.ProtoReflect.Descriptor instead.
+func (*AdminLoginRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *AdminLoginRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *AdminLoginRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+func (x *AdminLoginRequest) GetClientIp() string {
+	if x != nil {
+		return x.ClientIp
+	}
+	return ""
+}
+
+type AdminLoginReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	ExpiresAt     int64                  `protobuf:"varint,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	Profile       *AdminProfile          `protobuf:"bytes,3,opt,name=profile,proto3" json:"profile,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminLoginReply) Reset() {
+	*x = AdminLoginReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminLoginReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminLoginReply) ProtoMessage() {}
+
+func (x *AdminLoginReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminLoginReply.ProtoReflect.Descriptor instead.
+func (*AdminLoginReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *AdminLoginReply) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *AdminLoginReply) GetExpiresAt() int64 {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return 0
+}
+
+func (x *AdminLoginReply) GetProfile() *AdminProfile {
+	if x != nil {
+		return x.Profile
+	}
+	return nil
+}
+
+type AdminLogoutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,2,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminLogoutRequest) Reset() {
+	*x = AdminLogoutRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminLogoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminLogoutRequest) ProtoMessage() {}
+
+func (x *AdminLogoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminLogoutRequest.ProtoReflect.Descriptor instead.
+func (*AdminLogoutRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *AdminLogoutRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *AdminLogoutRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminLogoutReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminLogoutReply) Reset() {
+	*x = AdminLogoutReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminLogoutReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminLogoutReply) ProtoMessage() {}
+
+func (x *AdminLogoutReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminLogoutReply.ProtoReflect.Descriptor instead.
+func (*AdminLogoutReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *AdminLogoutReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type GetAdminMeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAdminMeRequest) Reset() {
+	*x = GetAdminMeRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAdminMeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAdminMeRequest) ProtoMessage() {}
+
+func (x *GetAdminMeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAdminMeRequest.ProtoReflect.Descriptor instead.
+func (*GetAdminMeRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *GetAdminMeRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type VerifyAdminSessionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerifyAdminSessionRequest) Reset() {
+	*x = VerifyAdminSessionRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifyAdminSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifyAdminSessionRequest) ProtoMessage() {}
+
+func (x *VerifyAdminSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifyAdminSessionRequest.ProtoReflect.Descriptor instead.
+func (*VerifyAdminSessionRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *VerifyAdminSessionRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type ListAdminsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,2,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminsRequest) Reset() {
+	*x = ListAdminsRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminsRequest) ProtoMessage() {}
+
+func (x *ListAdminsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminsRequest.ProtoReflect.Descriptor instead.
+func (*ListAdminsRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *ListAdminsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListAdminsRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type ListAdminsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Admins        []*AdminProfile        `protobuf:"bytes,1,rep,name=admins,proto3" json:"admins,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminsReply) Reset() {
+	*x = ListAdminsReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminsReply) ProtoMessage() {}
+
+func (x *ListAdminsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminsReply.ProtoReflect.Descriptor instead.
+func (*ListAdminsReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *ListAdminsReply) GetAdmins() []*AdminProfile {
+	if x != nil {
+		return x.Admins
+	}
+	return nil
+}
+
+type CreateAdminRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Username      string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Roles         []string               `protobuf:"bytes,4,rep,name=roles,proto3" json:"roles,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,5,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAdminRequest) Reset() {
+	*x = CreateAdminRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAdminRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAdminRequest) ProtoMessage() {}
+
+func (x *CreateAdminRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAdminRequest.ProtoReflect.Descriptor instead.
+func (*CreateAdminRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *CreateAdminRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *CreateAdminRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+func (x *CreateAdminRequest) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *CreateAdminRequest) GetRoles() []string {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *CreateAdminRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type SetAdminStatusRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	AdminId int64                  `protobuf:"varint,1,opt,name=admin_id,json=adminId,proto3" json:"admin_id,omitempty"`
+	// status: active / disabled
+	Status        string     `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	Audit         *AuditMeta `protobuf:"bytes,3,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAdminStatusRequest) Reset() {
+	*x = SetAdminStatusRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAdminStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAdminStatusRequest) ProtoMessage() {}
+
+func (x *SetAdminStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAdminStatusRequest.ProtoReflect.Descriptor instead.
+func (*SetAdminStatusRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *SetAdminStatusRequest) GetAdminId() int64 {
+	if x != nil {
+		return x.AdminId
+	}
+	return 0
+}
+
+func (x *SetAdminStatusRequest) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *SetAdminStatusRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type SetAdminRolesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AdminId       int64                  `protobuf:"varint,1,opt,name=admin_id,json=adminId,proto3" json:"admin_id,omitempty"`
+	Roles         []string               `protobuf:"bytes,2,rep,name=roles,proto3" json:"roles,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,3,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAdminRolesRequest) Reset() {
+	*x = SetAdminRolesRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAdminRolesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAdminRolesRequest) ProtoMessage() {}
+
+func (x *SetAdminRolesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAdminRolesRequest.ProtoReflect.Descriptor instead.
+func (*SetAdminRolesRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *SetAdminRolesRequest) GetAdminId() int64 {
+	if x != nil {
+		return x.AdminId
+	}
+	return 0
+}
+
+func (x *SetAdminRolesRequest) GetRoles() []string {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *SetAdminRolesRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type ResetAdminPasswordRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AdminId       int64                  `protobuf:"varint,1,opt,name=admin_id,json=adminId,proto3" json:"admin_id,omitempty"`
+	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,3,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetAdminPasswordRequest) Reset() {
+	*x = ResetAdminPasswordRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetAdminPasswordRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetAdminPasswordRequest) ProtoMessage() {}
+
+func (x *ResetAdminPasswordRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetAdminPasswordRequest.ProtoReflect.Descriptor instead.
+func (*ResetAdminPasswordRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ResetAdminPasswordRequest) GetAdminId() int64 {
+	if x != nil {
+		return x.AdminId
+	}
+	return 0
+}
+
+func (x *ResetAdminPasswordRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+func (x *ResetAdminPasswordRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminActionReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminActionReply) Reset() {
+	*x = AdminActionReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminActionReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminActionReply) ProtoMessage() {}
+
+func (x *AdminActionReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminActionReply.ProtoReflect.Descriptor instead.
+func (*AdminActionReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *AdminActionReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+type AdminRoleInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Permissions   []string               `protobuf:"bytes,4,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminRoleInfo) Reset() {
+	*x = AdminRoleInfo{}
+	mi := &file_admin_v1_admin_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRoleInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRoleInfo) ProtoMessage() {}
+
+func (x *AdminRoleInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRoleInfo.ProtoReflect.Descriptor instead.
+func (*AdminRoleInfo) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *AdminRoleInfo) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *AdminRoleInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AdminRoleInfo) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *AdminRoleInfo) GetPermissions() []string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
+type ListAdminRolesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Audit         *AuditMeta             `protobuf:"bytes,1,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminRolesRequest) Reset() {
+	*x = ListAdminRolesRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminRolesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminRolesRequest) ProtoMessage() {}
+
+func (x *ListAdminRolesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminRolesRequest.ProtoReflect.Descriptor instead.
+func (*ListAdminRolesRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *ListAdminRolesRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type ListAdminRolesReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Roles         []*AdminRoleInfo       `protobuf:"bytes,1,rep,name=roles,proto3" json:"roles,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminRolesReply) Reset() {
+	*x = ListAdminRolesReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminRolesReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminRolesReply) ProtoMessage() {}
+
+func (x *ListAdminRolesReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminRolesReply.ProtoReflect.Descriptor instead.
+func (*ListAdminRolesReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *ListAdminRolesReply) GetRoles() []*AdminRoleInfo {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+type ApprovalInfo struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Id              int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	ApprovalId      string                 `protobuf:"bytes,2,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Action          string                 `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
+	TargetType      string                 `protobuf:"bytes,4,opt,name=target_type,json=targetType,proto3" json:"target_type,omitempty"`
+	TargetId        int64                  `protobuf:"varint,5,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
+	BizId           string                 `protobuf:"bytes,6,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	PayloadJson     string                 `protobuf:"bytes,7,opt,name=payload_json,json=payloadJson,proto3" json:"payload_json,omitempty"`
+	RequestedBy     string                 `protobuf:"bytes,8,opt,name=requested_by,json=requestedBy,proto3" json:"requested_by,omitempty"`
+	RequestedById   int64                  `protobuf:"varint,9,opt,name=requested_by_id,json=requestedById,proto3" json:"requested_by_id,omitempty"`
+	Status          string                 `protobuf:"bytes,10,opt,name=status,proto3" json:"status,omitempty"`
+	Approver        string                 `protobuf:"bytes,11,opt,name=approver,proto3" json:"approver,omitempty"`
+	ApproverId      int64                  `protobuf:"varint,12,opt,name=approver_id,json=approverId,proto3" json:"approver_id,omitempty"`
+	ApprovalComment string                 `protobuf:"bytes,13,opt,name=approval_comment,json=approvalComment,proto3" json:"approval_comment,omitempty"`
+	ExpiresAt       int64                  `protobuf:"varint,14,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	ExecutedAt      int64                  `protobuf:"varint,15,opt,name=executed_at,json=executedAt,proto3" json:"executed_at,omitempty"`
+	ErrorMessage    string                 `protobuf:"bytes,16,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	CreatedAt       int64                  `protobuf:"varint,17,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt       int64                  `protobuf:"varint,18,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ApprovalInfo) Reset() {
+	*x = ApprovalInfo{}
+	mi := &file_admin_v1_admin_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovalInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovalInfo) ProtoMessage() {}
+
+func (x *ApprovalInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovalInfo.ProtoReflect.Descriptor instead.
+func (*ApprovalInfo) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *ApprovalInfo) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *ApprovalInfo) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *ApprovalInfo) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *ApprovalInfo) GetTargetType() string {
+	if x != nil {
+		return x.TargetType
+	}
+	return ""
+}
+
+func (x *ApprovalInfo) GetTargetId() int64 {
+	if x != nil {
+		return x.TargetId
+	}
+	return 0
+}
+
+func (x *ApprovalInfo) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *ApprovalInfo) GetPayloadJson() string {
+	if x != nil {
+		return x.PayloadJson
+	}
+	return ""
+}
+
+func (x *ApprovalInfo) GetRequestedBy() string {
+	if x != nil {
+		return x.RequestedBy
+	}
+	return ""
+}
+
+func (x *ApprovalInfo) GetRequestedById() int64 {
+	if x != nil {
+		return x.RequestedById
+	}
+	return 0
+}
+
+func (x *ApprovalInfo) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ApprovalInfo) GetApprover() string {
+	if x != nil {
+		return x.Approver
+	}
+	return ""
+}
+
+func (x *ApprovalInfo) GetApproverId() int64 {
+	if x != nil {
+		return x.ApproverId
+	}
+	return 0
+}
+
+func (x *ApprovalInfo) GetApprovalComment() string {
+	if x != nil {
+		return x.ApprovalComment
+	}
+	return ""
+}
+
+func (x *ApprovalInfo) GetExpiresAt() int64 {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return 0
+}
+
+func (x *ApprovalInfo) GetExecutedAt() int64 {
+	if x != nil {
+		return x.ExecutedAt
+	}
+	return 0
+}
+
+func (x *ApprovalInfo) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+func (x *ApprovalInfo) GetCreatedAt() int64 {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return 0
+}
+
+func (x *ApprovalInfo) GetUpdatedAt() int64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
+type ListApprovalsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Action        string                 `protobuf:"bytes,2,opt,name=action,proto3" json:"action,omitempty"`
+	RequestedBy   string                 `protobuf:"bytes,3,opt,name=requested_by,json=requestedBy,proto3" json:"requested_by,omitempty"`
+	Limit         int32                  `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	BeforeId      int64                  `protobuf:"varint,5,opt,name=before_id,json=beforeId,proto3" json:"before_id,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,6,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListApprovalsRequest) Reset() {
+	*x = ListApprovalsRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListApprovalsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListApprovalsRequest) ProtoMessage() {}
+
+func (x *ListApprovalsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListApprovalsRequest.ProtoReflect.Descriptor instead.
+func (*ListApprovalsRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *ListApprovalsRequest) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ListApprovalsRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *ListApprovalsRequest) GetRequestedBy() string {
+	if x != nil {
+		return x.RequestedBy
+	}
+	return ""
+}
+
+func (x *ListApprovalsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListApprovalsRequest) GetBeforeId() int64 {
+	if x != nil {
+		return x.BeforeId
+	}
+	return 0
+}
+
+func (x *ListApprovalsRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type ListApprovalsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Approvals     []*ApprovalInfo        `protobuf:"bytes,1,rep,name=approvals,proto3" json:"approvals,omitempty"`
+	HasMore       bool                   `protobuf:"varint,2,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
+	NextBeforeId  int64                  `protobuf:"varint,3,opt,name=next_before_id,json=nextBeforeId,proto3" json:"next_before_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListApprovalsReply) Reset() {
+	*x = ListApprovalsReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListApprovalsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListApprovalsReply) ProtoMessage() {}
+
+func (x *ListApprovalsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListApprovalsReply.ProtoReflect.Descriptor instead.
+func (*ListApprovalsReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *ListApprovalsReply) GetApprovals() []*ApprovalInfo {
+	if x != nil {
+		return x.Approvals
+	}
+	return nil
+}
+
+func (x *ListApprovalsReply) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
+func (x *ListApprovalsReply) GetNextBeforeId() int64 {
+	if x != nil {
+		return x.NextBeforeId
+	}
+	return 0
+}
+
+type GetApprovalRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,2,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetApprovalRequest) Reset() {
+	*x = GetApprovalRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetApprovalRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetApprovalRequest) ProtoMessage() {}
+
+func (x *GetApprovalRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetApprovalRequest.ProtoReflect.Descriptor instead.
+func (*GetApprovalRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *GetApprovalRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *GetApprovalRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type ApproveApprovalRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Comment       string                 `protobuf:"bytes,2,opt,name=comment,proto3" json:"comment,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,3,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApproveApprovalRequest) Reset() {
+	*x = ApproveApprovalRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproveApprovalRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproveApprovalRequest) ProtoMessage() {}
+
+func (x *ApproveApprovalRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproveApprovalRequest.ProtoReflect.Descriptor instead.
+func (*ApproveApprovalRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *ApproveApprovalRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *ApproveApprovalRequest) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *ApproveApprovalRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type RejectApprovalRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Comment       string                 `protobuf:"bytes,2,opt,name=comment,proto3" json:"comment,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,3,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RejectApprovalRequest) Reset() {
+	*x = RejectApprovalRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RejectApprovalRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RejectApprovalRequest) ProtoMessage() {}
+
+func (x *RejectApprovalRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RejectApprovalRequest.ProtoReflect.Descriptor instead.
+func (*RejectApprovalRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *RejectApprovalRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *RejectApprovalRequest) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *RejectApprovalRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type CancelApprovalRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Comment       string                 `protobuf:"bytes,2,opt,name=comment,proto3" json:"comment,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,3,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelApprovalRequest) Reset() {
+	*x = CancelApprovalRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelApprovalRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelApprovalRequest) ProtoMessage() {}
+
+func (x *CancelApprovalRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelApprovalRequest.ProtoReflect.Descriptor instead.
+func (*CancelApprovalRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{54}
+}
+
+func (x *CancelApprovalRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *CancelApprovalRequest) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *CancelApprovalRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminGetShopOrderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	OrderId       string                 `protobuf:"bytes,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,3,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminGetShopOrderRequest) Reset() {
+	*x = AdminGetShopOrderRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[55]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminGetShopOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminGetShopOrderRequest) ProtoMessage() {}
+
+func (x *AdminGetShopOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[55]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminGetShopOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminGetShopOrderRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{55}
+}
+
+func (x *AdminGetShopOrderRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *AdminGetShopOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminGetShopOrderRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminCloseShopOrderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	OrderId       string                 `protobuf:"bytes,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,4,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminCloseShopOrderRequest) Reset() {
+	*x = AdminCloseShopOrderRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminCloseShopOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminCloseShopOrderRequest) ProtoMessage() {}
+
+func (x *AdminCloseShopOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminCloseShopOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminCloseShopOrderRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{56}
+}
+
+func (x *AdminCloseShopOrderRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *AdminCloseShopOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminCloseShopOrderRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminCloseShopOrderRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminShopOrderActionReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,2,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Order         *ShopOrderInfo         `protobuf:"bytes,4,opt,name=order,proto3" json:"order,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminShopOrderActionReply) Reset() {
+	*x = AdminShopOrderActionReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminShopOrderActionReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminShopOrderActionReply) ProtoMessage() {}
+
+func (x *AdminShopOrderActionReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminShopOrderActionReply.ProtoReflect.Descriptor instead.
+func (*AdminShopOrderActionReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *AdminShopOrderActionReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AdminShopOrderActionReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+func (x *AdminShopOrderActionReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminShopOrderActionReply) GetOrder() *ShopOrderInfo {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+type AdminRefundShopOrderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	OrderId       string                 `protobuf:"bytes,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	BizId         string                 `protobuf:"bytes,3,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	ApprovalId    string                 `protobuf:"bytes,5,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,6,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminRefundShopOrderRequest) Reset() {
+	*x = AdminRefundShopOrderRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRefundShopOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRefundShopOrderRequest) ProtoMessage() {}
+
+func (x *AdminRefundShopOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRefundShopOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminRefundShopOrderRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *AdminRefundShopOrderRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *AdminRefundShopOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminRefundShopOrderRequest) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *AdminRefundShopOrderRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminRefundShopOrderRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *AdminRefundShopOrderRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminShopRefundResult struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Ok                 bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Duplicate          bool                   `protobuf:"varint,2,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	ApprovalRequired   bool                   `protobuf:"varint,3,opt,name=approval_required,json=approvalRequired,proto3" json:"approval_required,omitempty"`
+	ApprovalId         string                 `protobuf:"bytes,4,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	RefundId           string                 `protobuf:"bytes,5,opt,name=refund_id,json=refundId,proto3" json:"refund_id,omitempty"`
+	OrderId            string                 `protobuf:"bytes,6,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	BizId              string                 `protobuf:"bytes,7,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Status             string                 `protobuf:"bytes,8,opt,name=status,proto3" json:"status,omitempty"`
+	Amount             int64                  `protobuf:"varint,9,opt,name=amount,proto3" json:"amount,omitempty"`
+	Currency           string                 `protobuf:"bytes,10,opt,name=currency,proto3" json:"currency,omitempty"`
+	Reason             string                 `protobuf:"bytes,11,opt,name=reason,proto3" json:"reason,omitempty"`
+	RewardRecoveryJson string                 `protobuf:"bytes,12,opt,name=reward_recovery_json,json=rewardRecoveryJson,proto3" json:"reward_recovery_json,omitempty"`
+	CostJson           string                 `protobuf:"bytes,13,opt,name=cost_json,json=costJson,proto3" json:"cost_json,omitempty"`
+	Order              *ShopOrderInfo         `protobuf:"bytes,14,opt,name=order,proto3" json:"order,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *AdminShopRefundResult) Reset() {
+	*x = AdminShopRefundResult{}
+	mi := &file_admin_v1_admin_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminShopRefundResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminShopRefundResult) ProtoMessage() {}
+
+func (x *AdminShopRefundResult) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminShopRefundResult.ProtoReflect.Descriptor instead.
+func (*AdminShopRefundResult) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{59}
+}
+
+func (x *AdminShopRefundResult) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AdminShopRefundResult) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+func (x *AdminShopRefundResult) GetApprovalRequired() bool {
+	if x != nil {
+		return x.ApprovalRequired
+	}
+	return false
+}
+
+func (x *AdminShopRefundResult) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *AdminShopRefundResult) GetRefundId() string {
+	if x != nil {
+		return x.RefundId
+	}
+	return ""
+}
+
+func (x *AdminShopRefundResult) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminShopRefundResult) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *AdminShopRefundResult) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AdminShopRefundResult) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *AdminShopRefundResult) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *AdminShopRefundResult) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminShopRefundResult) GetRewardRecoveryJson() string {
+	if x != nil {
+		return x.RewardRecoveryJson
+	}
+	return ""
+}
+
+func (x *AdminShopRefundResult) GetCostJson() string {
+	if x != nil {
+		return x.CostJson
+	}
+	return ""
+}
+
+func (x *AdminShopRefundResult) GetOrder() *ShopOrderInfo {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+type AdminGetPaymentOrderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,2,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminGetPaymentOrderRequest) Reset() {
+	*x = AdminGetPaymentOrderRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminGetPaymentOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminGetPaymentOrderRequest) ProtoMessage() {}
+
+func (x *AdminGetPaymentOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminGetPaymentOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminGetPaymentOrderRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{60}
+}
+
+func (x *AdminGetPaymentOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminGetPaymentOrderRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminClosePaymentOrderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,3,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminClosePaymentOrderRequest) Reset() {
+	*x = AdminClosePaymentOrderRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminClosePaymentOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminClosePaymentOrderRequest) ProtoMessage() {}
+
+func (x *AdminClosePaymentOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminClosePaymentOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminClosePaymentOrderRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *AdminClosePaymentOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminClosePaymentOrderRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminClosePaymentOrderRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminPaymentOrderActionReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Duplicate     bool                   `protobuf:"varint,2,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Order         *PaymentOrderInfo      `protobuf:"bytes,4,opt,name=order,proto3" json:"order,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminPaymentOrderActionReply) Reset() {
+	*x = AdminPaymentOrderActionReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminPaymentOrderActionReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminPaymentOrderActionReply) ProtoMessage() {}
+
+func (x *AdminPaymentOrderActionReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminPaymentOrderActionReply.ProtoReflect.Descriptor instead.
+func (*AdminPaymentOrderActionReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *AdminPaymentOrderActionReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AdminPaymentOrderActionReply) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+func (x *AdminPaymentOrderActionReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminPaymentOrderActionReply) GetOrder() *PaymentOrderInfo {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+type AdminRefundPaymentOrderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	BizId         string                 `protobuf:"bytes,2,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	ApprovalId    string                 `protobuf:"bytes,4,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,5,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminRefundPaymentOrderRequest) Reset() {
+	*x = AdminRefundPaymentOrderRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[63]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRefundPaymentOrderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRefundPaymentOrderRequest) ProtoMessage() {}
+
+func (x *AdminRefundPaymentOrderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[63]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRefundPaymentOrderRequest.ProtoReflect.Descriptor instead.
+func (*AdminRefundPaymentOrderRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{63}
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *AdminRefundPaymentOrderRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminPaymentRefundResult struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Ok               bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Duplicate        bool                   `protobuf:"varint,2,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	ApprovalRequired bool                   `protobuf:"varint,3,opt,name=approval_required,json=approvalRequired,proto3" json:"approval_required,omitempty"`
+	ApprovalId       string                 `protobuf:"bytes,4,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	RefundId         string                 `protobuf:"bytes,5,opt,name=refund_id,json=refundId,proto3" json:"refund_id,omitempty"`
+	OrderId          string                 `protobuf:"bytes,6,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	BizId            string                 `protobuf:"bytes,7,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Status           string                 `protobuf:"bytes,8,opt,name=status,proto3" json:"status,omitempty"`
+	Amount           int64                  `protobuf:"varint,9,opt,name=amount,proto3" json:"amount,omitempty"`
+	Reason           string                 `protobuf:"bytes,10,opt,name=reason,proto3" json:"reason,omitempty"`
+	WalletRefunded   bool                   `protobuf:"varint,11,opt,name=wallet_refunded,json=walletRefunded,proto3" json:"wallet_refunded,omitempty"`
+	ChannelRefunded  bool                   `protobuf:"varint,12,opt,name=channel_refunded,json=channelRefunded,proto3" json:"channel_refunded,omitempty"`
+	ChannelRefundId  string                 `protobuf:"bytes,13,opt,name=channel_refund_id,json=channelRefundId,proto3" json:"channel_refund_id,omitempty"`
+	ItemRecoveryJson string                 `protobuf:"bytes,14,opt,name=item_recovery_json,json=itemRecoveryJson,proto3" json:"item_recovery_json,omitempty"`
+	ErrorMessage     string                 `protobuf:"bytes,15,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	Order            *PaymentOrderInfo      `protobuf:"bytes,16,opt,name=order,proto3" json:"order,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AdminPaymentRefundResult) Reset() {
+	*x = AdminPaymentRefundResult{}
+	mi := &file_admin_v1_admin_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminPaymentRefundResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminPaymentRefundResult) ProtoMessage() {}
+
+func (x *AdminPaymentRefundResult) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminPaymentRefundResult.ProtoReflect.Descriptor instead.
+func (*AdminPaymentRefundResult) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *AdminPaymentRefundResult) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AdminPaymentRefundResult) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+func (x *AdminPaymentRefundResult) GetApprovalRequired() bool {
+	if x != nil {
+		return x.ApprovalRequired
+	}
+	return false
+}
+
+func (x *AdminPaymentRefundResult) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *AdminPaymentRefundResult) GetRefundId() string {
+	if x != nil {
+		return x.RefundId
+	}
+	return ""
+}
+
+func (x *AdminPaymentRefundResult) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminPaymentRefundResult) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *AdminPaymentRefundResult) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AdminPaymentRefundResult) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *AdminPaymentRefundResult) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminPaymentRefundResult) GetWalletRefunded() bool {
+	if x != nil {
+		return x.WalletRefunded
+	}
+	return false
+}
+
+func (x *AdminPaymentRefundResult) GetChannelRefunded() bool {
+	if x != nil {
+		return x.ChannelRefunded
+	}
+	return false
+}
+
+func (x *AdminPaymentRefundResult) GetChannelRefundId() string {
+	if x != nil {
+		return x.ChannelRefundId
+	}
+	return ""
+}
+
+func (x *AdminPaymentRefundResult) GetItemRecoveryJson() string {
+	if x != nil {
+		return x.ItemRecoveryJson
+	}
+	return ""
+}
+
+func (x *AdminPaymentRefundResult) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+func (x *AdminPaymentRefundResult) GetOrder() *PaymentOrderInfo {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+type AdminRefundRecord struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	RefundId            string                 `protobuf:"bytes,1,opt,name=refund_id,json=refundId,proto3" json:"refund_id,omitempty"`
+	OrderType           string                 `protobuf:"bytes,2,opt,name=order_type,json=orderType,proto3" json:"order_type,omitempty"`
+	OrderId             string                 `protobuf:"bytes,3,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	PlayerId            int64                  `protobuf:"varint,4,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	BizId               string                 `protobuf:"bytes,5,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
+	Amount              int64                  `protobuf:"varint,6,opt,name=amount,proto3" json:"amount,omitempty"`
+	Currency            string                 `protobuf:"bytes,7,opt,name=currency,proto3" json:"currency,omitempty"`
+	Status              string                 `protobuf:"bytes,8,opt,name=status,proto3" json:"status,omitempty"`
+	PreviousOrderStatus string                 `protobuf:"bytes,9,opt,name=previous_order_status,json=previousOrderStatus,proto3" json:"previous_order_status,omitempty"`
+	Reason              string                 `protobuf:"bytes,10,opt,name=reason,proto3" json:"reason,omitempty"`
+	Operator            string                 `protobuf:"bytes,11,opt,name=operator,proto3" json:"operator,omitempty"`
+	ApprovalId          string                 `protobuf:"bytes,12,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	WalletRefunded      bool                   `protobuf:"varint,13,opt,name=wallet_refunded,json=walletRefunded,proto3" json:"wallet_refunded,omitempty"`
+	ChannelRefunded     bool                   `protobuf:"varint,14,opt,name=channel_refunded,json=channelRefunded,proto3" json:"channel_refunded,omitempty"`
+	ChannelRefundId     string                 `protobuf:"bytes,15,opt,name=channel_refund_id,json=channelRefundId,proto3" json:"channel_refund_id,omitempty"`
+	RewardRecoveryJson  string                 `protobuf:"bytes,16,opt,name=reward_recovery_json,json=rewardRecoveryJson,proto3" json:"reward_recovery_json,omitempty"`
+	CostJson            string                 `protobuf:"bytes,17,opt,name=cost_json,json=costJson,proto3" json:"cost_json,omitempty"`
+	ItemRecoveryJson    string                 `protobuf:"bytes,18,opt,name=item_recovery_json,json=itemRecoveryJson,proto3" json:"item_recovery_json,omitempty"`
+	ErrorMessage        string                 `protobuf:"bytes,19,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	CreatedAt           int64                  `protobuf:"varint,20,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt           int64                  `protobuf:"varint,21,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *AdminRefundRecord) Reset() {
+	*x = AdminRefundRecord{}
+	mi := &file_admin_v1_admin_proto_msgTypes[65]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRefundRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRefundRecord) ProtoMessage() {}
+
+func (x *AdminRefundRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[65]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRefundRecord.ProtoReflect.Descriptor instead.
+func (*AdminRefundRecord) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{65}
+}
+
+func (x *AdminRefundRecord) GetRefundId() string {
+	if x != nil {
+		return x.RefundId
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetOrderType() string {
+	if x != nil {
+		return x.OrderType
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *AdminRefundRecord) GetBizId() string {
+	if x != nil {
+		return x.BizId
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *AdminRefundRecord) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetPreviousOrderStatus() string {
+	if x != nil {
+		return x.PreviousOrderStatus
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetOperator() string {
+	if x != nil {
+		return x.Operator
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetWalletRefunded() bool {
+	if x != nil {
+		return x.WalletRefunded
+	}
+	return false
+}
+
+func (x *AdminRefundRecord) GetChannelRefunded() bool {
+	if x != nil {
+		return x.ChannelRefunded
+	}
+	return false
+}
+
+func (x *AdminRefundRecord) GetChannelRefundId() string {
+	if x != nil {
+		return x.ChannelRefundId
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetRewardRecoveryJson() string {
+	if x != nil {
+		return x.RewardRecoveryJson
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetCostJson() string {
+	if x != nil {
+		return x.CostJson
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetItemRecoveryJson() string {
+	if x != nil {
+		return x.ItemRecoveryJson
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+func (x *AdminRefundRecord) GetCreatedAt() int64 {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return 0
+}
+
+func (x *AdminRefundRecord) GetUpdatedAt() int64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
+type AdminListRefundsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// order_type: shop / payment / 空表示全部
+	OrderType     string     `protobuf:"bytes,1,opt,name=order_type,json=orderType,proto3" json:"order_type,omitempty"`
+	PlayerId      int64      `protobuf:"varint,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	OrderId       string     `protobuf:"bytes,3,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	Status        string     `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	Limit         int32      `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32      `protobuf:"varint,6,opt,name=offset,proto3" json:"offset,omitempty"`
+	Audit         *AuditMeta `protobuf:"bytes,7,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListRefundsRequest) Reset() {
+	*x = AdminListRefundsRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[66]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListRefundsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListRefundsRequest) ProtoMessage() {}
+
+func (x *AdminListRefundsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[66]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListRefundsRequest.ProtoReflect.Descriptor instead.
+func (*AdminListRefundsRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{66}
+}
+
+func (x *AdminListRefundsRequest) GetOrderType() string {
+	if x != nil {
+		return x.OrderType
+	}
+	return ""
+}
+
+func (x *AdminListRefundsRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *AdminListRefundsRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *AdminListRefundsRequest) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AdminListRefundsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *AdminListRefundsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *AdminListRefundsRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminListRefundsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Refunds       []*AdminRefundRecord   `protobuf:"bytes,1,rep,name=refunds,proto3" json:"refunds,omitempty"`
+	Total         int32                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListRefundsReply) Reset() {
+	*x = AdminListRefundsReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListRefundsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListRefundsReply) ProtoMessage() {}
+
+func (x *AdminListRefundsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListRefundsReply.ProtoReflect.Descriptor instead.
+func (*AdminListRefundsReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *AdminListRefundsReply) GetRefunds() []*AdminRefundRecord {
+	if x != nil {
+		return x.Refunds
+	}
+	return nil
+}
+
+func (x *AdminListRefundsReply) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+type AdminConfigEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ConfigType    string                 `protobuf:"bytes,1,opt,name=config_type,json=configType,proto3" json:"config_type,omitempty"`
+	ConfigKey     string                 `protobuf:"bytes,2,opt,name=config_key,json=configKey,proto3" json:"config_key,omitempty"`
+	Version       int32                  `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
+	ConfigJson    string                 `protobuf:"bytes,4,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
+	UpdatedAt     int64                  `protobuf:"varint,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminConfigEntry) Reset() {
+	*x = AdminConfigEntry{}
+	mi := &file_admin_v1_admin_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminConfigEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminConfigEntry) ProtoMessage() {}
+
+func (x *AdminConfigEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminConfigEntry.ProtoReflect.Descriptor instead.
+func (*AdminConfigEntry) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *AdminConfigEntry) GetConfigType() string {
+	if x != nil {
+		return x.ConfigType
+	}
+	return ""
+}
+
+func (x *AdminConfigEntry) GetConfigKey() string {
+	if x != nil {
+		return x.ConfigKey
+	}
+	return ""
+}
+
+func (x *AdminConfigEntry) GetVersion() int32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *AdminConfigEntry) GetConfigJson() string {
+	if x != nil {
+		return x.ConfigJson
+	}
+	return ""
+}
+
+func (x *AdminConfigEntry) GetUpdatedAt() int64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
+type AdminListConfigsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ConfigType    string                 `protobuf:"bytes,1,opt,name=config_type,json=configType,proto3" json:"config_type,omitempty"`
+	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,4,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListConfigsRequest) Reset() {
+	*x = AdminListConfigsRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListConfigsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListConfigsRequest) ProtoMessage() {}
+
+func (x *AdminListConfigsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListConfigsRequest.ProtoReflect.Descriptor instead.
+func (*AdminListConfigsRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *AdminListConfigsRequest) GetConfigType() string {
+	if x != nil {
+		return x.ConfigType
+	}
+	return ""
+}
+
+func (x *AdminListConfigsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *AdminListConfigsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *AdminListConfigsRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminListConfigsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entries       []*AdminConfigEntry    `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListConfigsReply) Reset() {
+	*x = AdminListConfigsReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListConfigsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListConfigsReply) ProtoMessage() {}
+
+func (x *AdminListConfigsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListConfigsReply.ProtoReflect.Descriptor instead.
+func (*AdminListConfigsReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *AdminListConfigsReply) GetEntries() []*AdminConfigEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+type AdminGetConfigRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ConfigType    string                 `protobuf:"bytes,1,opt,name=config_type,json=configType,proto3" json:"config_type,omitempty"`
+	ConfigKey     string                 `protobuf:"bytes,2,opt,name=config_key,json=configKey,proto3" json:"config_key,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,3,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminGetConfigRequest) Reset() {
+	*x = AdminGetConfigRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminGetConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminGetConfigRequest) ProtoMessage() {}
+
+func (x *AdminGetConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminGetConfigRequest.ProtoReflect.Descriptor instead.
+func (*AdminGetConfigRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *AdminGetConfigRequest) GetConfigType() string {
+	if x != nil {
+		return x.ConfigType
+	}
+	return ""
+}
+
+func (x *AdminGetConfigRequest) GetConfigKey() string {
+	if x != nil {
+		return x.ConfigKey
+	}
+	return ""
+}
+
+func (x *AdminGetConfigRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminListConfigVersionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ConfigType    string                 `protobuf:"bytes,1,opt,name=config_type,json=configType,proto3" json:"config_type,omitempty"`
+	ConfigKey     string                 `protobuf:"bytes,2,opt,name=config_key,json=configKey,proto3" json:"config_key,omitempty"`
+	Limit         int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	BeforeVersion int32                  `protobuf:"varint,4,opt,name=before_version,json=beforeVersion,proto3" json:"before_version,omitempty"`
+	Audit         *AuditMeta             `protobuf:"bytes,5,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListConfigVersionsRequest) Reset() {
+	*x = AdminListConfigVersionsRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListConfigVersionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListConfigVersionsRequest) ProtoMessage() {}
+
+func (x *AdminListConfigVersionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListConfigVersionsRequest.ProtoReflect.Descriptor instead.
+func (*AdminListConfigVersionsRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *AdminListConfigVersionsRequest) GetConfigType() string {
+	if x != nil {
+		return x.ConfigType
+	}
+	return ""
+}
+
+func (x *AdminListConfigVersionsRequest) GetConfigKey() string {
+	if x != nil {
+		return x.ConfigKey
+	}
+	return ""
+}
+
+func (x *AdminListConfigVersionsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *AdminListConfigVersionsRequest) GetBeforeVersion() int32 {
+	if x != nil {
+		return x.BeforeVersion
+	}
+	return 0
+}
+
+func (x *AdminListConfigVersionsRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminListConfigVersionsReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entries       []*AdminConfigEntry    `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListConfigVersionsReply) Reset() {
+	*x = AdminListConfigVersionsReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListConfigVersionsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListConfigVersionsReply) ProtoMessage() {}
+
+func (x *AdminListConfigVersionsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListConfigVersionsReply.ProtoReflect.Descriptor instead.
+func (*AdminListConfigVersionsReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{73}
+}
+
+func (x *AdminListConfigVersionsReply) GetEntries() []*AdminConfigEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+type AdminPublishConfigRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ConfigType      string                 `protobuf:"bytes,1,opt,name=config_type,json=configType,proto3" json:"config_type,omitempty"`
+	ConfigKey       string                 `protobuf:"bytes,2,opt,name=config_key,json=configKey,proto3" json:"config_key,omitempty"`
+	ConfigJson      string                 `protobuf:"bytes,3,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
+	ExpectedVersion int32                  `protobuf:"varint,4,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
+	Reason          string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	ApprovalId      string                 `protobuf:"bytes,6,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Audit           *AuditMeta             `protobuf:"bytes,7,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *AdminPublishConfigRequest) Reset() {
+	*x = AdminPublishConfigRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[74]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminPublishConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminPublishConfigRequest) ProtoMessage() {}
+
+func (x *AdminPublishConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[74]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminPublishConfigRequest.ProtoReflect.Descriptor instead.
+func (*AdminPublishConfigRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{74}
+}
+
+func (x *AdminPublishConfigRequest) GetConfigType() string {
+	if x != nil {
+		return x.ConfigType
+	}
+	return ""
+}
+
+func (x *AdminPublishConfigRequest) GetConfigKey() string {
+	if x != nil {
+		return x.ConfigKey
+	}
+	return ""
+}
+
+func (x *AdminPublishConfigRequest) GetConfigJson() string {
+	if x != nil {
+		return x.ConfigJson
+	}
+	return ""
+}
+
+func (x *AdminPublishConfigRequest) GetExpectedVersion() int32 {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return 0
+}
+
+func (x *AdminPublishConfigRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminPublishConfigRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *AdminPublishConfigRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminRollbackConfigRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ConfigType      string                 `protobuf:"bytes,1,opt,name=config_type,json=configType,proto3" json:"config_type,omitempty"`
+	ConfigKey       string                 `protobuf:"bytes,2,opt,name=config_key,json=configKey,proto3" json:"config_key,omitempty"`
+	TargetVersion   int32                  `protobuf:"varint,3,opt,name=target_version,json=targetVersion,proto3" json:"target_version,omitempty"`
+	ExpectedVersion int32                  `protobuf:"varint,4,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
+	Reason          string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	ApprovalId      string                 `protobuf:"bytes,6,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Audit           *AuditMeta             `protobuf:"bytes,7,opt,name=audit,proto3" json:"audit,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *AdminRollbackConfigRequest) Reset() {
+	*x = AdminRollbackConfigRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRollbackConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRollbackConfigRequest) ProtoMessage() {}
+
+func (x *AdminRollbackConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRollbackConfigRequest.ProtoReflect.Descriptor instead.
+func (*AdminRollbackConfigRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *AdminRollbackConfigRequest) GetConfigType() string {
+	if x != nil {
+		return x.ConfigType
+	}
+	return ""
+}
+
+func (x *AdminRollbackConfigRequest) GetConfigKey() string {
+	if x != nil {
+		return x.ConfigKey
+	}
+	return ""
+}
+
+func (x *AdminRollbackConfigRequest) GetTargetVersion() int32 {
+	if x != nil {
+		return x.TargetVersion
+	}
+	return 0
+}
+
+func (x *AdminRollbackConfigRequest) GetExpectedVersion() int32 {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return 0
+}
+
+func (x *AdminRollbackConfigRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AdminRollbackConfigRequest) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *AdminRollbackConfigRequest) GetAudit() *AuditMeta {
+	if x != nil {
+		return x.Audit
+	}
+	return nil
+}
+
+type AdminConfigPublishResult struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Ok               bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	ApprovalRequired bool                   `protobuf:"varint,2,opt,name=approval_required,json=approvalRequired,proto3" json:"approval_required,omitempty"`
+	ApprovalId       string                 `protobuf:"bytes,3,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Entry            *AdminConfigEntry      `protobuf:"bytes,4,opt,name=entry,proto3" json:"entry,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AdminConfigPublishResult) Reset() {
+	*x = AdminConfigPublishResult{}
+	mi := &file_admin_v1_admin_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminConfigPublishResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminConfigPublishResult) ProtoMessage() {}
+
+func (x *AdminConfigPublishResult) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminConfigPublishResult.ProtoReflect.Descriptor instead.
+func (*AdminConfigPublishResult) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{76}
+}
+
+func (x *AdminConfigPublishResult) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AdminConfigPublishResult) GetApprovalRequired() bool {
+	if x != nil {
+		return x.ApprovalRequired
+	}
+	return false
+}
+
+func (x *AdminConfigPublishResult) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *AdminConfigPublishResult) GetEntry() *AdminConfigEntry {
+	if x != nil {
+		return x.Entry
+	}
+	return nil
+}
+
 var File_admin_v1_admin_proto protoreflect.FileDescriptor
 
 const file_admin_v1_admin_proto_rawDesc = "" +
 	"\n" +
-	"\x14admin/v1/admin.proto\x12\badmin.v1\"c\n" +
+	"\x14admin/v1/admin.proto\x12\badmin.v1\"\x84\x01\n" +
 	"\tAuditMeta\x12\x1a\n" +
 	"\boperator\x18\x01 \x01(\tR\boperator\x12\x1b\n" +
 	"\tclient_ip\x18\x02 \x01(\tR\bclientIp\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x03 \x01(\tR\trequestId\"\xa3\x01\n" +
+	"request_id\x18\x03 \x01(\tR\trequestId\x12\x1f\n" +
+	"\voperator_id\x18\x04 \x01(\x03R\n" +
+	"operatorId\"\xa3\x01\n" +
 	"\fAccountState\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\x05R\x06status\x12'\n" +
@@ -2468,10 +6052,11 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\bseverity\x18\x04 \x01(\tR\bseverity\x12\x16\n" +
 	"\x06detail\x18\x05 \x01(\tR\x06detail\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\x06 \x01(\x03R\tcreatedAt\"M\n" +
+	"created_at\x18\x06 \x01(\x03R\tcreatedAt\"x\n" +
 	"\x18GetPlayerOverviewRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\xa3\x06\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12)\n" +
+	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\xa3\x06\n" +
 	"\x13PlayerOverviewReply\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x120\n" +
 	"\aaccount\x18\x02 \x01(\v2\x16.admin.v1.AccountStateR\aaccount\x125\n" +
@@ -2495,7 +6080,7 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\n" +
 	"RewardItem\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x05R\x06itemId\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x03R\x05count\"\xdf\x01\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\"\x80\x02\n" +
 	"\x12GrantRewardRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x12\n" +
 	"\x04gold\x18\x02 \x01(\x03R\x04gold\x12\x18\n" +
@@ -2503,14 +6088,19 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\x03exp\x18\x04 \x01(\x03R\x03exp\x12*\n" +
 	"\x05items\x18\x05 \x03(\v2\x14.admin.v1.RewardItemR\x05items\x12\x15\n" +
 	"\x06biz_id\x18\x06 \x01(\tR\x05bizId\x12)\n" +
-	"\x05audit\x18\a \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\xa5\x01\n" +
+	"\x05audit\x18\a \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\x12\x1f\n" +
+	"\vapproval_id\x18\b \x01(\tR\n" +
+	"approvalId\"\xf3\x01\n" +
 	"\x10GrantRewardReply\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x15\n" +
 	"\x06biz_id\x18\x02 \x01(\tR\x05bizId\x12\x12\n" +
 	"\x04gold\x18\x03 \x01(\x03R\x04gold\x12\x18\n" +
 	"\adiamond\x18\x04 \x01(\x03R\adiamond\x12\x10\n" +
 	"\x03exp\x18\x05 \x01(\x03R\x03exp\x12*\n" +
-	"\x05items\x18\x06 \x03(\v2\x14.admin.v1.RewardItemR\x05items\"\xa9\x02\n" +
+	"\x05items\x18\x06 \x03(\v2\x14.admin.v1.RewardItemR\x05items\x12+\n" +
+	"\x11approval_required\x18\a \x01(\bR\x10approvalRequired\x12\x1f\n" +
+	"\vapproval_id\x18\b \x01(\tR\n" +
+	"approvalId\"\xca\x02\n" +
 	"\x15SendPlayerMailRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
@@ -2523,10 +6113,15 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\texpire_at\x18\b \x01(\x03R\bexpireAt\x12\x15\n" +
 	"\x06biz_id\x18\t \x01(\tR\x05bizId\x12)\n" +
 	"\x05audit\x18\n" +
-	" \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"E\n" +
+	" \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\x12\x1f\n" +
+	"\vapproval_id\x18\v \x01(\tR\n" +
+	"approvalId\"\x93\x01\n" +
 	"\x13SendPlayerMailReply\x12\x17\n" +
 	"\amail_id\x18\x01 \x01(\x03R\x06mailId\x12\x15\n" +
-	"\x06biz_id\x18\x02 \x01(\tR\x05bizId\"[\n" +
+	"\x06biz_id\x18\x02 \x01(\tR\x05bizId\x12+\n" +
+	"\x11approval_required\x18\x03 \x01(\bR\x10approvalRequired\x12\x1f\n" +
+	"\vapproval_id\x18\x04 \x01(\tR\n" +
+	"approvalId\"[\n" +
 	"\x11BanAccountRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12)\n" +
 	"\x05audit\x18\x02 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"]\n" +
@@ -2542,14 +6137,17 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"]\n" +
 	"\x13AccountControlReply\x12,\n" +
 	"\x05state\x18\x01 \x01(\v2\x16.admin.v1.AccountStateR\x05state\x12\x18\n" +
-	"\achanged\x18\x02 \x01(\bR\achanged\"\x9f\x01\n" +
+	"\achanged\x18\x02 \x01(\bR\achanged\"\xee\x01\n" +
 	"\x14ListAuditLogsRequest\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x1f\n" +
 	"\vtarget_type\x18\x02 \x01(\tR\n" +
 	"targetType\x12\x1b\n" +
 	"\ttarget_id\x18\x03 \x01(\x03R\btargetId\x12\x14\n" +
 	"\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x1b\n" +
-	"\tbefore_id\x18\x05 \x01(\x03R\bbeforeId\"\xca\x02\n" +
+	"\tbefore_id\x18\x05 \x01(\x03R\bbeforeId\x12\x12\n" +
+	"\x04from\x18\x06 \x01(\x03R\x04from\x12\x0e\n" +
+	"\x02to\x18\a \x01(\x03R\x02to\x12)\n" +
+	"\x05audit\x18\b \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\x8c\x03\n" +
 	"\rAuditLogEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x16\n" +
 	"\x06action\x18\x02 \x01(\tR\x06action\x12\x1f\n" +
@@ -2566,11 +6164,15 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"request_id\x18\n" +
 	" \x01(\tR\trequestId\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\v \x01(\x03R\tcreatedAt\"\x88\x01\n" +
+	"created_at\x18\v \x01(\x03R\tcreatedAt\x12\x1f\n" +
+	"\voperator_id\x18\f \x01(\x03R\n" +
+	"operatorId\x12\x1f\n" +
+	"\vapproval_id\x18\r \x01(\tR\n" +
+	"approvalId\"\x88\x01\n" +
 	"\x12ListAuditLogsReply\x121\n" +
 	"\aentries\x18\x01 \x03(\v2\x17.admin.v1.AuditLogEntryR\aentries\x12\x19\n" +
 	"\bhas_more\x18\x02 \x01(\bR\ahasMore\x12$\n" +
-	"\x0enext_before_id\x18\x03 \x01(\x03R\fnextBeforeId\"\xa0\x02\n" +
+	"\x0enext_before_id\x18\x03 \x01(\x03R\fnextBeforeId\"\xe2\x02\n" +
 	"\x12RecordAuditRequest\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x1f\n" +
 	"\vtarget_type\x18\x02 \x01(\tR\n" +
@@ -2583,9 +6185,322 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\rerror_message\x18\a \x01(\tR\ferrorMessage\x12\x1b\n" +
 	"\tclient_ip\x18\b \x01(\tR\bclientIp\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\t \x01(\tR\trequestId\"\"\n" +
+	"request_id\x18\t \x01(\tR\trequestId\x12\x1f\n" +
+	"\voperator_id\x18\n" +
+	" \x01(\x03R\n" +
+	"operatorId\x12\x1f\n" +
+	"\vapproval_id\x18\v \x01(\tR\n" +
+	"approvalId\"\"\n" +
 	"\x10RecordAuditReply\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id2\xbc\x05\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"\xd8\x01\n" +
+	"\x1bAdminExportAuditLogsRequest\x12\x16\n" +
+	"\x06action\x18\x01 \x01(\tR\x06action\x12\x1f\n" +
+	"\vtarget_type\x18\x02 \x01(\tR\n" +
+	"targetType\x12\x1b\n" +
+	"\ttarget_id\x18\x03 \x01(\x03R\btargetId\x12\x12\n" +
+	"\x04from\x18\x04 \x01(\x03R\x04from\x12\x0e\n" +
+	"\x02to\x18\x05 \x01(\x03R\x02to\x12\x14\n" +
+	"\x05limit\x18\x06 \x01(\x05R\x05limit\x12)\n" +
+	"\x05audit\x18\a \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"H\n" +
+	"\x13AdminAuditLogsChunk\x121\n" +
+	"\aentries\x18\x01 \x03(\v2\x17.admin.v1.AuditLogEntryR\aentries\"\xcc\x01\n" +
+	"\fAdminProfile\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1a\n" +
+	"\busername\x18\x02 \x01(\tR\busername\x12!\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12\x16\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status\x12\x14\n" +
+	"\x05roles\x18\x05 \x03(\tR\x05roles\x12 \n" +
+	"\vpermissions\x18\x06 \x03(\tR\vpermissions\x12\x1d\n" +
+	"\n" +
+	"expires_at\x18\a \x01(\x03R\texpiresAt\"h\n" +
+	"\x11AdminLoginRequest\x12\x1a\n" +
+	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x1b\n" +
+	"\tclient_ip\x18\x03 \x01(\tR\bclientIp\"x\n" +
+	"\x0fAdminLoginReply\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1d\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\x03R\texpiresAt\x120\n" +
+	"\aprofile\x18\x03 \x01(\v2\x16.admin.v1.AdminProfileR\aprofile\"U\n" +
+	"\x12AdminLogoutRequest\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\x12)\n" +
+	"\x05audit\x18\x02 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\"\n" +
+	"\x10AdminLogoutReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\")\n" +
+	"\x11GetAdminMeRequest\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"1\n" +
+	"\x19VerifyAdminSessionRequest\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"T\n" +
+	"\x11ListAdminsRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12)\n" +
+	"\x05audit\x18\x02 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"A\n" +
+	"\x0fListAdminsReply\x12.\n" +
+	"\x06admins\x18\x01 \x03(\v2\x16.admin.v1.AdminProfileR\x06admins\"\xb0\x01\n" +
+	"\x12CreateAdminRequest\x12\x1a\n" +
+	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\x12!\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12\x14\n" +
+	"\x05roles\x18\x04 \x03(\tR\x05roles\x12)\n" +
+	"\x05audit\x18\x05 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"u\n" +
+	"\x15SetAdminStatusRequest\x12\x19\n" +
+	"\badmin_id\x18\x01 \x01(\x03R\aadminId\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12)\n" +
+	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"r\n" +
+	"\x14SetAdminRolesRequest\x12\x19\n" +
+	"\badmin_id\x18\x01 \x01(\x03R\aadminId\x12\x14\n" +
+	"\x05roles\x18\x02 \x03(\tR\x05roles\x12)\n" +
+	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"}\n" +
+	"\x19ResetAdminPasswordRequest\x12\x19\n" +
+	"\badmin_id\x18\x01 \x01(\x03R\aadminId\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\x12)\n" +
+	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\"\n" +
+	"\x10AdminActionReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"{\n" +
+	"\rAdminRoleInfo\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12 \n" +
+	"\vpermissions\x18\x04 \x03(\tR\vpermissions\"B\n" +
+	"\x15ListAdminRolesRequest\x12)\n" +
+	"\x05audit\x18\x01 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"D\n" +
+	"\x13ListAdminRolesReply\x12-\n" +
+	"\x05roles\x18\x01 \x03(\v2\x17.admin.v1.AdminRoleInfoR\x05roles\"\xbd\x04\n" +
+	"\fApprovalInfo\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1f\n" +
+	"\vapproval_id\x18\x02 \x01(\tR\n" +
+	"approvalId\x12\x16\n" +
+	"\x06action\x18\x03 \x01(\tR\x06action\x12\x1f\n" +
+	"\vtarget_type\x18\x04 \x01(\tR\n" +
+	"targetType\x12\x1b\n" +
+	"\ttarget_id\x18\x05 \x01(\x03R\btargetId\x12\x15\n" +
+	"\x06biz_id\x18\x06 \x01(\tR\x05bizId\x12!\n" +
+	"\fpayload_json\x18\a \x01(\tR\vpayloadJson\x12!\n" +
+	"\frequested_by\x18\b \x01(\tR\vrequestedBy\x12&\n" +
+	"\x0frequested_by_id\x18\t \x01(\x03R\rrequestedById\x12\x16\n" +
+	"\x06status\x18\n" +
+	" \x01(\tR\x06status\x12\x1a\n" +
+	"\bapprover\x18\v \x01(\tR\bapprover\x12\x1f\n" +
+	"\vapprover_id\x18\f \x01(\x03R\n" +
+	"approverId\x12)\n" +
+	"\x10approval_comment\x18\r \x01(\tR\x0fapprovalComment\x12\x1d\n" +
+	"\n" +
+	"expires_at\x18\x0e \x01(\x03R\texpiresAt\x12\x1f\n" +
+	"\vexecuted_at\x18\x0f \x01(\x03R\n" +
+	"executedAt\x12#\n" +
+	"\rerror_message\x18\x10 \x01(\tR\ferrorMessage\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\x11 \x01(\x03R\tcreatedAt\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\x12 \x01(\x03R\tupdatedAt\"\xc7\x01\n" +
+	"\x14ListApprovalsRequest\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x16\n" +
+	"\x06action\x18\x02 \x01(\tR\x06action\x12!\n" +
+	"\frequested_by\x18\x03 \x01(\tR\vrequestedBy\x12\x14\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x1b\n" +
+	"\tbefore_id\x18\x05 \x01(\x03R\bbeforeId\x12)\n" +
+	"\x05audit\x18\x06 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\x8b\x01\n" +
+	"\x12ListApprovalsReply\x124\n" +
+	"\tapprovals\x18\x01 \x03(\v2\x16.admin.v1.ApprovalInfoR\tapprovals\x12\x19\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore\x12$\n" +
+	"\x0enext_before_id\x18\x03 \x01(\x03R\fnextBeforeId\"`\n" +
+	"\x12GetApprovalRequest\x12\x1f\n" +
+	"\vapproval_id\x18\x01 \x01(\tR\n" +
+	"approvalId\x12)\n" +
+	"\x05audit\x18\x02 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"~\n" +
+	"\x16ApproveApprovalRequest\x12\x1f\n" +
+	"\vapproval_id\x18\x01 \x01(\tR\n" +
+	"approvalId\x12\x18\n" +
+	"\acomment\x18\x02 \x01(\tR\acomment\x12)\n" +
+	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"}\n" +
+	"\x15RejectApprovalRequest\x12\x1f\n" +
+	"\vapproval_id\x18\x01 \x01(\tR\n" +
+	"approvalId\x12\x18\n" +
+	"\acomment\x18\x02 \x01(\tR\acomment\x12)\n" +
+	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"}\n" +
+	"\x15CancelApprovalRequest\x12\x1f\n" +
+	"\vapproval_id\x18\x01 \x01(\tR\n" +
+	"approvalId\x12\x18\n" +
+	"\acomment\x18\x02 \x01(\tR\acomment\x12)\n" +
+	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"}\n" +
+	"\x18AdminGetShopOrderRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
+	"\border_id\x18\x02 \x01(\tR\aorderId\x12)\n" +
+	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\x97\x01\n" +
+	"\x1aAdminCloseShopOrderRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
+	"\border_id\x18\x02 \x01(\tR\aorderId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12)\n" +
+	"\x05audit\x18\x04 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\x90\x01\n" +
+	"\x19AdminShopOrderActionReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1c\n" +
+	"\tduplicate\x18\x02 \x01(\bR\tduplicate\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12-\n" +
+	"\x05order\x18\x04 \x01(\v2\x17.admin.v1.ShopOrderInfoR\x05order\"\xd0\x01\n" +
+	"\x1bAdminRefundShopOrderRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
+	"\border_id\x18\x02 \x01(\tR\aorderId\x12\x15\n" +
+	"\x06biz_id\x18\x03 \x01(\tR\x05bizId\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1f\n" +
+	"\vapproval_id\x18\x05 \x01(\tR\n" +
+	"approvalId\x12)\n" +
+	"\x05audit\x18\x06 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\xc4\x03\n" +
+	"\x15AdminShopRefundResult\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1c\n" +
+	"\tduplicate\x18\x02 \x01(\bR\tduplicate\x12+\n" +
+	"\x11approval_required\x18\x03 \x01(\bR\x10approvalRequired\x12\x1f\n" +
+	"\vapproval_id\x18\x04 \x01(\tR\n" +
+	"approvalId\x12\x1b\n" +
+	"\trefund_id\x18\x05 \x01(\tR\brefundId\x12\x19\n" +
+	"\border_id\x18\x06 \x01(\tR\aorderId\x12\x15\n" +
+	"\x06biz_id\x18\a \x01(\tR\x05bizId\x12\x16\n" +
+	"\x06status\x18\b \x01(\tR\x06status\x12\x16\n" +
+	"\x06amount\x18\t \x01(\x03R\x06amount\x12\x1a\n" +
+	"\bcurrency\x18\n" +
+	" \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06reason\x18\v \x01(\tR\x06reason\x120\n" +
+	"\x14reward_recovery_json\x18\f \x01(\tR\x12rewardRecoveryJson\x12\x1b\n" +
+	"\tcost_json\x18\r \x01(\tR\bcostJson\x12-\n" +
+	"\x05order\x18\x0e \x01(\v2\x17.admin.v1.ShopOrderInfoR\x05order\"c\n" +
+	"\x1bAdminGetPaymentOrderRequest\x12\x19\n" +
+	"\border_id\x18\x01 \x01(\tR\aorderId\x12)\n" +
+	"\x05audit\x18\x02 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"}\n" +
+	"\x1dAdminClosePaymentOrderRequest\x12\x19\n" +
+	"\border_id\x18\x01 \x01(\tR\aorderId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12)\n" +
+	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\x96\x01\n" +
+	"\x1cAdminPaymentOrderActionReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1c\n" +
+	"\tduplicate\x18\x02 \x01(\bR\tduplicate\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x120\n" +
+	"\x05order\x18\x04 \x01(\v2\x1a.admin.v1.PaymentOrderInfoR\x05order\"\xb6\x01\n" +
+	"\x1eAdminRefundPaymentOrderRequest\x12\x19\n" +
+	"\border_id\x18\x01 \x01(\tR\aorderId\x12\x15\n" +
+	"\x06biz_id\x18\x02 \x01(\tR\x05bizId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1f\n" +
+	"\vapproval_id\x18\x04 \x01(\tR\n" +
+	"approvalId\x12)\n" +
+	"\x05audit\x18\x05 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\xb2\x04\n" +
+	"\x18AdminPaymentRefundResult\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1c\n" +
+	"\tduplicate\x18\x02 \x01(\bR\tduplicate\x12+\n" +
+	"\x11approval_required\x18\x03 \x01(\bR\x10approvalRequired\x12\x1f\n" +
+	"\vapproval_id\x18\x04 \x01(\tR\n" +
+	"approvalId\x12\x1b\n" +
+	"\trefund_id\x18\x05 \x01(\tR\brefundId\x12\x19\n" +
+	"\border_id\x18\x06 \x01(\tR\aorderId\x12\x15\n" +
+	"\x06biz_id\x18\a \x01(\tR\x05bizId\x12\x16\n" +
+	"\x06status\x18\b \x01(\tR\x06status\x12\x16\n" +
+	"\x06amount\x18\t \x01(\x03R\x06amount\x12\x16\n" +
+	"\x06reason\x18\n" +
+	" \x01(\tR\x06reason\x12'\n" +
+	"\x0fwallet_refunded\x18\v \x01(\bR\x0ewalletRefunded\x12)\n" +
+	"\x10channel_refunded\x18\f \x01(\bR\x0fchannelRefunded\x12*\n" +
+	"\x11channel_refund_id\x18\r \x01(\tR\x0fchannelRefundId\x12,\n" +
+	"\x12item_recovery_json\x18\x0e \x01(\tR\x10itemRecoveryJson\x12#\n" +
+	"\rerror_message\x18\x0f \x01(\tR\ferrorMessage\x120\n" +
+	"\x05order\x18\x10 \x01(\v2\x1a.admin.v1.PaymentOrderInfoR\x05order\"\xd3\x05\n" +
+	"\x11AdminRefundRecord\x12\x1b\n" +
+	"\trefund_id\x18\x01 \x01(\tR\brefundId\x12\x1d\n" +
+	"\n" +
+	"order_type\x18\x02 \x01(\tR\torderType\x12\x19\n" +
+	"\border_id\x18\x03 \x01(\tR\aorderId\x12\x1b\n" +
+	"\tplayer_id\x18\x04 \x01(\x03R\bplayerId\x12\x15\n" +
+	"\x06biz_id\x18\x05 \x01(\tR\x05bizId\x12\x16\n" +
+	"\x06amount\x18\x06 \x01(\x03R\x06amount\x12\x1a\n" +
+	"\bcurrency\x18\a \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06status\x18\b \x01(\tR\x06status\x122\n" +
+	"\x15previous_order_status\x18\t \x01(\tR\x13previousOrderStatus\x12\x16\n" +
+	"\x06reason\x18\n" +
+	" \x01(\tR\x06reason\x12\x1a\n" +
+	"\boperator\x18\v \x01(\tR\boperator\x12\x1f\n" +
+	"\vapproval_id\x18\f \x01(\tR\n" +
+	"approvalId\x12'\n" +
+	"\x0fwallet_refunded\x18\r \x01(\bR\x0ewalletRefunded\x12)\n" +
+	"\x10channel_refunded\x18\x0e \x01(\bR\x0fchannelRefunded\x12*\n" +
+	"\x11channel_refund_id\x18\x0f \x01(\tR\x0fchannelRefundId\x120\n" +
+	"\x14reward_recovery_json\x18\x10 \x01(\tR\x12rewardRecoveryJson\x12\x1b\n" +
+	"\tcost_json\x18\x11 \x01(\tR\bcostJson\x12,\n" +
+	"\x12item_recovery_json\x18\x12 \x01(\tR\x10itemRecoveryJson\x12#\n" +
+	"\rerror_message\x18\x13 \x01(\tR\ferrorMessage\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\x14 \x01(\x03R\tcreatedAt\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\x15 \x01(\x03R\tupdatedAt\"\xe1\x01\n" +
+	"\x17AdminListRefundsRequest\x12\x1d\n" +
+	"\n" +
+	"order_type\x18\x01 \x01(\tR\torderType\x12\x1b\n" +
+	"\tplayer_id\x18\x02 \x01(\x03R\bplayerId\x12\x19\n" +
+	"\border_id\x18\x03 \x01(\tR\aorderId\x12\x16\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status\x12\x14\n" +
+	"\x05limit\x18\x05 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x06 \x01(\x05R\x06offset\x12)\n" +
+	"\x05audit\x18\a \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"d\n" +
+	"\x15AdminListRefundsReply\x125\n" +
+	"\arefunds\x18\x01 \x03(\v2\x1b.admin.v1.AdminRefundRecordR\arefunds\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\"\xac\x01\n" +
+	"\x10AdminConfigEntry\x12\x1f\n" +
+	"\vconfig_type\x18\x01 \x01(\tR\n" +
+	"configType\x12\x1d\n" +
+	"\n" +
+	"config_key\x18\x02 \x01(\tR\tconfigKey\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\x05R\aversion\x12\x1f\n" +
+	"\vconfig_json\x18\x04 \x01(\tR\n" +
+	"configJson\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\x05 \x01(\x03R\tupdatedAt\"\x93\x01\n" +
+	"\x17AdminListConfigsRequest\x12\x1f\n" +
+	"\vconfig_type\x18\x01 \x01(\tR\n" +
+	"configType\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x05R\x06offset\x12)\n" +
+	"\x05audit\x18\x04 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"M\n" +
+	"\x15AdminListConfigsReply\x124\n" +
+	"\aentries\x18\x01 \x03(\v2\x1a.admin.v1.AdminConfigEntryR\aentries\"\x82\x01\n" +
+	"\x15AdminGetConfigRequest\x12\x1f\n" +
+	"\vconfig_type\x18\x01 \x01(\tR\n" +
+	"configType\x12\x1d\n" +
+	"\n" +
+	"config_key\x18\x02 \x01(\tR\tconfigKey\x12)\n" +
+	"\x05audit\x18\x03 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\xc8\x01\n" +
+	"\x1eAdminListConfigVersionsRequest\x12\x1f\n" +
+	"\vconfig_type\x18\x01 \x01(\tR\n" +
+	"configType\x12\x1d\n" +
+	"\n" +
+	"config_key\x18\x02 \x01(\tR\tconfigKey\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12%\n" +
+	"\x0ebefore_version\x18\x04 \x01(\x05R\rbeforeVersion\x12)\n" +
+	"\x05audit\x18\x05 \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"T\n" +
+	"\x1cAdminListConfigVersionsReply\x124\n" +
+	"\aentries\x18\x01 \x03(\v2\x1a.admin.v1.AdminConfigEntryR\aentries\"\x8b\x02\n" +
+	"\x19AdminPublishConfigRequest\x12\x1f\n" +
+	"\vconfig_type\x18\x01 \x01(\tR\n" +
+	"configType\x12\x1d\n" +
+	"\n" +
+	"config_key\x18\x02 \x01(\tR\tconfigKey\x12\x1f\n" +
+	"\vconfig_json\x18\x03 \x01(\tR\n" +
+	"configJson\x12)\n" +
+	"\x10expected_version\x18\x04 \x01(\x05R\x0fexpectedVersion\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x1f\n" +
+	"\vapproval_id\x18\x06 \x01(\tR\n" +
+	"approvalId\x12)\n" +
+	"\x05audit\x18\a \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\x92\x02\n" +
+	"\x1aAdminRollbackConfigRequest\x12\x1f\n" +
+	"\vconfig_type\x18\x01 \x01(\tR\n" +
+	"configType\x12\x1d\n" +
+	"\n" +
+	"config_key\x18\x02 \x01(\tR\tconfigKey\x12%\n" +
+	"\x0etarget_version\x18\x03 \x01(\x05R\rtargetVersion\x12)\n" +
+	"\x10expected_version\x18\x04 \x01(\x05R\x0fexpectedVersion\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x1f\n" +
+	"\vapproval_id\x18\x06 \x01(\tR\n" +
+	"approvalId\x12)\n" +
+	"\x05audit\x18\a \x01(\v2\x13.admin.v1.AuditMetaR\x05audit\"\xaa\x01\n" +
+	"\x18AdminConfigPublishResult\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12+\n" +
+	"\x11approval_required\x18\x02 \x01(\bR\x10approvalRequired\x12\x1f\n" +
+	"\vapproval_id\x18\x03 \x01(\tR\n" +
+	"approvalId\x120\n" +
+	"\x05entry\x18\x04 \x01(\v2\x1a.admin.v1.AdminConfigEntryR\x05entry2\xae\x17\n" +
 	"\x05Admin\x12V\n" +
 	"\x11GetPlayerOverview\x12\".admin.v1.GetPlayerOverviewRequest\x1a\x1d.admin.v1.PlayerOverviewReply\x12G\n" +
 	"\vGrantReward\x12\x1c.admin.v1.GrantRewardRequest\x1a\x1a.admin.v1.GrantRewardReply\x12J\n" +
@@ -2595,8 +6510,39 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\fUnbanAccount\x12\x1d.admin.v1.UnbanAccountRequest\x1a\x1d.admin.v1.AccountControlReply\x12J\n" +
 	"\vKickAccount\x12\x1c.admin.v1.KickAccountRequest\x1a\x1d.admin.v1.AccountControlReply\x12J\n" +
 	"\vMuteAccount\x12\x1c.admin.v1.MuteAccountRequest\x1a\x1d.admin.v1.AccountControlReply\x12M\n" +
-	"\rListAuditLogs\x12\x1e.admin.v1.ListAuditLogsRequest\x1a\x1c.admin.v1.ListAuditLogsReply\x12G\n" +
-	"\vRecordAudit\x12\x1c.admin.v1.RecordAuditRequest\x1a\x1a.admin.v1.RecordAuditReplyB#Z!ngame/api/gen/go/admin/v1;adminv1b\x06proto3"
+	"\rListAuditLogs\x12\x1e.admin.v1.ListAuditLogsRequest\x1a\x1c.admin.v1.ListAuditLogsReply\x12Y\n" +
+	"\x0fExportAuditLogs\x12%.admin.v1.AdminExportAuditLogsRequest\x1a\x1d.admin.v1.AdminAuditLogsChunk0\x01\x12G\n" +
+	"\vRecordAudit\x12\x1c.admin.v1.RecordAuditRequest\x1a\x1a.admin.v1.RecordAuditReply\x12D\n" +
+	"\n" +
+	"AdminLogin\x12\x1b.admin.v1.AdminLoginRequest\x1a\x19.admin.v1.AdminLoginReply\x12G\n" +
+	"\vAdminLogout\x12\x1c.admin.v1.AdminLogoutRequest\x1a\x1a.admin.v1.AdminLogoutReply\x12A\n" +
+	"\n" +
+	"GetAdminMe\x12\x1b.admin.v1.GetAdminMeRequest\x1a\x16.admin.v1.AdminProfile\x12Q\n" +
+	"\x12VerifyAdminSession\x12#.admin.v1.VerifyAdminSessionRequest\x1a\x16.admin.v1.AdminProfile\x12D\n" +
+	"\n" +
+	"ListAdmins\x12\x1b.admin.v1.ListAdminsRequest\x1a\x19.admin.v1.ListAdminsReply\x12C\n" +
+	"\vCreateAdmin\x12\x1c.admin.v1.CreateAdminRequest\x1a\x16.admin.v1.AdminProfile\x12I\n" +
+	"\x0eSetAdminStatus\x12\x1f.admin.v1.SetAdminStatusRequest\x1a\x16.admin.v1.AdminProfile\x12G\n" +
+	"\rSetAdminRoles\x12\x1e.admin.v1.SetAdminRolesRequest\x1a\x16.admin.v1.AdminProfile\x12U\n" +
+	"\x12ResetAdminPassword\x12#.admin.v1.ResetAdminPasswordRequest\x1a\x1a.admin.v1.AdminActionReply\x12P\n" +
+	"\x0eListAdminRoles\x12\x1f.admin.v1.ListAdminRolesRequest\x1a\x1d.admin.v1.ListAdminRolesReply\x12M\n" +
+	"\rListApprovals\x12\x1e.admin.v1.ListApprovalsRequest\x1a\x1c.admin.v1.ListApprovalsReply\x12C\n" +
+	"\vGetApproval\x12\x1c.admin.v1.GetApprovalRequest\x1a\x16.admin.v1.ApprovalInfo\x12K\n" +
+	"\x0fApproveApproval\x12 .admin.v1.ApproveApprovalRequest\x1a\x16.admin.v1.ApprovalInfo\x12I\n" +
+	"\x0eRejectApproval\x12\x1f.admin.v1.RejectApprovalRequest\x1a\x16.admin.v1.ApprovalInfo\x12I\n" +
+	"\x0eCancelApproval\x12\x1f.admin.v1.CancelApprovalRequest\x1a\x16.admin.v1.ApprovalInfo\x12K\n" +
+	"\fGetShopOrder\x12\".admin.v1.AdminGetShopOrderRequest\x1a\x17.admin.v1.ShopOrderInfo\x12[\n" +
+	"\x0eCloseShopOrder\x12$.admin.v1.AdminCloseShopOrderRequest\x1a#.admin.v1.AdminShopOrderActionReply\x12Y\n" +
+	"\x0fRefundShopOrder\x12%.admin.v1.AdminRefundShopOrderRequest\x1a\x1f.admin.v1.AdminShopRefundResult\x12T\n" +
+	"\x0fGetPaymentOrder\x12%.admin.v1.AdminGetPaymentOrderRequest\x1a\x1a.admin.v1.PaymentOrderInfo\x12d\n" +
+	"\x11ClosePaymentOrder\x12'.admin.v1.AdminClosePaymentOrderRequest\x1a&.admin.v1.AdminPaymentOrderActionReply\x12b\n" +
+	"\x12RefundPaymentOrder\x12(.admin.v1.AdminRefundPaymentOrderRequest\x1a\".admin.v1.AdminPaymentRefundResult\x12Q\n" +
+	"\vListRefunds\x12!.admin.v1.AdminListRefundsRequest\x1a\x1f.admin.v1.AdminListRefundsReply\x12Q\n" +
+	"\vListConfigs\x12!.admin.v1.AdminListConfigsRequest\x1a\x1f.admin.v1.AdminListConfigsReply\x12H\n" +
+	"\tGetConfig\x12\x1f.admin.v1.AdminGetConfigRequest\x1a\x1a.admin.v1.AdminConfigEntry\x12f\n" +
+	"\x12ListConfigVersions\x12(.admin.v1.AdminListConfigVersionsRequest\x1a&.admin.v1.AdminListConfigVersionsReply\x12X\n" +
+	"\rPublishConfig\x12#.admin.v1.AdminPublishConfigRequest\x1a\".admin.v1.AdminConfigPublishResult\x12Z\n" +
+	"\x0eRollbackConfig\x12$.admin.v1.AdminRollbackConfigRequest\x1a\".admin.v1.AdminConfigPublishResultB#Z!ngame/api/gen/go/admin/v1;adminv1b\x06proto3"
 
 var (
 	file_admin_v1_admin_proto_rawDescOnce sync.Once
@@ -2610,84 +6556,228 @@ func file_admin_v1_admin_proto_rawDescGZIP() []byte {
 	return file_admin_v1_admin_proto_rawDescData
 }
 
-var file_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 77)
 var file_admin_v1_admin_proto_goTypes = []any{
-	(*AuditMeta)(nil),                // 0: admin.v1.AuditMeta
-	(*AccountState)(nil),             // 1: admin.v1.AccountState
-	(*PlayerProfileInfo)(nil),        // 2: admin.v1.PlayerProfileInfo
-	(*StageProgressInfo)(nil),        // 3: admin.v1.StageProgressInfo
-	(*StageRewardClaimInfo)(nil),     // 4: admin.v1.StageRewardClaimInfo
-	(*ItemStackInfo)(nil),            // 5: admin.v1.ItemStackInfo
-	(*TowerInfo)(nil),                // 6: admin.v1.TowerInfo
-	(*LedgerEntry)(nil),              // 7: admin.v1.LedgerEntry
-	(*MailInfo)(nil),                 // 8: admin.v1.MailInfo
-	(*ShopOrderInfo)(nil),            // 9: admin.v1.ShopOrderInfo
-	(*PaymentOrderInfo)(nil),         // 10: admin.v1.PaymentOrderInfo
-	(*RiskEventInfo)(nil),            // 11: admin.v1.RiskEventInfo
-	(*GetPlayerOverviewRequest)(nil), // 12: admin.v1.GetPlayerOverviewRequest
-	(*PlayerOverviewReply)(nil),      // 13: admin.v1.PlayerOverviewReply
-	(*RewardItem)(nil),               // 14: admin.v1.RewardItem
-	(*GrantRewardRequest)(nil),       // 15: admin.v1.GrantRewardRequest
-	(*GrantRewardReply)(nil),         // 16: admin.v1.GrantRewardReply
-	(*SendPlayerMailRequest)(nil),    // 17: admin.v1.SendPlayerMailRequest
-	(*SendPlayerMailReply)(nil),      // 18: admin.v1.SendPlayerMailReply
-	(*BanAccountRequest)(nil),        // 19: admin.v1.BanAccountRequest
-	(*UnbanAccountRequest)(nil),      // 20: admin.v1.UnbanAccountRequest
-	(*KickAccountRequest)(nil),       // 21: admin.v1.KickAccountRequest
-	(*MuteAccountRequest)(nil),       // 22: admin.v1.MuteAccountRequest
-	(*AccountControlReply)(nil),      // 23: admin.v1.AccountControlReply
-	(*ListAuditLogsRequest)(nil),     // 24: admin.v1.ListAuditLogsRequest
-	(*AuditLogEntry)(nil),            // 25: admin.v1.AuditLogEntry
-	(*ListAuditLogsReply)(nil),       // 26: admin.v1.ListAuditLogsReply
-	(*RecordAuditRequest)(nil),       // 27: admin.v1.RecordAuditRequest
-	(*RecordAuditReply)(nil),         // 28: admin.v1.RecordAuditReply
+	(*AuditMeta)(nil),                      // 0: admin.v1.AuditMeta
+	(*AccountState)(nil),                   // 1: admin.v1.AccountState
+	(*PlayerProfileInfo)(nil),              // 2: admin.v1.PlayerProfileInfo
+	(*StageProgressInfo)(nil),              // 3: admin.v1.StageProgressInfo
+	(*StageRewardClaimInfo)(nil),           // 4: admin.v1.StageRewardClaimInfo
+	(*ItemStackInfo)(nil),                  // 5: admin.v1.ItemStackInfo
+	(*TowerInfo)(nil),                      // 6: admin.v1.TowerInfo
+	(*LedgerEntry)(nil),                    // 7: admin.v1.LedgerEntry
+	(*MailInfo)(nil),                       // 8: admin.v1.MailInfo
+	(*ShopOrderInfo)(nil),                  // 9: admin.v1.ShopOrderInfo
+	(*PaymentOrderInfo)(nil),               // 10: admin.v1.PaymentOrderInfo
+	(*RiskEventInfo)(nil),                  // 11: admin.v1.RiskEventInfo
+	(*GetPlayerOverviewRequest)(nil),       // 12: admin.v1.GetPlayerOverviewRequest
+	(*PlayerOverviewReply)(nil),            // 13: admin.v1.PlayerOverviewReply
+	(*RewardItem)(nil),                     // 14: admin.v1.RewardItem
+	(*GrantRewardRequest)(nil),             // 15: admin.v1.GrantRewardRequest
+	(*GrantRewardReply)(nil),               // 16: admin.v1.GrantRewardReply
+	(*SendPlayerMailRequest)(nil),          // 17: admin.v1.SendPlayerMailRequest
+	(*SendPlayerMailReply)(nil),            // 18: admin.v1.SendPlayerMailReply
+	(*BanAccountRequest)(nil),              // 19: admin.v1.BanAccountRequest
+	(*UnbanAccountRequest)(nil),            // 20: admin.v1.UnbanAccountRequest
+	(*KickAccountRequest)(nil),             // 21: admin.v1.KickAccountRequest
+	(*MuteAccountRequest)(nil),             // 22: admin.v1.MuteAccountRequest
+	(*AccountControlReply)(nil),            // 23: admin.v1.AccountControlReply
+	(*ListAuditLogsRequest)(nil),           // 24: admin.v1.ListAuditLogsRequest
+	(*AuditLogEntry)(nil),                  // 25: admin.v1.AuditLogEntry
+	(*ListAuditLogsReply)(nil),             // 26: admin.v1.ListAuditLogsReply
+	(*RecordAuditRequest)(nil),             // 27: admin.v1.RecordAuditRequest
+	(*RecordAuditReply)(nil),               // 28: admin.v1.RecordAuditReply
+	(*AdminExportAuditLogsRequest)(nil),    // 29: admin.v1.AdminExportAuditLogsRequest
+	(*AdminAuditLogsChunk)(nil),            // 30: admin.v1.AdminAuditLogsChunk
+	(*AdminProfile)(nil),                   // 31: admin.v1.AdminProfile
+	(*AdminLoginRequest)(nil),              // 32: admin.v1.AdminLoginRequest
+	(*AdminLoginReply)(nil),                // 33: admin.v1.AdminLoginReply
+	(*AdminLogoutRequest)(nil),             // 34: admin.v1.AdminLogoutRequest
+	(*AdminLogoutReply)(nil),               // 35: admin.v1.AdminLogoutReply
+	(*GetAdminMeRequest)(nil),              // 36: admin.v1.GetAdminMeRequest
+	(*VerifyAdminSessionRequest)(nil),      // 37: admin.v1.VerifyAdminSessionRequest
+	(*ListAdminsRequest)(nil),              // 38: admin.v1.ListAdminsRequest
+	(*ListAdminsReply)(nil),                // 39: admin.v1.ListAdminsReply
+	(*CreateAdminRequest)(nil),             // 40: admin.v1.CreateAdminRequest
+	(*SetAdminStatusRequest)(nil),          // 41: admin.v1.SetAdminStatusRequest
+	(*SetAdminRolesRequest)(nil),           // 42: admin.v1.SetAdminRolesRequest
+	(*ResetAdminPasswordRequest)(nil),      // 43: admin.v1.ResetAdminPasswordRequest
+	(*AdminActionReply)(nil),               // 44: admin.v1.AdminActionReply
+	(*AdminRoleInfo)(nil),                  // 45: admin.v1.AdminRoleInfo
+	(*ListAdminRolesRequest)(nil),          // 46: admin.v1.ListAdminRolesRequest
+	(*ListAdminRolesReply)(nil),            // 47: admin.v1.ListAdminRolesReply
+	(*ApprovalInfo)(nil),                   // 48: admin.v1.ApprovalInfo
+	(*ListApprovalsRequest)(nil),           // 49: admin.v1.ListApprovalsRequest
+	(*ListApprovalsReply)(nil),             // 50: admin.v1.ListApprovalsReply
+	(*GetApprovalRequest)(nil),             // 51: admin.v1.GetApprovalRequest
+	(*ApproveApprovalRequest)(nil),         // 52: admin.v1.ApproveApprovalRequest
+	(*RejectApprovalRequest)(nil),          // 53: admin.v1.RejectApprovalRequest
+	(*CancelApprovalRequest)(nil),          // 54: admin.v1.CancelApprovalRequest
+	(*AdminGetShopOrderRequest)(nil),       // 55: admin.v1.AdminGetShopOrderRequest
+	(*AdminCloseShopOrderRequest)(nil),     // 56: admin.v1.AdminCloseShopOrderRequest
+	(*AdminShopOrderActionReply)(nil),      // 57: admin.v1.AdminShopOrderActionReply
+	(*AdminRefundShopOrderRequest)(nil),    // 58: admin.v1.AdminRefundShopOrderRequest
+	(*AdminShopRefundResult)(nil),          // 59: admin.v1.AdminShopRefundResult
+	(*AdminGetPaymentOrderRequest)(nil),    // 60: admin.v1.AdminGetPaymentOrderRequest
+	(*AdminClosePaymentOrderRequest)(nil),  // 61: admin.v1.AdminClosePaymentOrderRequest
+	(*AdminPaymentOrderActionReply)(nil),   // 62: admin.v1.AdminPaymentOrderActionReply
+	(*AdminRefundPaymentOrderRequest)(nil), // 63: admin.v1.AdminRefundPaymentOrderRequest
+	(*AdminPaymentRefundResult)(nil),       // 64: admin.v1.AdminPaymentRefundResult
+	(*AdminRefundRecord)(nil),              // 65: admin.v1.AdminRefundRecord
+	(*AdminListRefundsRequest)(nil),        // 66: admin.v1.AdminListRefundsRequest
+	(*AdminListRefundsReply)(nil),          // 67: admin.v1.AdminListRefundsReply
+	(*AdminConfigEntry)(nil),               // 68: admin.v1.AdminConfigEntry
+	(*AdminListConfigsRequest)(nil),        // 69: admin.v1.AdminListConfigsRequest
+	(*AdminListConfigsReply)(nil),          // 70: admin.v1.AdminListConfigsReply
+	(*AdminGetConfigRequest)(nil),          // 71: admin.v1.AdminGetConfigRequest
+	(*AdminListConfigVersionsRequest)(nil), // 72: admin.v1.AdminListConfigVersionsRequest
+	(*AdminListConfigVersionsReply)(nil),   // 73: admin.v1.AdminListConfigVersionsReply
+	(*AdminPublishConfigRequest)(nil),      // 74: admin.v1.AdminPublishConfigRequest
+	(*AdminRollbackConfigRequest)(nil),     // 75: admin.v1.AdminRollbackConfigRequest
+	(*AdminConfigPublishResult)(nil),       // 76: admin.v1.AdminConfigPublishResult
 }
 var file_admin_v1_admin_proto_depIdxs = []int32{
-	1,  // 0: admin.v1.PlayerOverviewReply.account:type_name -> admin.v1.AccountState
-	2,  // 1: admin.v1.PlayerOverviewReply.profile:type_name -> admin.v1.PlayerProfileInfo
-	3,  // 2: admin.v1.PlayerOverviewReply.stage_progress:type_name -> admin.v1.StageProgressInfo
-	4,  // 3: admin.v1.PlayerOverviewReply.reward_claims:type_name -> admin.v1.StageRewardClaimInfo
-	5,  // 4: admin.v1.PlayerOverviewReply.items:type_name -> admin.v1.ItemStackInfo
-	6,  // 5: admin.v1.PlayerOverviewReply.towers:type_name -> admin.v1.TowerInfo
-	7,  // 6: admin.v1.PlayerOverviewReply.gold_ledger:type_name -> admin.v1.LedgerEntry
-	7,  // 7: admin.v1.PlayerOverviewReply.diamond_ledger:type_name -> admin.v1.LedgerEntry
-	8,  // 8: admin.v1.PlayerOverviewReply.mails:type_name -> admin.v1.MailInfo
-	9,  // 9: admin.v1.PlayerOverviewReply.shop_orders:type_name -> admin.v1.ShopOrderInfo
-	10, // 10: admin.v1.PlayerOverviewReply.payment_orders:type_name -> admin.v1.PaymentOrderInfo
-	11, // 11: admin.v1.PlayerOverviewReply.risk_events:type_name -> admin.v1.RiskEventInfo
-	14, // 12: admin.v1.GrantRewardRequest.items:type_name -> admin.v1.RewardItem
-	0,  // 13: admin.v1.GrantRewardRequest.audit:type_name -> admin.v1.AuditMeta
-	14, // 14: admin.v1.GrantRewardReply.items:type_name -> admin.v1.RewardItem
-	0,  // 15: admin.v1.SendPlayerMailRequest.audit:type_name -> admin.v1.AuditMeta
-	0,  // 16: admin.v1.BanAccountRequest.audit:type_name -> admin.v1.AuditMeta
-	0,  // 17: admin.v1.UnbanAccountRequest.audit:type_name -> admin.v1.AuditMeta
-	0,  // 18: admin.v1.KickAccountRequest.audit:type_name -> admin.v1.AuditMeta
-	0,  // 19: admin.v1.MuteAccountRequest.audit:type_name -> admin.v1.AuditMeta
-	1,  // 20: admin.v1.AccountControlReply.state:type_name -> admin.v1.AccountState
-	25, // 21: admin.v1.ListAuditLogsReply.entries:type_name -> admin.v1.AuditLogEntry
-	12, // 22: admin.v1.Admin.GetPlayerOverview:input_type -> admin.v1.GetPlayerOverviewRequest
-	15, // 23: admin.v1.Admin.GrantReward:input_type -> admin.v1.GrantRewardRequest
-	17, // 24: admin.v1.Admin.SendMail:input_type -> admin.v1.SendPlayerMailRequest
-	19, // 25: admin.v1.Admin.BanAccount:input_type -> admin.v1.BanAccountRequest
-	20, // 26: admin.v1.Admin.UnbanAccount:input_type -> admin.v1.UnbanAccountRequest
-	21, // 27: admin.v1.Admin.KickAccount:input_type -> admin.v1.KickAccountRequest
-	22, // 28: admin.v1.Admin.MuteAccount:input_type -> admin.v1.MuteAccountRequest
-	24, // 29: admin.v1.Admin.ListAuditLogs:input_type -> admin.v1.ListAuditLogsRequest
-	27, // 30: admin.v1.Admin.RecordAudit:input_type -> admin.v1.RecordAuditRequest
-	13, // 31: admin.v1.Admin.GetPlayerOverview:output_type -> admin.v1.PlayerOverviewReply
-	16, // 32: admin.v1.Admin.GrantReward:output_type -> admin.v1.GrantRewardReply
-	18, // 33: admin.v1.Admin.SendMail:output_type -> admin.v1.SendPlayerMailReply
-	23, // 34: admin.v1.Admin.BanAccount:output_type -> admin.v1.AccountControlReply
-	23, // 35: admin.v1.Admin.UnbanAccount:output_type -> admin.v1.AccountControlReply
-	23, // 36: admin.v1.Admin.KickAccount:output_type -> admin.v1.AccountControlReply
-	23, // 37: admin.v1.Admin.MuteAccount:output_type -> admin.v1.AccountControlReply
-	26, // 38: admin.v1.Admin.ListAuditLogs:output_type -> admin.v1.ListAuditLogsReply
-	28, // 39: admin.v1.Admin.RecordAudit:output_type -> admin.v1.RecordAuditReply
-	31, // [31:40] is the sub-list for method output_type
-	22, // [22:31] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	0,  // 0: admin.v1.GetPlayerOverviewRequest.audit:type_name -> admin.v1.AuditMeta
+	1,  // 1: admin.v1.PlayerOverviewReply.account:type_name -> admin.v1.AccountState
+	2,  // 2: admin.v1.PlayerOverviewReply.profile:type_name -> admin.v1.PlayerProfileInfo
+	3,  // 3: admin.v1.PlayerOverviewReply.stage_progress:type_name -> admin.v1.StageProgressInfo
+	4,  // 4: admin.v1.PlayerOverviewReply.reward_claims:type_name -> admin.v1.StageRewardClaimInfo
+	5,  // 5: admin.v1.PlayerOverviewReply.items:type_name -> admin.v1.ItemStackInfo
+	6,  // 6: admin.v1.PlayerOverviewReply.towers:type_name -> admin.v1.TowerInfo
+	7,  // 7: admin.v1.PlayerOverviewReply.gold_ledger:type_name -> admin.v1.LedgerEntry
+	7,  // 8: admin.v1.PlayerOverviewReply.diamond_ledger:type_name -> admin.v1.LedgerEntry
+	8,  // 9: admin.v1.PlayerOverviewReply.mails:type_name -> admin.v1.MailInfo
+	9,  // 10: admin.v1.PlayerOverviewReply.shop_orders:type_name -> admin.v1.ShopOrderInfo
+	10, // 11: admin.v1.PlayerOverviewReply.payment_orders:type_name -> admin.v1.PaymentOrderInfo
+	11, // 12: admin.v1.PlayerOverviewReply.risk_events:type_name -> admin.v1.RiskEventInfo
+	14, // 13: admin.v1.GrantRewardRequest.items:type_name -> admin.v1.RewardItem
+	0,  // 14: admin.v1.GrantRewardRequest.audit:type_name -> admin.v1.AuditMeta
+	14, // 15: admin.v1.GrantRewardReply.items:type_name -> admin.v1.RewardItem
+	0,  // 16: admin.v1.SendPlayerMailRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 17: admin.v1.BanAccountRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 18: admin.v1.UnbanAccountRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 19: admin.v1.KickAccountRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 20: admin.v1.MuteAccountRequest.audit:type_name -> admin.v1.AuditMeta
+	1,  // 21: admin.v1.AccountControlReply.state:type_name -> admin.v1.AccountState
+	0,  // 22: admin.v1.ListAuditLogsRequest.audit:type_name -> admin.v1.AuditMeta
+	25, // 23: admin.v1.ListAuditLogsReply.entries:type_name -> admin.v1.AuditLogEntry
+	0,  // 24: admin.v1.AdminExportAuditLogsRequest.audit:type_name -> admin.v1.AuditMeta
+	25, // 25: admin.v1.AdminAuditLogsChunk.entries:type_name -> admin.v1.AuditLogEntry
+	31, // 26: admin.v1.AdminLoginReply.profile:type_name -> admin.v1.AdminProfile
+	0,  // 27: admin.v1.AdminLogoutRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 28: admin.v1.ListAdminsRequest.audit:type_name -> admin.v1.AuditMeta
+	31, // 29: admin.v1.ListAdminsReply.admins:type_name -> admin.v1.AdminProfile
+	0,  // 30: admin.v1.CreateAdminRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 31: admin.v1.SetAdminStatusRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 32: admin.v1.SetAdminRolesRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 33: admin.v1.ResetAdminPasswordRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 34: admin.v1.ListAdminRolesRequest.audit:type_name -> admin.v1.AuditMeta
+	45, // 35: admin.v1.ListAdminRolesReply.roles:type_name -> admin.v1.AdminRoleInfo
+	0,  // 36: admin.v1.ListApprovalsRequest.audit:type_name -> admin.v1.AuditMeta
+	48, // 37: admin.v1.ListApprovalsReply.approvals:type_name -> admin.v1.ApprovalInfo
+	0,  // 38: admin.v1.GetApprovalRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 39: admin.v1.ApproveApprovalRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 40: admin.v1.RejectApprovalRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 41: admin.v1.CancelApprovalRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 42: admin.v1.AdminGetShopOrderRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 43: admin.v1.AdminCloseShopOrderRequest.audit:type_name -> admin.v1.AuditMeta
+	9,  // 44: admin.v1.AdminShopOrderActionReply.order:type_name -> admin.v1.ShopOrderInfo
+	0,  // 45: admin.v1.AdminRefundShopOrderRequest.audit:type_name -> admin.v1.AuditMeta
+	9,  // 46: admin.v1.AdminShopRefundResult.order:type_name -> admin.v1.ShopOrderInfo
+	0,  // 47: admin.v1.AdminGetPaymentOrderRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 48: admin.v1.AdminClosePaymentOrderRequest.audit:type_name -> admin.v1.AuditMeta
+	10, // 49: admin.v1.AdminPaymentOrderActionReply.order:type_name -> admin.v1.PaymentOrderInfo
+	0,  // 50: admin.v1.AdminRefundPaymentOrderRequest.audit:type_name -> admin.v1.AuditMeta
+	10, // 51: admin.v1.AdminPaymentRefundResult.order:type_name -> admin.v1.PaymentOrderInfo
+	0,  // 52: admin.v1.AdminListRefundsRequest.audit:type_name -> admin.v1.AuditMeta
+	65, // 53: admin.v1.AdminListRefundsReply.refunds:type_name -> admin.v1.AdminRefundRecord
+	0,  // 54: admin.v1.AdminListConfigsRequest.audit:type_name -> admin.v1.AuditMeta
+	68, // 55: admin.v1.AdminListConfigsReply.entries:type_name -> admin.v1.AdminConfigEntry
+	0,  // 56: admin.v1.AdminGetConfigRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 57: admin.v1.AdminListConfigVersionsRequest.audit:type_name -> admin.v1.AuditMeta
+	68, // 58: admin.v1.AdminListConfigVersionsReply.entries:type_name -> admin.v1.AdminConfigEntry
+	0,  // 59: admin.v1.AdminPublishConfigRequest.audit:type_name -> admin.v1.AuditMeta
+	0,  // 60: admin.v1.AdminRollbackConfigRequest.audit:type_name -> admin.v1.AuditMeta
+	68, // 61: admin.v1.AdminConfigPublishResult.entry:type_name -> admin.v1.AdminConfigEntry
+	12, // 62: admin.v1.Admin.GetPlayerOverview:input_type -> admin.v1.GetPlayerOverviewRequest
+	15, // 63: admin.v1.Admin.GrantReward:input_type -> admin.v1.GrantRewardRequest
+	17, // 64: admin.v1.Admin.SendMail:input_type -> admin.v1.SendPlayerMailRequest
+	19, // 65: admin.v1.Admin.BanAccount:input_type -> admin.v1.BanAccountRequest
+	20, // 66: admin.v1.Admin.UnbanAccount:input_type -> admin.v1.UnbanAccountRequest
+	21, // 67: admin.v1.Admin.KickAccount:input_type -> admin.v1.KickAccountRequest
+	22, // 68: admin.v1.Admin.MuteAccount:input_type -> admin.v1.MuteAccountRequest
+	24, // 69: admin.v1.Admin.ListAuditLogs:input_type -> admin.v1.ListAuditLogsRequest
+	29, // 70: admin.v1.Admin.ExportAuditLogs:input_type -> admin.v1.AdminExportAuditLogsRequest
+	27, // 71: admin.v1.Admin.RecordAudit:input_type -> admin.v1.RecordAuditRequest
+	32, // 72: admin.v1.Admin.AdminLogin:input_type -> admin.v1.AdminLoginRequest
+	34, // 73: admin.v1.Admin.AdminLogout:input_type -> admin.v1.AdminLogoutRequest
+	36, // 74: admin.v1.Admin.GetAdminMe:input_type -> admin.v1.GetAdminMeRequest
+	37, // 75: admin.v1.Admin.VerifyAdminSession:input_type -> admin.v1.VerifyAdminSessionRequest
+	38, // 76: admin.v1.Admin.ListAdmins:input_type -> admin.v1.ListAdminsRequest
+	40, // 77: admin.v1.Admin.CreateAdmin:input_type -> admin.v1.CreateAdminRequest
+	41, // 78: admin.v1.Admin.SetAdminStatus:input_type -> admin.v1.SetAdminStatusRequest
+	42, // 79: admin.v1.Admin.SetAdminRoles:input_type -> admin.v1.SetAdminRolesRequest
+	43, // 80: admin.v1.Admin.ResetAdminPassword:input_type -> admin.v1.ResetAdminPasswordRequest
+	46, // 81: admin.v1.Admin.ListAdminRoles:input_type -> admin.v1.ListAdminRolesRequest
+	49, // 82: admin.v1.Admin.ListApprovals:input_type -> admin.v1.ListApprovalsRequest
+	51, // 83: admin.v1.Admin.GetApproval:input_type -> admin.v1.GetApprovalRequest
+	52, // 84: admin.v1.Admin.ApproveApproval:input_type -> admin.v1.ApproveApprovalRequest
+	53, // 85: admin.v1.Admin.RejectApproval:input_type -> admin.v1.RejectApprovalRequest
+	54, // 86: admin.v1.Admin.CancelApproval:input_type -> admin.v1.CancelApprovalRequest
+	55, // 87: admin.v1.Admin.GetShopOrder:input_type -> admin.v1.AdminGetShopOrderRequest
+	56, // 88: admin.v1.Admin.CloseShopOrder:input_type -> admin.v1.AdminCloseShopOrderRequest
+	58, // 89: admin.v1.Admin.RefundShopOrder:input_type -> admin.v1.AdminRefundShopOrderRequest
+	60, // 90: admin.v1.Admin.GetPaymentOrder:input_type -> admin.v1.AdminGetPaymentOrderRequest
+	61, // 91: admin.v1.Admin.ClosePaymentOrder:input_type -> admin.v1.AdminClosePaymentOrderRequest
+	63, // 92: admin.v1.Admin.RefundPaymentOrder:input_type -> admin.v1.AdminRefundPaymentOrderRequest
+	66, // 93: admin.v1.Admin.ListRefunds:input_type -> admin.v1.AdminListRefundsRequest
+	69, // 94: admin.v1.Admin.ListConfigs:input_type -> admin.v1.AdminListConfigsRequest
+	71, // 95: admin.v1.Admin.GetConfig:input_type -> admin.v1.AdminGetConfigRequest
+	72, // 96: admin.v1.Admin.ListConfigVersions:input_type -> admin.v1.AdminListConfigVersionsRequest
+	74, // 97: admin.v1.Admin.PublishConfig:input_type -> admin.v1.AdminPublishConfigRequest
+	75, // 98: admin.v1.Admin.RollbackConfig:input_type -> admin.v1.AdminRollbackConfigRequest
+	13, // 99: admin.v1.Admin.GetPlayerOverview:output_type -> admin.v1.PlayerOverviewReply
+	16, // 100: admin.v1.Admin.GrantReward:output_type -> admin.v1.GrantRewardReply
+	18, // 101: admin.v1.Admin.SendMail:output_type -> admin.v1.SendPlayerMailReply
+	23, // 102: admin.v1.Admin.BanAccount:output_type -> admin.v1.AccountControlReply
+	23, // 103: admin.v1.Admin.UnbanAccount:output_type -> admin.v1.AccountControlReply
+	23, // 104: admin.v1.Admin.KickAccount:output_type -> admin.v1.AccountControlReply
+	23, // 105: admin.v1.Admin.MuteAccount:output_type -> admin.v1.AccountControlReply
+	26, // 106: admin.v1.Admin.ListAuditLogs:output_type -> admin.v1.ListAuditLogsReply
+	30, // 107: admin.v1.Admin.ExportAuditLogs:output_type -> admin.v1.AdminAuditLogsChunk
+	28, // 108: admin.v1.Admin.RecordAudit:output_type -> admin.v1.RecordAuditReply
+	33, // 109: admin.v1.Admin.AdminLogin:output_type -> admin.v1.AdminLoginReply
+	35, // 110: admin.v1.Admin.AdminLogout:output_type -> admin.v1.AdminLogoutReply
+	31, // 111: admin.v1.Admin.GetAdminMe:output_type -> admin.v1.AdminProfile
+	31, // 112: admin.v1.Admin.VerifyAdminSession:output_type -> admin.v1.AdminProfile
+	39, // 113: admin.v1.Admin.ListAdmins:output_type -> admin.v1.ListAdminsReply
+	31, // 114: admin.v1.Admin.CreateAdmin:output_type -> admin.v1.AdminProfile
+	31, // 115: admin.v1.Admin.SetAdminStatus:output_type -> admin.v1.AdminProfile
+	31, // 116: admin.v1.Admin.SetAdminRoles:output_type -> admin.v1.AdminProfile
+	44, // 117: admin.v1.Admin.ResetAdminPassword:output_type -> admin.v1.AdminActionReply
+	47, // 118: admin.v1.Admin.ListAdminRoles:output_type -> admin.v1.ListAdminRolesReply
+	50, // 119: admin.v1.Admin.ListApprovals:output_type -> admin.v1.ListApprovalsReply
+	48, // 120: admin.v1.Admin.GetApproval:output_type -> admin.v1.ApprovalInfo
+	48, // 121: admin.v1.Admin.ApproveApproval:output_type -> admin.v1.ApprovalInfo
+	48, // 122: admin.v1.Admin.RejectApproval:output_type -> admin.v1.ApprovalInfo
+	48, // 123: admin.v1.Admin.CancelApproval:output_type -> admin.v1.ApprovalInfo
+	9,  // 124: admin.v1.Admin.GetShopOrder:output_type -> admin.v1.ShopOrderInfo
+	57, // 125: admin.v1.Admin.CloseShopOrder:output_type -> admin.v1.AdminShopOrderActionReply
+	59, // 126: admin.v1.Admin.RefundShopOrder:output_type -> admin.v1.AdminShopRefundResult
+	10, // 127: admin.v1.Admin.GetPaymentOrder:output_type -> admin.v1.PaymentOrderInfo
+	62, // 128: admin.v1.Admin.ClosePaymentOrder:output_type -> admin.v1.AdminPaymentOrderActionReply
+	64, // 129: admin.v1.Admin.RefundPaymentOrder:output_type -> admin.v1.AdminPaymentRefundResult
+	67, // 130: admin.v1.Admin.ListRefunds:output_type -> admin.v1.AdminListRefundsReply
+	70, // 131: admin.v1.Admin.ListConfigs:output_type -> admin.v1.AdminListConfigsReply
+	68, // 132: admin.v1.Admin.GetConfig:output_type -> admin.v1.AdminConfigEntry
+	73, // 133: admin.v1.Admin.ListConfigVersions:output_type -> admin.v1.AdminListConfigVersionsReply
+	76, // 134: admin.v1.Admin.PublishConfig:output_type -> admin.v1.AdminConfigPublishResult
+	76, // 135: admin.v1.Admin.RollbackConfig:output_type -> admin.v1.AdminConfigPublishResult
+	99, // [99:136] is the sub-list for method output_type
+	62, // [62:99] is the sub-list for method input_type
+	62, // [62:62] is the sub-list for extension type_name
+	62, // [62:62] is the sub-list for extension extendee
+	0,  // [0:62] is the sub-list for field type_name
 }
 
 func init() { file_admin_v1_admin_proto_init() }
@@ -2701,7 +6791,7 @@ func file_admin_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_admin_v1_admin_proto_rawDesc), len(file_admin_v1_admin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   29,
+			NumMessages:   77,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

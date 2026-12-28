@@ -28,8 +28,30 @@ import (
 // fakeWalletClient 模拟 wallet 强一致账本，按币种扣款并在余额不足时返回 FailedPrecondition。
 type fakeWalletClient struct {
 	walletv1.WalletClient
-	balance map[int64]int64
-	calls   int
+	balance   map[int64]int64
+	calls     int
+	refunds   []*walletv1.RefundRequest
+	refundErr error
+}
+
+func (f *fakeWalletClient) Refund(_ context.Context, req *walletv1.RefundRequest, _ ...grpc.CallOption) (*walletv1.RefundReply, error) {
+	f.refunds = append(f.refunds, req)
+	if f.refundErr != nil {
+		return nil, f.refundErr
+	}
+	bal := f.balance[req.GetPlayerId()]
+	if req.GetOriginalBizType() == "shop_purchase" {
+		bal += req.GetAmount()
+	} else {
+		if bal < req.GetAmount() {
+			return nil, status.Error(codes.FailedPrecondition, "insufficient balance")
+		}
+		bal -= req.GetAmount()
+	}
+	f.balance[req.GetPlayerId()] = bal
+	return &walletv1.RefundReply{
+		PlayerId: req.GetPlayerId(), Currency: req.GetCurrency(), Balance: bal, Amount: req.GetAmount(),
+	}, nil
 }
 
 func (f *fakeWalletClient) Debit(_ context.Context, req *walletv1.DebitRequest, _ ...grpc.CallOption) (*walletv1.BalanceReply, error) {

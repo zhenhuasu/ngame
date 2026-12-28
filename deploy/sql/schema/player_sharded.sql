@@ -291,3 +291,28 @@ CREATE TABLE IF NOT EXISTS global_mail_claim (
     PRIMARY KEY (player_id, global_mail_id),
     KEY idx_global_mail_claim_claimed_at (claimed_at)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- 阶段三批次 B：商店订单整单退款单（player_sharded，按 player_id 分片）。
+-- 同一订单只允许一个退款单，同一 biz_id 幂等重试返回同一记录；
+-- 奖励默认只记录成本快照不自动回收，避免从玩家已消耗资产中扣回造成负余额。
+CREATE TABLE IF NOT EXISTS shop_refund (
+    refund_id             VARCHAR(64)  NOT NULL,
+    order_id              VARCHAR(64)  NOT NULL,
+    player_id             BIGINT       NOT NULL,
+    biz_id                VARCHAR(64)  NOT NULL,
+    amount                BIGINT       NOT NULL DEFAULT 0,
+    currency              VARCHAR(16)  NOT NULL DEFAULT 'gold',
+    status                VARCHAR(16)  NOT NULL DEFAULT 'pending',
+    previous_order_status VARCHAR(16)  NOT NULL DEFAULT '',
+    reason                VARCHAR(255) NOT NULL DEFAULT '',
+    operator              VARCHAR(64)  NOT NULL DEFAULT '',
+    approval_id           VARCHAR(64)  NOT NULL DEFAULT '',
+    reward_recovery_json  TEXT         NULL,
+    cost_json             TEXT         NULL,
+    error_message         VARCHAR(255) NOT NULL DEFAULT '',
+    created_at            DATETIME(3)  NULL,
+    updated_at            DATETIME(3)  NULL,
+    PRIMARY KEY (refund_id),
+    UNIQUE KEY idx_shop_refund_order (player_id, order_id),
+    UNIQUE KEY idx_shop_refund_biz (player_id, biz_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

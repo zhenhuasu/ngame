@@ -281,5 +281,7 @@ func toPB(o *model.Order) *paymentv1.OrderReply {
 		Channel:   o.Channel,
 		CreatedAt: o.CreatedAt.Unix(),
 		PaidAt:    o.PaidAt,
+		ItemId:    o.ItemID,
+		ItemCount: o.ItemCount,
 	}
 }

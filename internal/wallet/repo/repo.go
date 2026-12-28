@@ -25,6 +25,12 @@ var ErrInsufficient = errors.New("insufficient balance")
 // ErrUnsupportedCurrency 表示请求了账本未支持的币种。
 var ErrUnsupportedCurrency = errors.New("unsupported currency")
 
+// ErrOriginalNotFound 表示退款校验找不到对应的原始流水，拒绝凭空退款。
+var ErrOriginalNotFound = errors.New("original ledger not found")
+
+// ErrRefundAmountMismatch 表示退款金额与原流水绝对值不一致，当前仅允许整单全退。
+var ErrRefundAmountMismatch = errors.New("refund amount mismatch")
+
 // Repository 封装多币种账户与账本操作。
 type Repository struct {
 	db *gorm.DB
@@ -212,6 +218,106 @@ func (r *Repository) Debit(ctx context.Context, playerID, amount int64, bizType,
 		balance, err = r.GetBalance(ctx, playerID, currency)
 	}
 	return balance, duplicate, err
+}
+
+// Refund 依据原始流水执行整单反向记账并写入 biz_type=refund 的退款流水。
+//
+// 先在事务内读取原流水并校验金额，再插入退款流水：原流水为扣款时正向退回，
+// 原流水为入账时反向扣回，扣回余额不足会整体回滚。退款流水唯一键保证同一退款号只执行一次。
+func (r *Repository) Refund(ctx context.Context, playerID int64, originalBizType, originalBizID, refundBizID string, amount int64, currency string) (balance int64, duplicate bool, err error) {
+	if amount <= 0 {
+		return 0, false, fmt.Errorf("refund amount must be positive")
+	}
+	accountTable, ledgerTable, err := tables(currency)
+	if err != nil {
+		return 0, false, err
+	}
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var original struct {
+			Amount int64 `gorm:"column:amount"`
+		}
+		if err := tx.Table(ledgerTable).
+			Select("amount").
+			Where("player_id = ? AND biz_type = ? AND biz_id = ?", playerID, originalBizType, originalBizID).
+			Take(&original).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrOriginalNotFound
+			}
+			return err
+		}
+		if original.Amount == 0 || amount != absInt64(original.Amount) {
+			return ErrRefundAmountMismatch
+		}
+		// 原流水为负（扣款）时正向退回；原流水为正（入账）时反向扣回，绝不生成同向流水。
+		delta := -original.Amount
+		now := time.Now()
+		ledger := newLedger(ledgerTable, playerID, "refund", refundBizID, delta, now)
+		res := tx.Table(ledgerTable).Clauses(clause.OnConflict{DoNothing: true}).Create(ledger)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			duplicate = true
+			return nil
+		}
+		if err := tx.Table(accountTable).Clauses(clause.OnConflict{DoNothing: true}).
+			Create(newAccount(currency, playerID, now)).Error; err != nil {
+			return err
+		}
+		switch {
+		case delta < 0:
+			deduct := -delta
+			res := tx.Table(accountTable).
+				Where("player_id = ? AND balance >= ?", playerID, deduct).
+				Updates(map[string]any{
+					"balance":    gorm.Expr("balance - ?", deduct),
+					"updated_at": now,
+				})
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				return ErrInsufficient
+			}
+		default:
+			if err := tx.Table(accountTable).
+				Where("player_id = ?", playerID).
+				Updates(map[string]any{
+					"balance":    gorm.Expr("balance + ?", delta),
+					"updated_at": now,
+				}).Error; err != nil {
+				return err
+			}
+		}
+		var acc struct {
+			Balance int64 `gorm:"column:balance"`
+		}
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Table(accountTable).Where("player_id = ?", playerID).
+			Take(&acc).Error; err != nil {
+			return err
+		}
+		balance = acc.Balance
+		return tx.Table(ledgerTable).
+			Where("player_id = ? AND biz_type = ? AND biz_id = ?", playerID, "refund", refundBizID).
+			Update("balance_after", balance).Error
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	if duplicate {
+		// 并发命中同一退款流水时，事务内可能读不到另一事务提交后的余额，提交后重新读取。
+		balance, err = r.GetBalance(ctx, playerID, currency)
+	}
+	return balance, duplicate, err
+}
+
+// absInt64 返回 int64 绝对值，用于与原流水金额核对退款额。
+func absInt64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // insertLedger 写入流水，返回 true 表示唯一键冲突（该业务流水已处理过）。

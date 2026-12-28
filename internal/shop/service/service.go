@@ -345,6 +345,32 @@ func (s *Service) CompensateOnce(ctx context.Context) {
 		}
 	}
 
+	// charging 是扣款占位态：扣款成功但状态推进失败或进程崩溃时，由补偿循环使用同一幂等键重试。
+	charging, err := s.repo.ListStaleOrders(ctx, model.StatusCharging, createdBefore, s.cfg.CompensateBatchSize)
+	if err != nil {
+		s.logger.Error("scan stale charging shop orders", zap.Error(err))
+		metrics.ShopCompensateTotal.WithLabelValues("failed").Inc()
+	}
+	for i := range charging {
+		order := &charging[i]
+		updated, perr := s.processOrder(ctx, order.PlayerID, order.ID)
+		if perr != nil {
+			s.logger.Error("compensate charging order failed, manual check required",
+				zap.String("order_id", order.ID), zap.Int64("player_id", order.PlayerID), zap.Error(perr))
+			metrics.ShopCompensateTotal.WithLabelValues("failed").Inc()
+			if updated != nil && updated.RetryCount >= int32(s.cfg.CompensateMaxRetries) {
+				if changed, ferr := s.repo.MarkFailed(ctx, order.PlayerID, order.ID, "charge failed after retries"); ferr == nil && changed {
+					s.logger.Error("charging order marked failed, needs reconcile",
+						zap.String("order_id", order.ID), zap.Int64("player_id", order.PlayerID))
+				}
+			}
+			continue
+		}
+		if updated != nil && updated.Status == model.StatusDelivered {
+			metrics.ShopCompensateTotal.WithLabelValues("retry_deliver").Inc()
+		}
+	}
+
 	chargedBefore := now.Add(-time.Duration(s.cfg.ChargedTimeoutSeconds) * time.Second)
 	charged, err := s.repo.ListStaleOrders(ctx, model.StatusCharged, chargedBefore, s.cfg.CompensateBatchSize)
 	if err != nil {
@@ -387,9 +413,10 @@ func (s *Service) processOrder(ctx context.Context, playerID int64, orderID stri
 	// 状态机最多两次有效迁移（created→charged→delivered），循环做有界保护
 	for i := 0; i < 4; i++ {
 		switch order.Status {
-		case model.StatusDelivered, model.StatusFailed, model.StatusClosed:
+		case model.StatusDelivered, model.StatusFailed, model.StatusClosed,
+			model.StatusRefunding, model.StatusRefunded:
 			return order, nil
-		case model.StatusCreated:
+		case model.StatusCreated, model.StatusCharging:
 			if err := s.charge(ctx, order); err != nil {
 				if errors.Is(err, errInsufficientBalance) {
 					changed, merr := s.repo.MarkFailed(ctx, playerID, order.ID,
@@ -434,6 +461,21 @@ func (s *Service) processOrder(ctx context.Context, playerID int64, orderID stri
 // 价格快照为 0 的商品跳过 wallet 调用，直接推进状态机。
 // wallet.Debit 以 shop:<orderID> 为幂等键，重试不会重复扣款。
 func (s *Service) charge(ctx context.Context, order *model.Order) error {
+	// 先条件占用 charging，再发起扣款：管理端关单只接受 created，因此不会出现
+	// 扣款进行中订单被关闭导致“钱扣了单关了”的竞态；并发方推进了状态则直接返回重读。
+	if order.Status == model.StatusCreated {
+		changed, err := s.repo.MarkCharging(ctx, order.PlayerID, order.ID)
+		if err != nil {
+			return fmt.Errorf("mark charging: %w", err)
+		}
+		if !changed {
+			return nil
+		}
+		order.Status = model.StatusCharging
+	}
+	if order.Status != model.StatusCharging {
+		return nil
+	}
 	if order.Price > 0 {
 		if s.wallet == nil {
 			return fmt.Errorf("wallet client unavailable")
@@ -675,6 +717,8 @@ func toOrderReply(order *model.Order) *shopv1.OrderReply {
 		Reason:     order.Reason,
 		CreatedAt:  order.CreatedAt.Unix(),
 		UpdatedAt:  order.UpdatedAt.Unix(),
+		BizId:      order.BizID,
+		RetryCount: int32(order.RetryCount),
 	}
 }
 

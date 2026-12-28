@@ -88,6 +88,49 @@ func (s *Service) Debit(ctx context.Context, req *walletv1.DebitRequest) (*walle
 	}, nil
 }
 
+// Refund 依据原始流水执行整单反向退款，并返回退款后的余额。
+func (s *Service) Refund(ctx context.Context, req *walletv1.RefundRequest) (*walletv1.RefundReply, error) {
+	currency, err := normalizeCurrency(req.GetCurrency())
+	if err != nil {
+		return nil, err
+	}
+	if req.GetPlayerId() <= 0 || req.GetAmount() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "player_id and amount must be positive")
+	}
+	if strings.TrimSpace(req.GetOriginalBizType()) == "" || strings.TrimSpace(req.GetOriginalBizId()) == "" ||
+		strings.TrimSpace(req.GetRefundBizId()) == "" {
+		return nil, status.Error(codes.InvalidArgument, "original biz and refund biz_id required")
+	}
+	if len(req.GetOriginalBizType()) > 32 || len(req.GetOriginalBizId()) > 128 || len(req.GetRefundBizId()) > 128 {
+		return nil, status.Error(codes.InvalidArgument, "biz field too long")
+	}
+	balance, duplicate, err := s.repo.Refund(ctx, req.GetPlayerId(), req.GetOriginalBizType(),
+		req.GetOriginalBizId(), req.GetRefundBizId(), req.GetAmount(), currency)
+	switch {
+	case errors.Is(err, repo.ErrInsufficient):
+		return nil, status.Errorf(codes.FailedPrecondition, "insufficient %s balance", currency)
+	case errors.Is(err, repo.ErrOriginalNotFound):
+		return nil, status.Error(codes.FailedPrecondition, "original ledger not found")
+	case errors.Is(err, repo.ErrRefundAmountMismatch):
+		return nil, status.Error(codes.InvalidArgument, "refund amount must equal original amount")
+	case err != nil:
+		s.logger.Error("refund wallet",
+			zap.Int64("player_id", req.GetPlayerId()),
+			zap.String("currency", currency),
+			zap.String("original_biz_id", req.GetOriginalBizId()),
+			zap.String("refund_biz_id", req.GetRefundBizId()),
+			zap.Error(err))
+		return nil, status.Error(codes.Internal, "refund failed")
+	}
+	return &walletv1.RefundReply{
+		PlayerId:  req.GetPlayerId(),
+		Balance:   balance,
+		Duplicate: duplicate,
+		Currency:  currency,
+		Amount:    req.GetAmount(),
+	}, nil
+}
+
 // GetBalance 查询指定币种余额。
 func (s *Service) GetBalance(ctx context.Context, req *walletv1.GetBalanceRequest) (*walletv1.BalanceReply, error) {
 	currency, err := normalizeCurrency(req.GetCurrency())

@@ -283,6 +283,36 @@ type CircuitBreakerConfig struct {
 	MinRequests     uint32  `yaml:"min_requests"`
 }
 
+// AdminApprovalConfig 控制管理端大额操作审批阈值与强制审批范围。
+//
+// 阈值使用严格大于判断；阈值为 0 时由 admin 服务填充安全默认值。
+// RefundAlways/ConfigChangeAlways 使用指针以区分“未配置（默认开启）”与显式关闭。
+type AdminApprovalConfig struct {
+	GrantGoldThreshold    int64 `yaml:"grant_gold_threshold"`
+	GrantDiamondThreshold int64 `yaml:"grant_diamond_threshold"`
+	GrantExpThreshold     int64 `yaml:"grant_exp_threshold"`
+	GrantItemThreshold    int64 `yaml:"grant_item_threshold"`
+	RefundAlways          *bool `yaml:"refund_always"`
+	ConfigChangeAlways    *bool `yaml:"config_change_always"`
+}
+
+// AdminConfig 控制管理员会话、初始管理员与审批策略。
+type AdminConfig struct {
+	// SessionTTLHours 是管理员会话默认有效期，默认 8 小时。
+	SessionTTLHours int                 `yaml:"session_ttl_hours"`
+	Approval        AdminApprovalConfig `yaml:"approval"`
+	// BootstrapUsername / BootstrapPassword 仅在首次启动时创建 super_admin；
+	// 账号已存在时跳过，不会覆盖后续修改的密码。生产环境应通过环境变量注入密码。
+	BootstrapUsername string `yaml:"bootstrap_username"`
+	BootstrapPassword string `yaml:"bootstrap_password"`
+}
+
+// ConfigServiceConfig 控制 config 服务多副本热刷新节奏。
+type ConfigServiceConfig struct {
+	// ReloadIntervalSeconds 为轮询 config_release 的周期，默认 2 秒。
+	ReloadIntervalSeconds int `yaml:"reload_interval_seconds"`
+}
+
 // RiskConfig 风控配置。
 type RiskConfig struct {
 	Enabled    bool   `yaml:"enabled"`
@@ -326,6 +356,8 @@ type Config struct {
 	Presence       PresenceConfig       `yaml:"presence"`
 	Shop           ShopConfig           `yaml:"shop"`
 	Rank           RankConfig           `yaml:"rank"`
+	Admin          AdminConfig          `yaml:"admin"`
+	ConfigService  ConfigServiceConfig  `yaml:"config_service"`
 }
 
 // Load 从 YAML 文件加载配置，并展开其中的环境变量占位符。

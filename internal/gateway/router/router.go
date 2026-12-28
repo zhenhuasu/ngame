@@ -2,14 +2,19 @@
 package router
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
+	adminv1 "ngame/api/gen/go/admin/v1"
 	"ngame/internal/gateway/handler"
 	"ngame/internal/gateway/session"
 	"ngame/pkg/config"
@@ -69,7 +74,7 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 		r.Use(httpx.RateLimit(rps, burst))
 	}
 
-	var publicLocal, publicRedis, playerLocal, playerRedis []ratelimit.Rule
+	var publicLocal, publicRedis, playerLocal, playerRedis, adminLocal, adminRedis []ratelimit.Rule
 	if cfg.RateLimit.Enabled {
 		for _, rule := range cfg.RateLimit.Rules {
 			strategy := strings.ToLower(strings.TrimSpace(rule.Strategy))
@@ -88,13 +93,22 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 				Limit:      rule.Limit,
 				Window:     time.Duration(rule.WindowSeconds) * time.Second,
 			}
-			if rule.Dimension == "player" {
+			switch rule.Dimension {
+			case "player":
 				if strategy == "local" {
 					playerLocal = append(playerLocal, rr)
 				} else {
 					playerRedis = append(playerRedis, rr)
 				}
-			} else {
+			case "admin":
+				// admin 维度规则需要认证后的安全 key，单独挂载到管理端路由组，
+				// 不能在全局中间件阶段匹配（此时尚未注入管理员身份）。
+				if strategy == "local" {
+					adminLocal = append(adminLocal, rr)
+				} else {
+					adminRedis = append(adminRedis, rr)
+				}
+			default:
 				if strategy == "local" {
 					publicLocal = append(publicLocal, rr)
 				} else {
@@ -107,7 +121,8 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	if limiter == nil {
 		publicLocal = append(publicLocal, publicRedis...)
 		playerLocal = append(playerLocal, playerRedis...)
-		publicRedis, playerRedis = nil, nil
+		adminLocal = append(adminLocal, adminRedis...)
+		publicRedis, playerRedis, adminRedis = nil, nil, nil
 	}
 
 	localLimiter := ratelimit.NewLocalLimiter(0)
@@ -136,28 +151,72 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	// 公开接口：支付渠道回调，依赖渠道签名而非 JWT
 	api.POST("/payment/notify", h.PaymentNotify)
 
-	// 管理接口：独立的静态 Token 鉴权；未配置 token 时不注册路由
-	if cfg.Risk.AdminToken != "" {
+	// 管理接口：优先校验 break-glass 静态 X-Admin-Token，否则校验管理员会话 token。
+	// 只要配置了静态 token 或存在 admin 下游客户端就注册路由，保证阶段三批次 B 的登录/会话能力可用。
+	if cfg.Risk.AdminToken != "" || h.Admin != nil {
+		// 登录接口必须公开：不能在认证中间件之后，否则无法签发首个会话 token。
+		if h.Admin != nil {
+			api.POST("/admin/login", h.AdminLogin)
+		}
 		admin := api.Group("/admin")
-		admin.Use(adminToken(cfg.Risk.AdminToken))
-		admin.GET("/risk-events", h.ListRiskEvents)
-		admin.GET("/presence/online", h.GetPresenceStats)
+		admin.Use(adminAuth(cfg.Risk.AdminToken, h.Admin))
+		if len(adminLocal) > 0 {
+			admin.Use(ratelimit.LocalGinMiddleware(localLimiter, adminLocal))
+		}
+		if limiter != nil && len(adminRedis) > 0 {
+			admin.Use(ratelimit.GinMiddleware(limiter, adminRedis))
+		}
+		// 当前管理员会话：登出与资料查询只需已认证，不额外要求权限点。
+		admin.POST("/logout", h.AdminLogout)
+		admin.GET("/me", h.GetAdminMe)
+		// 风险/在线运维查询与赛季运维
+		admin.GET("/risk-events", requirePerm("ops:read"), h.ListRiskEvents)
+		admin.GET("/presence/online", requirePerm("ops:read"), h.GetPresenceStats)
 		// 阶段二批次 3：全服邮件与公告创建（写操作记录审计日志）
-		admin.POST("/global-mails", h.CreateGlobalMail)
-		admin.POST("/announcements", h.CreateAnnouncement)
+		admin.POST("/global-mails", requirePerm("player:mail"), h.CreateGlobalMail)
+		admin.POST("/announcements", requirePerm("player:mail"), h.CreateAnnouncement)
 		// 阶段二批次 4：赛季配置创建、状态启停与手动结算（写操作记录审计日志）
-		admin.POST("/rank/seasons", h.CreateRankSeason)
-		admin.POST("/rank/seasons/:season_id/status", h.UpdateRankSeasonStatus)
-		admin.POST("/rank/seasons/:season_id/settle", h.SettleRankSeason)
+		admin.POST("/rank/seasons", requirePerm("ops:write"), h.CreateRankSeason)
+		admin.POST("/rank/seasons/:season_id/status", requirePerm("ops:write"), h.UpdateRankSeasonStatus)
+		admin.POST("/rank/seasons/:season_id/settle", requirePerm("ops:write"), h.SettleRankSeason)
 		// 阶段三批次 A：GM 后台玩家总览、发奖/发邮件、账号控制与审计查询
-		admin.GET("/players/:player_id", h.GetAdminPlayerOverview)
-		admin.POST("/players/:player_id/rewards", h.GrantAdminReward)
-		admin.POST("/players/:player_id/mails", h.SendAdminMail)
-		admin.POST("/players/:player_id/ban", h.BanAdminPlayer)
-		admin.POST("/players/:player_id/unban", h.UnbanAdminPlayer)
-		admin.POST("/players/:player_id/kick", h.KickAdminPlayer)
-		admin.POST("/players/:player_id/mute", h.MuteAdminPlayer)
-		admin.GET("/audit-logs", h.ListAdminAuditLogs)
+		admin.GET("/players/:player_id", requirePerm("player:read"), h.GetAdminPlayerOverview)
+		admin.POST("/players/:player_id/rewards", requirePerm("player:reward"), h.GrantAdminReward)
+		admin.POST("/players/:player_id/mails", requirePerm("player:mail"), h.SendAdminMail)
+		admin.POST("/players/:player_id/ban", requirePerm("player:account"), h.BanAdminPlayer)
+		admin.POST("/players/:player_id/unban", requirePerm("player:account"), h.UnbanAdminPlayer)
+		admin.POST("/players/:player_id/kick", requirePerm("player:account"), h.KickAdminPlayer)
+		admin.POST("/players/:player_id/mute", requirePerm("player:account"), h.MuteAdminPlayer)
+		admin.GET("/audit-logs", requirePerm("audit:read"), h.ListAdminAuditLogs)
+		admin.GET("/audit-logs/export", requirePerm("audit:export"), h.ExportAdminAuditLogs)
+		// 阶段三批次 B：RBAC 管理员与角色管理
+		admin.GET("/admins", requirePerm("rbac:manage"), h.ListAdminAdmins)
+		admin.POST("/admins", requirePerm("rbac:manage"), h.CreateAdmin)
+		admin.POST("/admins/:admin_id/status", requirePerm("rbac:manage"), h.SetAdminStatus)
+		admin.POST("/admins/:admin_id/roles", requirePerm("rbac:manage"), h.SetAdminRoles)
+		admin.POST("/admins/:admin_id/reset-password", requirePerm("rbac:manage"), h.ResetAdminPassword)
+		admin.GET("/roles", requirePerm("rbac:manage"), h.ListAdminRoles)
+		// 阶段三批次 B：大额/高风险操作审批
+		admin.GET("/approvals", requirePerm("approval:read"), h.ListAdminApprovals)
+		admin.GET("/approvals/:approval_id", requirePerm("approval:read"), h.GetAdminApproval)
+		admin.POST("/approvals/:approval_id/approve", requirePerm("approval:review"), h.ApproveAdminApproval)
+		admin.POST("/approvals/:approval_id/reject", requirePerm("approval:review"), h.RejectAdminApproval)
+		// 取消允许申请人操作，因此只要求审批读权限；服务端会校验申请人与审批权限。
+		admin.POST("/approvals/:approval_id/cancel", requirePerm("approval:read"), h.CancelAdminApproval)
+		// 阶段三批次 B：商店/充值订单关单退款与退款单查询
+		admin.GET("/shop/orders/:order_id", requirePerm("order:read"), h.GetAdminShopOrder)
+		admin.POST("/shop/orders/:order_id/close", requirePerm("order:close"), h.CloseAdminShopOrder)
+		admin.POST("/shop/orders/:order_id/refund", requirePerm("order:refund"), h.RefundAdminShopOrder)
+		admin.GET("/payment/orders/:order_id", requirePerm("order:read"), h.GetAdminPaymentOrder)
+		admin.POST("/payment/orders/:order_id/close", requirePerm("order:close"), h.CloseAdminPaymentOrder)
+		admin.POST("/payment/orders/:order_id/refund", requirePerm("order:refund"), h.RefundAdminPaymentOrder)
+		admin.GET("/refunds", requirePerm("order:read"), h.ListAdminRefunds)
+		// 阶段三批次 B：配置查询、版本历史、发布与回滚
+		admin.GET("/configs", requirePerm("config:read"), h.ListAdminConfigs)
+		admin.GET("/configs/:config_type/:config_key", requirePerm("config:read"), h.GetAdminConfig)
+		admin.GET("/configs/:config_type/:config_key/versions", requirePerm("config:read"), h.ListAdminConfigVersions)
+		admin.POST("/configs/:config_type/:config_key/publish", requirePerm("config:write"), h.PublishAdminConfig)
+		admin.POST("/configs/:config_type/:config_key/rollback", requirePerm("config:write"), h.RollbackAdminConfig)
 	}
 
 	// 需要登录的接口：启用会话版本校验时在 JWT 解析后比对账号当前版本/封禁状态
@@ -218,14 +277,89 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	return r
 }
 
-// adminToken 校验管理端静态密钥，使用恒定时间比较避免时序侧信道。
-func adminToken(expected string) gin.HandlerFunc {
+// adminAuth 校验管理端请求：优先支持 break-glass 静态 X-Admin-Token，其次校验管理员会话 token。
+//
+// 认证成功后向 gin.Context 注入真实管理员 ID/用户名/权限集合与安全限流 key，
+// 供 handler 透传审计身份和 admin 维度限流使用；不会把明文 token 写入上下文。
+func adminAuth(expectedStatic string, adminClient adminv1.AdminClient) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		got := c.GetHeader("X-Admin-Token")
-		if got == "" || subtle.ConstantTimeCompare([]byte(got), []byte(expected)) != 1 {
-			httpx.Abort(c, http.StatusUnauthorized, errcode.Unauthorized, "admin token required")
+		staticHeader := c.GetHeader("X-Admin-Token")
+		if staticHeader != "" {
+			// 静态 token 一旦出现就只按 break-glass 校验，错误时立即拒绝，不回退到会话 token。
+			if expectedStatic == "" || subtle.ConstantTimeCompare([]byte(staticHeader), []byte(expectedStatic)) != 1 {
+				httpx.Abort(c, http.StatusUnauthorized, errcode.Unauthorized, "admin token required")
+				return
+			}
+			c.Set(httpx.ContextAdminID, int64(0))
+			c.Set(httpx.ContextAdminUsername, "admin_token")
+			c.Set(httpx.ContextAdminPermissions, []string{"*"})
+			c.Set(httpx.ContextAdminStatic, true)
+			c.Set(httpx.ContextAdminKey, "static:admin_token")
+			c.Next()
 			return
 		}
+
+		token := handler.AdminBearerToken(c)
+		if token == "" {
+			httpx.Abort(c, http.StatusUnauthorized, errcode.Unauthorized, "admin authentication required")
+			return
+		}
+		if adminClient == nil {
+			httpx.Abort(c, http.StatusServiceUnavailable, errcode.Internal, "admin service unavailable")
+			return
+		}
+		profile, err := adminClient.VerifyAdminSession(c.Request.Context(), &adminv1.VerifyAdminSessionRequest{Token: token})
+		if err != nil {
+			abortAdminAuthError(c, err)
+			return
+		}
+		if profile == nil || profile.GetId() <= 0 || profile.GetStatus() != "active" {
+			httpx.Abort(c, http.StatusUnauthorized, errcode.Unauthorized, "admin session invalid")
+			return
+		}
+		// 限流 key 仅使用管理员 ID 与 token 哈希前缀，避免明文 token 进入指标或日志。
+		tokenHash := sha256.Sum256([]byte(token))
+		c.Set(httpx.ContextAdminID, profile.GetId())
+		c.Set(httpx.ContextAdminUsername, profile.GetUsername())
+		c.Set(httpx.ContextAdminPermissions, profile.GetPermissions())
+		c.Set(httpx.ContextAdminStatic, false)
+		c.Set(httpx.ContextAdminKey, fmt.Sprintf("%d:%x", profile.GetId(), tokenHash[:8]))
 		c.Next()
+	}
+}
+
+// abortAdminAuthError 把会话校验的 gRPC 错误映射为 HTTP 鉴权/可用性响应。
+func abortAdminAuthError(c *gin.Context, err error) {
+	st, ok := status.FromError(err)
+	if ok {
+		switch st.Code() {
+		case codes.Unauthenticated, codes.InvalidArgument:
+			httpx.Abort(c, http.StatusUnauthorized, errcode.Unauthorized, "admin session invalid")
+			return
+		case codes.PermissionDenied:
+			httpx.Abort(c, http.StatusForbidden, errcode.Forbidden, st.Message())
+			return
+		case codes.Unavailable:
+			httpx.Abort(c, http.StatusServiceUnavailable, errcode.Internal, "admin service unavailable")
+			return
+		}
+	}
+	httpx.Abort(c, http.StatusServiceUnavailable, errcode.Internal, "admin service unavailable")
+}
+
+// requirePerm 校验当前管理员是否具备路由所需权限点；静态 break-glass token 与 "*" 视为全权限。
+func requirePerm(required string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if httpx.IsAdminStatic(c) {
+			c.Next()
+			return
+		}
+		for _, p := range httpx.AdminPermissions(c) {
+			if p == "*" || p == required {
+				c.Next()
+				return
+			}
+		}
+		httpx.Abort(c, http.StatusForbidden, errcode.Forbidden, "permission "+required+" required")
 	}
 }

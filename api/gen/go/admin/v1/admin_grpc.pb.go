@@ -19,15 +19,43 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Admin_GetPlayerOverview_FullMethodName = "/admin.v1.Admin/GetPlayerOverview"
-	Admin_GrantReward_FullMethodName       = "/admin.v1.Admin/GrantReward"
-	Admin_SendMail_FullMethodName          = "/admin.v1.Admin/SendMail"
-	Admin_BanAccount_FullMethodName        = "/admin.v1.Admin/BanAccount"
-	Admin_UnbanAccount_FullMethodName      = "/admin.v1.Admin/UnbanAccount"
-	Admin_KickAccount_FullMethodName       = "/admin.v1.Admin/KickAccount"
-	Admin_MuteAccount_FullMethodName       = "/admin.v1.Admin/MuteAccount"
-	Admin_ListAuditLogs_FullMethodName     = "/admin.v1.Admin/ListAuditLogs"
-	Admin_RecordAudit_FullMethodName       = "/admin.v1.Admin/RecordAudit"
+	Admin_GetPlayerOverview_FullMethodName  = "/admin.v1.Admin/GetPlayerOverview"
+	Admin_GrantReward_FullMethodName        = "/admin.v1.Admin/GrantReward"
+	Admin_SendMail_FullMethodName           = "/admin.v1.Admin/SendMail"
+	Admin_BanAccount_FullMethodName         = "/admin.v1.Admin/BanAccount"
+	Admin_UnbanAccount_FullMethodName       = "/admin.v1.Admin/UnbanAccount"
+	Admin_KickAccount_FullMethodName        = "/admin.v1.Admin/KickAccount"
+	Admin_MuteAccount_FullMethodName        = "/admin.v1.Admin/MuteAccount"
+	Admin_ListAuditLogs_FullMethodName      = "/admin.v1.Admin/ListAuditLogs"
+	Admin_ExportAuditLogs_FullMethodName    = "/admin.v1.Admin/ExportAuditLogs"
+	Admin_RecordAudit_FullMethodName        = "/admin.v1.Admin/RecordAudit"
+	Admin_AdminLogin_FullMethodName         = "/admin.v1.Admin/AdminLogin"
+	Admin_AdminLogout_FullMethodName        = "/admin.v1.Admin/AdminLogout"
+	Admin_GetAdminMe_FullMethodName         = "/admin.v1.Admin/GetAdminMe"
+	Admin_VerifyAdminSession_FullMethodName = "/admin.v1.Admin/VerifyAdminSession"
+	Admin_ListAdmins_FullMethodName         = "/admin.v1.Admin/ListAdmins"
+	Admin_CreateAdmin_FullMethodName        = "/admin.v1.Admin/CreateAdmin"
+	Admin_SetAdminStatus_FullMethodName     = "/admin.v1.Admin/SetAdminStatus"
+	Admin_SetAdminRoles_FullMethodName      = "/admin.v1.Admin/SetAdminRoles"
+	Admin_ResetAdminPassword_FullMethodName = "/admin.v1.Admin/ResetAdminPassword"
+	Admin_ListAdminRoles_FullMethodName     = "/admin.v1.Admin/ListAdminRoles"
+	Admin_ListApprovals_FullMethodName      = "/admin.v1.Admin/ListApprovals"
+	Admin_GetApproval_FullMethodName        = "/admin.v1.Admin/GetApproval"
+	Admin_ApproveApproval_FullMethodName    = "/admin.v1.Admin/ApproveApproval"
+	Admin_RejectApproval_FullMethodName     = "/admin.v1.Admin/RejectApproval"
+	Admin_CancelApproval_FullMethodName     = "/admin.v1.Admin/CancelApproval"
+	Admin_GetShopOrder_FullMethodName       = "/admin.v1.Admin/GetShopOrder"
+	Admin_CloseShopOrder_FullMethodName     = "/admin.v1.Admin/CloseShopOrder"
+	Admin_RefundShopOrder_FullMethodName    = "/admin.v1.Admin/RefundShopOrder"
+	Admin_GetPaymentOrder_FullMethodName    = "/admin.v1.Admin/GetPaymentOrder"
+	Admin_ClosePaymentOrder_FullMethodName  = "/admin.v1.Admin/ClosePaymentOrder"
+	Admin_RefundPaymentOrder_FullMethodName = "/admin.v1.Admin/RefundPaymentOrder"
+	Admin_ListRefunds_FullMethodName        = "/admin.v1.Admin/ListRefunds"
+	Admin_ListConfigs_FullMethodName        = "/admin.v1.Admin/ListConfigs"
+	Admin_GetConfig_FullMethodName          = "/admin.v1.Admin/GetConfig"
+	Admin_ListConfigVersions_FullMethodName = "/admin.v1.Admin/ListConfigVersions"
+	Admin_PublishConfig_FullMethodName      = "/admin.v1.Admin/PublishConfig"
+	Admin_RollbackConfig_FullMethodName     = "/admin.v1.Admin/RollbackConfig"
 )
 
 // AdminClient is the client API for Admin service.
@@ -47,8 +75,41 @@ type AdminClient interface {
 	KickAccount(ctx context.Context, in *KickAccountRequest, opts ...grpc.CallOption) (*AccountControlReply, error)
 	MuteAccount(ctx context.Context, in *MuteAccountRequest, opts ...grpc.CallOption) (*AccountControlReply, error)
 	ListAuditLogs(ctx context.Context, in *ListAuditLogsRequest, opts ...grpc.CallOption) (*ListAuditLogsReply, error)
+	// ExportAuditLogs 以服务端流分页返回导出数据，网关负责流式写出 CSV。
+	ExportAuditLogs(ctx context.Context, in *AdminExportAuditLogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AdminAuditLogsChunk], error)
 	// RecordAudit 供网关既有管理端写操作补充落库审计；审计写入失败不改变业务结果。
 	RecordAudit(ctx context.Context, in *RecordAuditRequest, opts ...grpc.CallOption) (*RecordAuditReply, error)
+	// 管理员账号与 RBAC。
+	AdminLogin(ctx context.Context, in *AdminLoginRequest, opts ...grpc.CallOption) (*AdminLoginReply, error)
+	AdminLogout(ctx context.Context, in *AdminLogoutRequest, opts ...grpc.CallOption) (*AdminLogoutReply, error)
+	GetAdminMe(ctx context.Context, in *GetAdminMeRequest, opts ...grpc.CallOption) (*AdminProfile, error)
+	VerifyAdminSession(ctx context.Context, in *VerifyAdminSessionRequest, opts ...grpc.CallOption) (*AdminProfile, error)
+	ListAdmins(ctx context.Context, in *ListAdminsRequest, opts ...grpc.CallOption) (*ListAdminsReply, error)
+	CreateAdmin(ctx context.Context, in *CreateAdminRequest, opts ...grpc.CallOption) (*AdminProfile, error)
+	SetAdminStatus(ctx context.Context, in *SetAdminStatusRequest, opts ...grpc.CallOption) (*AdminProfile, error)
+	SetAdminRoles(ctx context.Context, in *SetAdminRolesRequest, opts ...grpc.CallOption) (*AdminProfile, error)
+	ResetAdminPassword(ctx context.Context, in *ResetAdminPasswordRequest, opts ...grpc.CallOption) (*AdminActionReply, error)
+	ListAdminRoles(ctx context.Context, in *ListAdminRolesRequest, opts ...grpc.CallOption) (*ListAdminRolesReply, error)
+	// 大额操作审批。
+	ListApprovals(ctx context.Context, in *ListApprovalsRequest, opts ...grpc.CallOption) (*ListApprovalsReply, error)
+	GetApproval(ctx context.Context, in *GetApprovalRequest, opts ...grpc.CallOption) (*ApprovalInfo, error)
+	ApproveApproval(ctx context.Context, in *ApproveApprovalRequest, opts ...grpc.CallOption) (*ApprovalInfo, error)
+	RejectApproval(ctx context.Context, in *RejectApprovalRequest, opts ...grpc.CallOption) (*ApprovalInfo, error)
+	CancelApproval(ctx context.Context, in *CancelApprovalRequest, opts ...grpc.CallOption) (*ApprovalInfo, error)
+	// 订单关单、退款与退款单查询。
+	GetShopOrder(ctx context.Context, in *AdminGetShopOrderRequest, opts ...grpc.CallOption) (*ShopOrderInfo, error)
+	CloseShopOrder(ctx context.Context, in *AdminCloseShopOrderRequest, opts ...grpc.CallOption) (*AdminShopOrderActionReply, error)
+	RefundShopOrder(ctx context.Context, in *AdminRefundShopOrderRequest, opts ...grpc.CallOption) (*AdminShopRefundResult, error)
+	GetPaymentOrder(ctx context.Context, in *AdminGetPaymentOrderRequest, opts ...grpc.CallOption) (*PaymentOrderInfo, error)
+	ClosePaymentOrder(ctx context.Context, in *AdminClosePaymentOrderRequest, opts ...grpc.CallOption) (*AdminPaymentOrderActionReply, error)
+	RefundPaymentOrder(ctx context.Context, in *AdminRefundPaymentOrderRequest, opts ...grpc.CallOption) (*AdminPaymentRefundResult, error)
+	ListRefunds(ctx context.Context, in *AdminListRefundsRequest, opts ...grpc.CallOption) (*AdminListRefundsReply, error)
+	// 配置查询、发布与回滚。
+	ListConfigs(ctx context.Context, in *AdminListConfigsRequest, opts ...grpc.CallOption) (*AdminListConfigsReply, error)
+	GetConfig(ctx context.Context, in *AdminGetConfigRequest, opts ...grpc.CallOption) (*AdminConfigEntry, error)
+	ListConfigVersions(ctx context.Context, in *AdminListConfigVersionsRequest, opts ...grpc.CallOption) (*AdminListConfigVersionsReply, error)
+	PublishConfig(ctx context.Context, in *AdminPublishConfigRequest, opts ...grpc.CallOption) (*AdminConfigPublishResult, error)
+	RollbackConfig(ctx context.Context, in *AdminRollbackConfigRequest, opts ...grpc.CallOption) (*AdminConfigPublishResult, error)
 }
 
 type adminClient struct {
@@ -139,10 +200,299 @@ func (c *adminClient) ListAuditLogs(ctx context.Context, in *ListAuditLogsReques
 	return out, nil
 }
 
+func (c *adminClient) ExportAuditLogs(ctx context.Context, in *AdminExportAuditLogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AdminAuditLogsChunk], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Admin_ServiceDesc.Streams[0], Admin_ExportAuditLogs_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[AdminExportAuditLogsRequest, AdminAuditLogsChunk]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Admin_ExportAuditLogsClient = grpc.ServerStreamingClient[AdminAuditLogsChunk]
+
 func (c *adminClient) RecordAudit(ctx context.Context, in *RecordAuditRequest, opts ...grpc.CallOption) (*RecordAuditReply, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecordAuditReply)
 	err := c.cc.Invoke(ctx, Admin_RecordAudit_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) AdminLogin(ctx context.Context, in *AdminLoginRequest, opts ...grpc.CallOption) (*AdminLoginReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminLoginReply)
+	err := c.cc.Invoke(ctx, Admin_AdminLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) AdminLogout(ctx context.Context, in *AdminLogoutRequest, opts ...grpc.CallOption) (*AdminLogoutReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminLogoutReply)
+	err := c.cc.Invoke(ctx, Admin_AdminLogout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetAdminMe(ctx context.Context, in *GetAdminMeRequest, opts ...grpc.CallOption) (*AdminProfile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminProfile)
+	err := c.cc.Invoke(ctx, Admin_GetAdminMe_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) VerifyAdminSession(ctx context.Context, in *VerifyAdminSessionRequest, opts ...grpc.CallOption) (*AdminProfile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminProfile)
+	err := c.cc.Invoke(ctx, Admin_VerifyAdminSession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ListAdmins(ctx context.Context, in *ListAdminsRequest, opts ...grpc.CallOption) (*ListAdminsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAdminsReply)
+	err := c.cc.Invoke(ctx, Admin_ListAdmins_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) CreateAdmin(ctx context.Context, in *CreateAdminRequest, opts ...grpc.CallOption) (*AdminProfile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminProfile)
+	err := c.cc.Invoke(ctx, Admin_CreateAdmin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) SetAdminStatus(ctx context.Context, in *SetAdminStatusRequest, opts ...grpc.CallOption) (*AdminProfile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminProfile)
+	err := c.cc.Invoke(ctx, Admin_SetAdminStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) SetAdminRoles(ctx context.Context, in *SetAdminRolesRequest, opts ...grpc.CallOption) (*AdminProfile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminProfile)
+	err := c.cc.Invoke(ctx, Admin_SetAdminRoles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ResetAdminPassword(ctx context.Context, in *ResetAdminPasswordRequest, opts ...grpc.CallOption) (*AdminActionReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminActionReply)
+	err := c.cc.Invoke(ctx, Admin_ResetAdminPassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ListAdminRoles(ctx context.Context, in *ListAdminRolesRequest, opts ...grpc.CallOption) (*ListAdminRolesReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAdminRolesReply)
+	err := c.cc.Invoke(ctx, Admin_ListAdminRoles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ListApprovals(ctx context.Context, in *ListApprovalsRequest, opts ...grpc.CallOption) (*ListApprovalsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListApprovalsReply)
+	err := c.cc.Invoke(ctx, Admin_ListApprovals_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetApproval(ctx context.Context, in *GetApprovalRequest, opts ...grpc.CallOption) (*ApprovalInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApprovalInfo)
+	err := c.cc.Invoke(ctx, Admin_GetApproval_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ApproveApproval(ctx context.Context, in *ApproveApprovalRequest, opts ...grpc.CallOption) (*ApprovalInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApprovalInfo)
+	err := c.cc.Invoke(ctx, Admin_ApproveApproval_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) RejectApproval(ctx context.Context, in *RejectApprovalRequest, opts ...grpc.CallOption) (*ApprovalInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApprovalInfo)
+	err := c.cc.Invoke(ctx, Admin_RejectApproval_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) CancelApproval(ctx context.Context, in *CancelApprovalRequest, opts ...grpc.CallOption) (*ApprovalInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApprovalInfo)
+	err := c.cc.Invoke(ctx, Admin_CancelApproval_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetShopOrder(ctx context.Context, in *AdminGetShopOrderRequest, opts ...grpc.CallOption) (*ShopOrderInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ShopOrderInfo)
+	err := c.cc.Invoke(ctx, Admin_GetShopOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) CloseShopOrder(ctx context.Context, in *AdminCloseShopOrderRequest, opts ...grpc.CallOption) (*AdminShopOrderActionReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminShopOrderActionReply)
+	err := c.cc.Invoke(ctx, Admin_CloseShopOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) RefundShopOrder(ctx context.Context, in *AdminRefundShopOrderRequest, opts ...grpc.CallOption) (*AdminShopRefundResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminShopRefundResult)
+	err := c.cc.Invoke(ctx, Admin_RefundShopOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetPaymentOrder(ctx context.Context, in *AdminGetPaymentOrderRequest, opts ...grpc.CallOption) (*PaymentOrderInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PaymentOrderInfo)
+	err := c.cc.Invoke(ctx, Admin_GetPaymentOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ClosePaymentOrder(ctx context.Context, in *AdminClosePaymentOrderRequest, opts ...grpc.CallOption) (*AdminPaymentOrderActionReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminPaymentOrderActionReply)
+	err := c.cc.Invoke(ctx, Admin_ClosePaymentOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) RefundPaymentOrder(ctx context.Context, in *AdminRefundPaymentOrderRequest, opts ...grpc.CallOption) (*AdminPaymentRefundResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminPaymentRefundResult)
+	err := c.cc.Invoke(ctx, Admin_RefundPaymentOrder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ListRefunds(ctx context.Context, in *AdminListRefundsRequest, opts ...grpc.CallOption) (*AdminListRefundsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListRefundsReply)
+	err := c.cc.Invoke(ctx, Admin_ListRefunds_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ListConfigs(ctx context.Context, in *AdminListConfigsRequest, opts ...grpc.CallOption) (*AdminListConfigsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListConfigsReply)
+	err := c.cc.Invoke(ctx, Admin_ListConfigs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) GetConfig(ctx context.Context, in *AdminGetConfigRequest, opts ...grpc.CallOption) (*AdminConfigEntry, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminConfigEntry)
+	err := c.cc.Invoke(ctx, Admin_GetConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) ListConfigVersions(ctx context.Context, in *AdminListConfigVersionsRequest, opts ...grpc.CallOption) (*AdminListConfigVersionsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListConfigVersionsReply)
+	err := c.cc.Invoke(ctx, Admin_ListConfigVersions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) PublishConfig(ctx context.Context, in *AdminPublishConfigRequest, opts ...grpc.CallOption) (*AdminConfigPublishResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminConfigPublishResult)
+	err := c.cc.Invoke(ctx, Admin_PublishConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) RollbackConfig(ctx context.Context, in *AdminRollbackConfigRequest, opts ...grpc.CallOption) (*AdminConfigPublishResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminConfigPublishResult)
+	err := c.cc.Invoke(ctx, Admin_RollbackConfig_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -166,8 +516,41 @@ type AdminServer interface {
 	KickAccount(context.Context, *KickAccountRequest) (*AccountControlReply, error)
 	MuteAccount(context.Context, *MuteAccountRequest) (*AccountControlReply, error)
 	ListAuditLogs(context.Context, *ListAuditLogsRequest) (*ListAuditLogsReply, error)
+	// ExportAuditLogs 以服务端流分页返回导出数据，网关负责流式写出 CSV。
+	ExportAuditLogs(*AdminExportAuditLogsRequest, grpc.ServerStreamingServer[AdminAuditLogsChunk]) error
 	// RecordAudit 供网关既有管理端写操作补充落库审计；审计写入失败不改变业务结果。
 	RecordAudit(context.Context, *RecordAuditRequest) (*RecordAuditReply, error)
+	// 管理员账号与 RBAC。
+	AdminLogin(context.Context, *AdminLoginRequest) (*AdminLoginReply, error)
+	AdminLogout(context.Context, *AdminLogoutRequest) (*AdminLogoutReply, error)
+	GetAdminMe(context.Context, *GetAdminMeRequest) (*AdminProfile, error)
+	VerifyAdminSession(context.Context, *VerifyAdminSessionRequest) (*AdminProfile, error)
+	ListAdmins(context.Context, *ListAdminsRequest) (*ListAdminsReply, error)
+	CreateAdmin(context.Context, *CreateAdminRequest) (*AdminProfile, error)
+	SetAdminStatus(context.Context, *SetAdminStatusRequest) (*AdminProfile, error)
+	SetAdminRoles(context.Context, *SetAdminRolesRequest) (*AdminProfile, error)
+	ResetAdminPassword(context.Context, *ResetAdminPasswordRequest) (*AdminActionReply, error)
+	ListAdminRoles(context.Context, *ListAdminRolesRequest) (*ListAdminRolesReply, error)
+	// 大额操作审批。
+	ListApprovals(context.Context, *ListApprovalsRequest) (*ListApprovalsReply, error)
+	GetApproval(context.Context, *GetApprovalRequest) (*ApprovalInfo, error)
+	ApproveApproval(context.Context, *ApproveApprovalRequest) (*ApprovalInfo, error)
+	RejectApproval(context.Context, *RejectApprovalRequest) (*ApprovalInfo, error)
+	CancelApproval(context.Context, *CancelApprovalRequest) (*ApprovalInfo, error)
+	// 订单关单、退款与退款单查询。
+	GetShopOrder(context.Context, *AdminGetShopOrderRequest) (*ShopOrderInfo, error)
+	CloseShopOrder(context.Context, *AdminCloseShopOrderRequest) (*AdminShopOrderActionReply, error)
+	RefundShopOrder(context.Context, *AdminRefundShopOrderRequest) (*AdminShopRefundResult, error)
+	GetPaymentOrder(context.Context, *AdminGetPaymentOrderRequest) (*PaymentOrderInfo, error)
+	ClosePaymentOrder(context.Context, *AdminClosePaymentOrderRequest) (*AdminPaymentOrderActionReply, error)
+	RefundPaymentOrder(context.Context, *AdminRefundPaymentOrderRequest) (*AdminPaymentRefundResult, error)
+	ListRefunds(context.Context, *AdminListRefundsRequest) (*AdminListRefundsReply, error)
+	// 配置查询、发布与回滚。
+	ListConfigs(context.Context, *AdminListConfigsRequest) (*AdminListConfigsReply, error)
+	GetConfig(context.Context, *AdminGetConfigRequest) (*AdminConfigEntry, error)
+	ListConfigVersions(context.Context, *AdminListConfigVersionsRequest) (*AdminListConfigVersionsReply, error)
+	PublishConfig(context.Context, *AdminPublishConfigRequest) (*AdminConfigPublishResult, error)
+	RollbackConfig(context.Context, *AdminRollbackConfigRequest) (*AdminConfigPublishResult, error)
 	mustEmbedUnimplementedAdminServer()
 }
 
@@ -202,8 +585,92 @@ func (UnimplementedAdminServer) MuteAccount(context.Context, *MuteAccountRequest
 func (UnimplementedAdminServer) ListAuditLogs(context.Context, *ListAuditLogsRequest) (*ListAuditLogsReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAuditLogs not implemented")
 }
+func (UnimplementedAdminServer) ExportAuditLogs(*AdminExportAuditLogsRequest, grpc.ServerStreamingServer[AdminAuditLogsChunk]) error {
+	return status.Error(codes.Unimplemented, "method ExportAuditLogs not implemented")
+}
 func (UnimplementedAdminServer) RecordAudit(context.Context, *RecordAuditRequest) (*RecordAuditReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordAudit not implemented")
+}
+func (UnimplementedAdminServer) AdminLogin(context.Context, *AdminLoginRequest) (*AdminLoginReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdminLogin not implemented")
+}
+func (UnimplementedAdminServer) AdminLogout(context.Context, *AdminLogoutRequest) (*AdminLogoutReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdminLogout not implemented")
+}
+func (UnimplementedAdminServer) GetAdminMe(context.Context, *GetAdminMeRequest) (*AdminProfile, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAdminMe not implemented")
+}
+func (UnimplementedAdminServer) VerifyAdminSession(context.Context, *VerifyAdminSessionRequest) (*AdminProfile, error) {
+	return nil, status.Error(codes.Unimplemented, "method VerifyAdminSession not implemented")
+}
+func (UnimplementedAdminServer) ListAdmins(context.Context, *ListAdminsRequest) (*ListAdminsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAdmins not implemented")
+}
+func (UnimplementedAdminServer) CreateAdmin(context.Context, *CreateAdminRequest) (*AdminProfile, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateAdmin not implemented")
+}
+func (UnimplementedAdminServer) SetAdminStatus(context.Context, *SetAdminStatusRequest) (*AdminProfile, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetAdminStatus not implemented")
+}
+func (UnimplementedAdminServer) SetAdminRoles(context.Context, *SetAdminRolesRequest) (*AdminProfile, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetAdminRoles not implemented")
+}
+func (UnimplementedAdminServer) ResetAdminPassword(context.Context, *ResetAdminPasswordRequest) (*AdminActionReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResetAdminPassword not implemented")
+}
+func (UnimplementedAdminServer) ListAdminRoles(context.Context, *ListAdminRolesRequest) (*ListAdminRolesReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAdminRoles not implemented")
+}
+func (UnimplementedAdminServer) ListApprovals(context.Context, *ListApprovalsRequest) (*ListApprovalsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListApprovals not implemented")
+}
+func (UnimplementedAdminServer) GetApproval(context.Context, *GetApprovalRequest) (*ApprovalInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetApproval not implemented")
+}
+func (UnimplementedAdminServer) ApproveApproval(context.Context, *ApproveApprovalRequest) (*ApprovalInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApproveApproval not implemented")
+}
+func (UnimplementedAdminServer) RejectApproval(context.Context, *RejectApprovalRequest) (*ApprovalInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method RejectApproval not implemented")
+}
+func (UnimplementedAdminServer) CancelApproval(context.Context, *CancelApprovalRequest) (*ApprovalInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method CancelApproval not implemented")
+}
+func (UnimplementedAdminServer) GetShopOrder(context.Context, *AdminGetShopOrderRequest) (*ShopOrderInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetShopOrder not implemented")
+}
+func (UnimplementedAdminServer) CloseShopOrder(context.Context, *AdminCloseShopOrderRequest) (*AdminShopOrderActionReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method CloseShopOrder not implemented")
+}
+func (UnimplementedAdminServer) RefundShopOrder(context.Context, *AdminRefundShopOrderRequest) (*AdminShopRefundResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method RefundShopOrder not implemented")
+}
+func (UnimplementedAdminServer) GetPaymentOrder(context.Context, *AdminGetPaymentOrderRequest) (*PaymentOrderInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPaymentOrder not implemented")
+}
+func (UnimplementedAdminServer) ClosePaymentOrder(context.Context, *AdminClosePaymentOrderRequest) (*AdminPaymentOrderActionReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClosePaymentOrder not implemented")
+}
+func (UnimplementedAdminServer) RefundPaymentOrder(context.Context, *AdminRefundPaymentOrderRequest) (*AdminPaymentRefundResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method RefundPaymentOrder not implemented")
+}
+func (UnimplementedAdminServer) ListRefunds(context.Context, *AdminListRefundsRequest) (*AdminListRefundsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListRefunds not implemented")
+}
+func (UnimplementedAdminServer) ListConfigs(context.Context, *AdminListConfigsRequest) (*AdminListConfigsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListConfigs not implemented")
+}
+func (UnimplementedAdminServer) GetConfig(context.Context, *AdminGetConfigRequest) (*AdminConfigEntry, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetConfig not implemented")
+}
+func (UnimplementedAdminServer) ListConfigVersions(context.Context, *AdminListConfigVersionsRequest) (*AdminListConfigVersionsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListConfigVersions not implemented")
+}
+func (UnimplementedAdminServer) PublishConfig(context.Context, *AdminPublishConfigRequest) (*AdminConfigPublishResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method PublishConfig not implemented")
+}
+func (UnimplementedAdminServer) RollbackConfig(context.Context, *AdminRollbackConfigRequest) (*AdminConfigPublishResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method RollbackConfig not implemented")
 }
 func (UnimplementedAdminServer) mustEmbedUnimplementedAdminServer() {}
 func (UnimplementedAdminServer) testEmbeddedByValue()               {}
@@ -370,6 +837,17 @@ func _Admin_ListAuditLogs_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Admin_ExportAuditLogs_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(AdminExportAuditLogsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AdminServer).ExportAuditLogs(m, &grpc.GenericServerStream[AdminExportAuditLogsRequest, AdminAuditLogsChunk]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Admin_ExportAuditLogsServer = grpc.ServerStreamingServer[AdminAuditLogsChunk]
+
 func _Admin_RecordAudit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RecordAuditRequest)
 	if err := dec(in); err != nil {
@@ -384,6 +862,492 @@ func _Admin_RecordAudit_Handler(srv interface{}, ctx context.Context, dec func(i
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AdminServer).RecordAudit(ctx, req.(*RecordAuditRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_AdminLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).AdminLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_AdminLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).AdminLogin(ctx, req.(*AdminLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_AdminLogout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminLogoutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).AdminLogout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_AdminLogout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).AdminLogout(ctx, req.(*AdminLogoutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetAdminMe_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAdminMeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetAdminMe(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetAdminMe_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).GetAdminMe(ctx, req.(*GetAdminMeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_VerifyAdminSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VerifyAdminSessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).VerifyAdminSession(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_VerifyAdminSession_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).VerifyAdminSession(ctx, req.(*VerifyAdminSessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ListAdmins_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAdminsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ListAdmins(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ListAdmins_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).ListAdmins(ctx, req.(*ListAdminsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_CreateAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateAdminRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).CreateAdmin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_CreateAdmin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).CreateAdmin(ctx, req.(*CreateAdminRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_SetAdminStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetAdminStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).SetAdminStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_SetAdminStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).SetAdminStatus(ctx, req.(*SetAdminStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_SetAdminRoles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetAdminRolesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).SetAdminRoles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_SetAdminRoles_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).SetAdminRoles(ctx, req.(*SetAdminRolesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ResetAdminPassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResetAdminPasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ResetAdminPassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ResetAdminPassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).ResetAdminPassword(ctx, req.(*ResetAdminPasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ListAdminRoles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAdminRolesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ListAdminRoles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ListAdminRoles_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).ListAdminRoles(ctx, req.(*ListAdminRolesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ListApprovals_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListApprovalsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ListApprovals(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ListApprovals_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).ListApprovals(ctx, req.(*ListApprovalsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetApproval_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetApprovalRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetApproval(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetApproval_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).GetApproval(ctx, req.(*GetApprovalRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ApproveApproval_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApproveApprovalRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ApproveApproval(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ApproveApproval_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).ApproveApproval(ctx, req.(*ApproveApprovalRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_RejectApproval_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RejectApprovalRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).RejectApproval(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_RejectApproval_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).RejectApproval(ctx, req.(*RejectApprovalRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_CancelApproval_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelApprovalRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).CancelApproval(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_CancelApproval_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).CancelApproval(ctx, req.(*CancelApprovalRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetShopOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminGetShopOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetShopOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetShopOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).GetShopOrder(ctx, req.(*AdminGetShopOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_CloseShopOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminCloseShopOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).CloseShopOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_CloseShopOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).CloseShopOrder(ctx, req.(*AdminCloseShopOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_RefundShopOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRefundShopOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).RefundShopOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_RefundShopOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).RefundShopOrder(ctx, req.(*AdminRefundShopOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetPaymentOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminGetPaymentOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetPaymentOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetPaymentOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).GetPaymentOrder(ctx, req.(*AdminGetPaymentOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ClosePaymentOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminClosePaymentOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ClosePaymentOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ClosePaymentOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).ClosePaymentOrder(ctx, req.(*AdminClosePaymentOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_RefundPaymentOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRefundPaymentOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).RefundPaymentOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_RefundPaymentOrder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).RefundPaymentOrder(ctx, req.(*AdminRefundPaymentOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ListRefunds_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListRefundsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ListRefunds(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ListRefunds_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).ListRefunds(ctx, req.(*AdminListRefundsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ListConfigs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListConfigsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ListConfigs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ListConfigs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).ListConfigs(ctx, req.(*AdminListConfigsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_GetConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminGetConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).GetConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_GetConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).GetConfig(ctx, req.(*AdminGetConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_ListConfigVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListConfigVersionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ListConfigVersions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ListConfigVersions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).ListConfigVersions(ctx, req.(*AdminListConfigVersionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_PublishConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminPublishConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).PublishConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_PublishConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).PublishConfig(ctx, req.(*AdminPublishConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_RollbackConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRollbackConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).RollbackConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_RollbackConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).RollbackConfig(ctx, req.(*AdminRollbackConfigRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -431,7 +1395,121 @@ var Admin_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "RecordAudit",
 			Handler:    _Admin_RecordAudit_Handler,
 		},
+		{
+			MethodName: "AdminLogin",
+			Handler:    _Admin_AdminLogin_Handler,
+		},
+		{
+			MethodName: "AdminLogout",
+			Handler:    _Admin_AdminLogout_Handler,
+		},
+		{
+			MethodName: "GetAdminMe",
+			Handler:    _Admin_GetAdminMe_Handler,
+		},
+		{
+			MethodName: "VerifyAdminSession",
+			Handler:    _Admin_VerifyAdminSession_Handler,
+		},
+		{
+			MethodName: "ListAdmins",
+			Handler:    _Admin_ListAdmins_Handler,
+		},
+		{
+			MethodName: "CreateAdmin",
+			Handler:    _Admin_CreateAdmin_Handler,
+		},
+		{
+			MethodName: "SetAdminStatus",
+			Handler:    _Admin_SetAdminStatus_Handler,
+		},
+		{
+			MethodName: "SetAdminRoles",
+			Handler:    _Admin_SetAdminRoles_Handler,
+		},
+		{
+			MethodName: "ResetAdminPassword",
+			Handler:    _Admin_ResetAdminPassword_Handler,
+		},
+		{
+			MethodName: "ListAdminRoles",
+			Handler:    _Admin_ListAdminRoles_Handler,
+		},
+		{
+			MethodName: "ListApprovals",
+			Handler:    _Admin_ListApprovals_Handler,
+		},
+		{
+			MethodName: "GetApproval",
+			Handler:    _Admin_GetApproval_Handler,
+		},
+		{
+			MethodName: "ApproveApproval",
+			Handler:    _Admin_ApproveApproval_Handler,
+		},
+		{
+			MethodName: "RejectApproval",
+			Handler:    _Admin_RejectApproval_Handler,
+		},
+		{
+			MethodName: "CancelApproval",
+			Handler:    _Admin_CancelApproval_Handler,
+		},
+		{
+			MethodName: "GetShopOrder",
+			Handler:    _Admin_GetShopOrder_Handler,
+		},
+		{
+			MethodName: "CloseShopOrder",
+			Handler:    _Admin_CloseShopOrder_Handler,
+		},
+		{
+			MethodName: "RefundShopOrder",
+			Handler:    _Admin_RefundShopOrder_Handler,
+		},
+		{
+			MethodName: "GetPaymentOrder",
+			Handler:    _Admin_GetPaymentOrder_Handler,
+		},
+		{
+			MethodName: "ClosePaymentOrder",
+			Handler:    _Admin_ClosePaymentOrder_Handler,
+		},
+		{
+			MethodName: "RefundPaymentOrder",
+			Handler:    _Admin_RefundPaymentOrder_Handler,
+		},
+		{
+			MethodName: "ListRefunds",
+			Handler:    _Admin_ListRefunds_Handler,
+		},
+		{
+			MethodName: "ListConfigs",
+			Handler:    _Admin_ListConfigs_Handler,
+		},
+		{
+			MethodName: "GetConfig",
+			Handler:    _Admin_GetConfig_Handler,
+		},
+		{
+			MethodName: "ListConfigVersions",
+			Handler:    _Admin_ListConfigVersions_Handler,
+		},
+		{
+			MethodName: "PublishConfig",
+			Handler:    _Admin_PublishConfig_Handler,
+		},
+		{
+			MethodName: "RollbackConfig",
+			Handler:    _Admin_RollbackConfig_Handler,
+		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ExportAuditLogs",
+			Handler:       _Admin_ExportAuditLogs_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "admin/v1/admin.proto",
 }

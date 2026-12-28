@@ -17,15 +17,53 @@ service Admin {
   rpc KickAccount(KickAccountRequest) returns (AccountControlReply);
   rpc MuteAccount(MuteAccountRequest) returns (AccountControlReply);
   rpc ListAuditLogs(ListAuditLogsRequest) returns (ListAuditLogsReply);
+  // ExportAuditLogs 以服务端流分页返回导出数据，网关负责流式写出 CSV。
+  rpc ExportAuditLogs(AdminExportAuditLogsRequest) returns (stream AdminAuditLogsChunk);
   // RecordAudit 供网关既有管理端写操作补充落库审计；审计写入失败不改变业务结果。
   rpc RecordAudit(RecordAuditRequest) returns (RecordAuditReply);
+
+  // 管理员账号与 RBAC。
+  rpc AdminLogin(AdminLoginRequest) returns (AdminLoginReply);
+  rpc AdminLogout(AdminLogoutRequest) returns (AdminLogoutReply);
+  rpc GetAdminMe(GetAdminMeRequest) returns (AdminProfile);
+  rpc VerifyAdminSession(VerifyAdminSessionRequest) returns (AdminProfile);
+  rpc ListAdmins(ListAdminsRequest) returns (ListAdminsReply);
+  rpc CreateAdmin(CreateAdminRequest) returns (AdminProfile);
+  rpc SetAdminStatus(SetAdminStatusRequest) returns (AdminProfile);
+  rpc SetAdminRoles(SetAdminRolesRequest) returns (AdminProfile);
+  rpc ResetAdminPassword(ResetAdminPasswordRequest) returns (AdminActionReply);
+  rpc ListAdminRoles(ListAdminRolesRequest) returns (ListAdminRolesReply);
+
+  // 大额操作审批。
+  rpc ListApprovals(ListApprovalsRequest) returns (ListApprovalsReply);
+  rpc GetApproval(GetApprovalRequest) returns (ApprovalInfo);
+  rpc ApproveApproval(ApproveApprovalRequest) returns (ApprovalInfo);
+  rpc RejectApproval(RejectApprovalRequest) returns (ApprovalInfo);
+  rpc CancelApproval(CancelApprovalRequest) returns (ApprovalInfo);
+
+  // 订单关单、退款与退款单查询。
+  rpc GetShopOrder(AdminGetShopOrderRequest) returns (ShopOrderInfo);
+  rpc CloseShopOrder(AdminCloseShopOrderRequest) returns (AdminShopOrderActionReply);
+  rpc RefundShopOrder(AdminRefundShopOrderRequest) returns (AdminShopRefundResult);
+  rpc GetPaymentOrder(AdminGetPaymentOrderRequest) returns (PaymentOrderInfo);
+  rpc ClosePaymentOrder(AdminClosePaymentOrderRequest) returns (AdminPaymentOrderActionReply);
+  rpc RefundPaymentOrder(AdminRefundPaymentOrderRequest) returns (AdminPaymentRefundResult);
+  rpc ListRefunds(AdminListRefundsRequest) returns (AdminListRefundsReply);
+
+  // 配置查询、发布与回滚。
+  rpc ListConfigs(AdminListConfigsRequest) returns (AdminListConfigsReply);
+  rpc GetConfig(AdminGetConfigRequest) returns (AdminConfigEntry);
+  rpc ListConfigVersions(AdminListConfigVersionsRequest) returns (AdminListConfigVersionsReply);
+  rpc PublishConfig(AdminPublishConfigRequest) returns (AdminConfigPublishResult);
+  rpc RollbackConfig(AdminRollbackConfigRequest) returns (AdminConfigPublishResult);
 }
 
-// AuditMeta 是网关透传的审计上下文：静态 token 管理员暂统一记为 admin_token。
+// AuditMeta 是网关透传的审计上下文；接入管理员账号后 operator/operator_id 记录真实管理员。
 message AuditMeta {
   string operator = 1;
   string client_ip = 2;
   string request_id = 3;
+  int64 operator_id = 4;
 }
 
 message AccountState {
@@ -138,6 +176,7 @@ message GetPlayerOverviewRequest {
   int64 player_id = 1;
   // limit 限制各列表条数，默认 20，服务端上限 100。
   int32 limit = 2;
+  AuditMeta audit = 3;
 }
 
 message PlayerOverviewReply {
@@ -172,6 +211,8 @@ message GrantRewardRequest {
   // biz_id 强制非空，作为 wallet/player/inventory 统一业务幂等键。
   string biz_id = 6;
   AuditMeta audit = 7;
+  // approval_id 为超阈值操作的审批单号；为空时仅创建待审批单不执行。
+  string approval_id = 8;
 }
 
 message GrantRewardReply {
@@ -181,6 +222,8 @@ message GrantRewardReply {
   int64 diamond = 4;
   int64 exp = 5;
   repeated RewardItem items = 6;
+  bool approval_required = 7;
+  string approval_id = 8;
 }
 
 message SendPlayerMailRequest {
@@ -195,11 +238,14 @@ message SendPlayerMailRequest {
   // biz_id 强制非空，确保发邮件重试幂等。
   string biz_id = 9;
   AuditMeta audit = 10;
+  string approval_id = 11;
 }
 
 message SendPlayerMailReply {
   int64 mail_id = 1;
   string biz_id = 2;
+  bool approval_required = 3;
+  string approval_id = 4;
 }
 
 message BanAccountRequest {
@@ -236,6 +282,10 @@ message ListAuditLogsRequest {
   int32 limit = 4;
   // before_id 用于按主键倒序翻页，仅返回 id < before_id 的记录。
   int64 before_id = 5;
+  // from/to 为 Unix 秒时间过滤，0 表示不限制；列表查询时间上限由服务端校验。
+  int64 from = 6;
+  int64 to = 7;
+  AuditMeta audit = 8;
 }
 
 message AuditLogEntry {
@@ -250,6 +300,8 @@ message AuditLogEntry {
   string client_ip = 9;
   string request_id = 10;
   int64 created_at = 11;
+  int64 operator_id = 12;
+  string approval_id = 13;
 }
 
 message ListAuditLogsReply {
@@ -268,8 +320,384 @@ message RecordAuditRequest {
   string error_message = 7;
   string client_ip = 8;
   string request_id = 9;
+  int64 operator_id = 10;
+  string approval_id = 11;
 }
 
 message RecordAuditReply {
   int64 id = 1;
+}
+
+// ===== 审计导出 =====
+
+message AdminExportAuditLogsRequest {
+  string action = 1;
+  string target_type = 2;
+  int64 target_id = 3;
+  int64 from = 4;
+  int64 to = 5;
+  // limit 为本次导出最大行数，服务端强制上限。
+  int32 limit = 6;
+  AuditMeta audit = 7;
+}
+
+message AdminAuditLogsChunk {
+  repeated AuditLogEntry entries = 1;
+}
+
+// ===== 管理员账号与 RBAC =====
+
+message AdminProfile {
+  int64 id = 1;
+  string username = 2;
+  string display_name = 3;
+  // status: active / disabled
+  string status = 4;
+  repeated string roles = 5;
+  repeated string permissions = 6;
+  int64 expires_at = 7;
+}
+
+message AdminLoginRequest {
+  string username = 1;
+  string password = 2;
+  string client_ip = 3;
+}
+
+message AdminLoginReply {
+  string token = 1;
+  int64 expires_at = 2;
+  AdminProfile profile = 3;
+}
+
+message AdminLogoutRequest {
+  string token = 1;
+  AuditMeta audit = 2;
+}
+
+message AdminLogoutReply {
+  bool ok = 1;
+}
+
+message GetAdminMeRequest {
+  string token = 1;
+}
+
+message VerifyAdminSessionRequest {
+  string token = 1;
+}
+
+message ListAdminsRequest {
+  int32 limit = 1;
+  AuditMeta audit = 2;
+}
+
+message ListAdminsReply {
+  repeated AdminProfile admins = 1;
+}
+
+message CreateAdminRequest {
+  string username = 1;
+  string password = 2;
+  string display_name = 3;
+  repeated string roles = 4;
+  AuditMeta audit = 5;
+}
+
+message SetAdminStatusRequest {
+  int64 admin_id = 1;
+  // status: active / disabled
+  string status = 2;
+  AuditMeta audit = 3;
+}
+
+message SetAdminRolesRequest {
+  int64 admin_id = 1;
+  repeated string roles = 2;
+  AuditMeta audit = 3;
+}
+
+message ResetAdminPasswordRequest {
+  int64 admin_id = 1;
+  string password = 2;
+  AuditMeta audit = 3;
+}
+
+message AdminActionReply {
+  bool ok = 1;
+}
+
+message AdminRoleInfo {
+  string code = 1;
+  string name = 2;
+  string description = 3;
+  repeated string permissions = 4;
+}
+
+message ListAdminRolesRequest {
+  AuditMeta audit = 1;
+}
+
+message ListAdminRolesReply {
+  repeated AdminRoleInfo roles = 1;
+}
+
+// ===== 大额审批 =====
+
+message ApprovalInfo {
+  int64 id = 1;
+  string approval_id = 2;
+  string action = 3;
+  string target_type = 4;
+  int64 target_id = 5;
+  string biz_id = 6;
+  string payload_json = 7;
+  string requested_by = 8;
+  int64 requested_by_id = 9;
+  string status = 10;
+  string approver = 11;
+  int64 approver_id = 12;
+  string approval_comment = 13;
+  int64 expires_at = 14;
+  int64 executed_at = 15;
+  string error_message = 16;
+  int64 created_at = 17;
+  int64 updated_at = 18;
+}
+
+message ListApprovalsRequest {
+  string status = 1;
+  string action = 2;
+  string requested_by = 3;
+  int32 limit = 4;
+  int64 before_id = 5;
+  AuditMeta audit = 6;
+}
+
+message ListApprovalsReply {
+  repeated ApprovalInfo approvals = 1;
+  bool has_more = 2;
+  int64 next_before_id = 3;
+}
+
+message GetApprovalRequest {
+  string approval_id = 1;
+  AuditMeta audit = 2;
+}
+
+message ApproveApprovalRequest {
+  string approval_id = 1;
+  string comment = 2;
+  AuditMeta audit = 3;
+}
+
+message RejectApprovalRequest {
+  string approval_id = 1;
+  string comment = 2;
+  AuditMeta audit = 3;
+}
+
+message CancelApprovalRequest {
+  string approval_id = 1;
+  string comment = 2;
+  AuditMeta audit = 3;
+}
+
+// ===== 订单关单退款 =====
+
+message AdminGetShopOrderRequest {
+  int64 player_id = 1;
+  string order_id = 2;
+  AuditMeta audit = 3;
+}
+
+message AdminCloseShopOrderRequest {
+  int64 player_id = 1;
+  string order_id = 2;
+  string reason = 3;
+  AuditMeta audit = 4;
+}
+
+message AdminShopOrderActionReply {
+  bool ok = 1;
+  bool duplicate = 2;
+  string reason = 3;
+  ShopOrderInfo order = 4;
+}
+
+message AdminRefundShopOrderRequest {
+  int64 player_id = 1;
+  string order_id = 2;
+  string biz_id = 3;
+  string reason = 4;
+  string approval_id = 5;
+  AuditMeta audit = 6;
+}
+
+message AdminShopRefundResult {
+  bool ok = 1;
+  bool duplicate = 2;
+  bool approval_required = 3;
+  string approval_id = 4;
+  string refund_id = 5;
+  string order_id = 6;
+  string biz_id = 7;
+  string status = 8;
+  int64 amount = 9;
+  string currency = 10;
+  string reason = 11;
+  string reward_recovery_json = 12;
+  string cost_json = 13;
+  ShopOrderInfo order = 14;
+}
+
+message AdminGetPaymentOrderRequest {
+  string order_id = 1;
+  AuditMeta audit = 2;
+}
+
+message AdminClosePaymentOrderRequest {
+  string order_id = 1;
+  string reason = 2;
+  AuditMeta audit = 3;
+}
+
+message AdminPaymentOrderActionReply {
+  bool ok = 1;
+  bool duplicate = 2;
+  string reason = 3;
+  PaymentOrderInfo order = 4;
+}
+
+message AdminRefundPaymentOrderRequest {
+  string order_id = 1;
+  string biz_id = 2;
+  string reason = 3;
+  string approval_id = 4;
+  AuditMeta audit = 5;
+}
+
+message AdminPaymentRefundResult {
+  bool ok = 1;
+  bool duplicate = 2;
+  bool approval_required = 3;
+  string approval_id = 4;
+  string refund_id = 5;
+  string order_id = 6;
+  string biz_id = 7;
+  string status = 8;
+  int64 amount = 9;
+  string reason = 10;
+  bool wallet_refunded = 11;
+  bool channel_refunded = 12;
+  string channel_refund_id = 13;
+  string item_recovery_json = 14;
+  string error_message = 15;
+  PaymentOrderInfo order = 16;
+}
+
+message AdminRefundRecord {
+  string refund_id = 1;
+  string order_type = 2;
+  string order_id = 3;
+  int64 player_id = 4;
+  string biz_id = 5;
+  int64 amount = 6;
+  string currency = 7;
+  string status = 8;
+  string previous_order_status = 9;
+  string reason = 10;
+  string operator = 11;
+  string approval_id = 12;
+  bool wallet_refunded = 13;
+  bool channel_refunded = 14;
+  string channel_refund_id = 15;
+  string reward_recovery_json = 16;
+  string cost_json = 17;
+  string item_recovery_json = 18;
+  string error_message = 19;
+  int64 created_at = 20;
+  int64 updated_at = 21;
+}
+
+message AdminListRefundsRequest {
+  // order_type: shop / payment / 空表示全部
+  string order_type = 1;
+  int64 player_id = 2;
+  string order_id = 3;
+  string status = 4;
+  int32 limit = 5;
+  int32 offset = 6;
+  AuditMeta audit = 7;
+}
+
+message AdminListRefundsReply {
+  repeated AdminRefundRecord refunds = 1;
+  int32 total = 2;
+}
+
+// ===== 配置管理 =====
+
+message AdminConfigEntry {
+  string config_type = 1;
+  string config_key = 2;
+  int32 version = 3;
+  string config_json = 4;
+  int64 updated_at = 5;
+}
+
+message AdminListConfigsRequest {
+  string config_type = 1;
+  int32 limit = 2;
+  int32 offset = 3;
+  AuditMeta audit = 4;
+}
+
+message AdminListConfigsReply {
+  repeated AdminConfigEntry entries = 1;
+}
+
+message AdminGetConfigRequest {
+  string config_type = 1;
+  string config_key = 2;
+  AuditMeta audit = 3;
+}
+
+message AdminListConfigVersionsRequest {
+  string config_type = 1;
+  string config_key = 2;
+  int32 limit = 3;
+  int32 before_version = 4;
+  AuditMeta audit = 5;
+}
+
+message AdminListConfigVersionsReply {
+  repeated AdminConfigEntry entries = 1;
+}
+
+message AdminPublishConfigRequest {
+  string config_type = 1;
+  string config_key = 2;
+  string config_json = 3;
+  int32 expected_version = 4;
+  string reason = 5;
+  string approval_id = 6;
+  AuditMeta audit = 7;
+}
+
+message AdminRollbackConfigRequest {
+  string config_type = 1;
+  string config_key = 2;
+  int32 target_version = 3;
+  int32 expected_version = 4;
+  string reason = 5;
+  string approval_id = 6;
+  AuditMeta audit = 7;
+}
+
+message AdminConfigPublishResult {
+  bool ok = 1;
+  bool approval_required = 2;
+  string approval_id = 3;
+  AdminConfigEntry entry = 4;
 }

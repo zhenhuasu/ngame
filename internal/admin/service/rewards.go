@@ -16,6 +16,7 @@ import (
 	mailv1 "ngame/api/gen/go/mail/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
+	"ngame/internal/admin/model"
 )
 
 const (
@@ -31,70 +32,213 @@ const (
 // （biz_id 追加 :item:<item_id> 后缀避免多道具互相冲突）；任一步失败可由同一 biz_id 重试补齐，
 // 已成功步骤由下游幂等去重。每次调用（含失败）都写审计。
 func (s *Service) GrantReward(ctx context.Context, req *adminv1.GrantRewardRequest) (*adminv1.GrantRewardReply, error) {
+	meta := req.GetAudit()
 	playerID := req.GetPlayerId()
 	params := grantRewardParams(req)
+	if err := s.authorizeMeta(ctx, meta, permPlayerReward); err != nil {
+		s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "grant_reward", "player", playerID, params, err)
+		return nil, err
+	}
 	if err := validateGrantRewardRequest(req); err != nil {
-		s.recordAction(ctx, req.GetAudit(), "grant_reward", "player", playerID, params, err)
+		s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "grant_reward", "player", playerID, params, err)
 		return nil, err
 	}
 	if err := s.requireAccount(ctx, playerID); err != nil {
-		s.recordAction(ctx, req.GetAudit(), "grant_reward", "player", playerID, params, err)
+		s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "grant_reward", "player", playerID, params, err)
 		return nil, err
 	}
-	if err := s.applyReward(ctx, req, playerID); err != nil {
-		s.recordAction(ctx, req.GetAudit(), "grant_reward", "player", playerID, params, err)
-		return nil, err
-	}
-	s.recordAction(ctx, req.GetAudit(), "grant_reward", "player", playerID, params, nil)
-	items := make([]*adminv1.RewardItem, 0, len(req.GetItems()))
+	effective := req
+	maxItemCount := int64(0)
 	for _, it := range req.GetItems() {
+		if it.GetCount() > maxItemCount {
+			maxItemCount = it.GetCount()
+		}
+	}
+	needApproval := s.policy.needGrantApproval(req.GetGold(), req.GetDiamond(), req.GetExp(), maxItemCount)
+	if needApproval && strings.TrimSpace(req.GetApprovalId()) == "" {
+		payload := grantRewardPayload{
+			PlayerID: playerID, Gold: req.GetGold(), Diamond: req.GetDiamond(), Exp: req.GetExp(),
+			BizID: req.GetBizId(),
+		}
+		for _, it := range req.GetItems() {
+			payload.Items = append(payload.Items, rewardItemPayload{ItemID: it.GetItemId(), Count: it.GetCount()})
+		}
+		row, _, err := s.createApproval(ctx, meta, actionGrantReward, "player", playerID, req.GetBizId(), payload)
+		if err != nil {
+			s.recordActionWithApproval(ctx, meta, "", "grant_reward", "player", playerID, params, err)
+			return nil, err
+		}
+		return &adminv1.GrantRewardReply{
+			Ok:               false,
+			BizId:            req.GetBizId(),
+			ApprovalRequired: true,
+			ApprovalId:       row.ApprovalID,
+		}, nil
+	}
+	var approval *model.Approval
+	if strings.TrimSpace(req.GetApprovalId()) != "" {
+		var err error
+		approval, err = s.loadApprovedApproval(ctx, actionGrantReward, req.GetBizId(), req.GetApprovalId())
+		if err != nil {
+			s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "grant_reward", "player", playerID, params, err)
+			return nil, err
+		}
+		// 已执行审批单直接返回结果快照，避免重复请求再次触达下游。
+		var saved adminv1.GrantRewardReply
+		if approvalExecutedResult(approval, &saved) {
+			s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "grant_reward", "player", playerID, params, nil)
+			return &saved, nil
+		}
+		var payload grantRewardPayload
+		if err := decodeApprovalPayload(approval, &payload); err != nil {
+			s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "grant_reward", "player", playerID, params, err)
+			return nil, err
+		}
+		effective = &adminv1.GrantRewardRequest{
+			PlayerId: payload.PlayerID, Gold: payload.Gold, Diamond: payload.Diamond, Exp: payload.Exp,
+			BizId: payload.BizID, Audit: meta, ApprovalId: req.GetApprovalId(),
+		}
+		for _, it := range payload.Items {
+			effective.Items = append(effective.Items, &adminv1.RewardItem{ItemId: it.ItemID, Count: it.Count})
+		}
+		playerID = effective.GetPlayerId()
+		params = grantRewardParams(effective)
+		if err := validateGrantRewardRequest(effective); err != nil {
+			s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "grant_reward", "player", playerID, params, err)
+			return nil, err
+		}
+		if err := s.requireAccount(ctx, playerID); err != nil {
+			s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "grant_reward", "player", playerID, params, err)
+			return nil, err
+		}
+	}
+	if err := s.applyReward(ctx, effective, playerID); err != nil {
+		s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "grant_reward", "player", playerID, params, err)
+		if approval != nil {
+			s.recordApprovalExecuteError(ctx, approval, err)
+		}
+		return nil, err
+	}
+	items := make([]*adminv1.RewardItem, 0, len(effective.GetItems()))
+	for _, it := range effective.GetItems() {
 		items = append(items, &adminv1.RewardItem{ItemId: it.GetItemId(), Count: it.GetCount()})
 	}
-	return &adminv1.GrantRewardReply{
+	reply := &adminv1.GrantRewardReply{
 		Ok:      true,
-		BizId:   req.GetBizId(),
-		Gold:    req.GetGold(),
-		Diamond: req.GetDiamond(),
-		Exp:     req.GetExp(),
+		BizId:   effective.GetBizId(),
+		Gold:    effective.GetGold(),
+		Diamond: effective.GetDiamond(),
+		Exp:     effective.GetExp(),
 		Items:   items,
-	}, nil
+	}
+	if approval != nil {
+		reply.ApprovalId = approval.ApprovalID
+		s.markApprovalExecuted(ctx, approval, reply)
+	}
+	s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "grant_reward", "player", playerID, params, nil)
+	return reply, nil
 }
 
 // SendMail 管理端向玩家发送个人邮件，强制 biz_id 保证重试不重复发件。
 func (s *Service) SendMail(ctx context.Context, req *adminv1.SendPlayerMailRequest) (*adminv1.SendPlayerMailReply, error) {
+	meta := req.GetAudit()
 	playerID := req.GetPlayerId()
 	params := sendMailParams(req)
+	if err := s.authorizeMeta(ctx, meta, permPlayerMail); err != nil {
+		s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, err)
+		return nil, err
+	}
 	if err := validateSendMailRequest(req); err != nil {
-		s.recordAction(ctx, req.GetAudit(), "send_mail", "player", playerID, params, err)
+		s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, err)
 		return nil, err
 	}
 	if err := s.requireAccount(ctx, playerID); err != nil {
-		s.recordAction(ctx, req.GetAudit(), "send_mail", "player", playerID, params, err)
+		s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, err)
 		return nil, err
+	}
+	effective := req
+	needApproval := s.policy.needMailApproval(req.GetGold(), req.GetDiamond(), req.GetItemCount())
+	if needApproval && strings.TrimSpace(req.GetApprovalId()) == "" {
+		payload := sendMailPayload{
+			PlayerID: playerID, Title: req.GetTitle(), Content: req.GetContent(),
+			Gold: req.GetGold(), Diamond: req.GetDiamond(), ItemID: req.GetItemId(),
+			ItemCount: req.GetItemCount(), ExpireAt: req.GetExpireAt(), BizID: req.GetBizId(),
+		}
+		row, _, err := s.createApproval(ctx, meta, actionSendMail, "player", playerID, req.GetBizId(), payload)
+		if err != nil {
+			s.recordActionWithApproval(ctx, meta, "", "send_mail", "player", playerID, params, err)
+			return nil, err
+		}
+		return &adminv1.SendPlayerMailReply{
+			BizId: req.GetBizId(), ApprovalRequired: true, ApprovalId: row.ApprovalID,
+		}, nil
+	}
+	var approval *model.Approval
+	if strings.TrimSpace(req.GetApprovalId()) != "" {
+		var err error
+		approval, err = s.loadApprovedApproval(ctx, actionSendMail, req.GetBizId(), req.GetApprovalId())
+		if err != nil {
+			s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, err)
+			return nil, err
+		}
+		var saved adminv1.SendPlayerMailReply
+		if approvalExecutedResult(approval, &saved) {
+			s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, nil)
+			return &saved, nil
+		}
+		var payload sendMailPayload
+		if err := decodeApprovalPayload(approval, &payload); err != nil {
+			s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, err)
+			return nil, err
+		}
+		effective = &adminv1.SendPlayerMailRequest{
+			PlayerId: payload.PlayerID, Title: payload.Title, Content: payload.Content,
+			Gold: payload.Gold, Diamond: payload.Diamond, ItemId: payload.ItemID,
+			ItemCount: payload.ItemCount, ExpireAt: payload.ExpireAt, BizId: payload.BizID,
+			Audit: meta, ApprovalId: req.GetApprovalId(),
+		}
+		playerID = effective.GetPlayerId()
+		params = sendMailParams(effective)
+		if err := validateSendMailRequest(effective); err != nil {
+			s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, err)
+			return nil, err
+		}
+		if err := s.requireAccount(ctx, playerID); err != nil {
+			s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, err)
+			return nil, err
+		}
 	}
 	if s.mail == nil {
 		err := status.Error(codes.Unavailable, "mail service unavailable")
-		s.recordAction(ctx, req.GetAudit(), "send_mail", "player", playerID, params, err)
+		s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, err)
 		return nil, err
 	}
 	reply, err := s.mail.SendMail(ctx, &mailv1.SendMailRequest{
 		PlayerId:  playerID,
-		Title:     strings.TrimSpace(req.GetTitle()),
-		Content:   req.GetContent(),
-		Gold:      req.GetGold(),
-		Diamond:   req.GetDiamond(),
-		ItemId:    req.GetItemId(),
-		ItemCount: req.GetItemCount(),
-		ExpireAt:  req.GetExpireAt(),
-		BizId:     req.GetBizId(),
+		Title:     strings.TrimSpace(effective.GetTitle()),
+		Content:   effective.GetContent(),
+		Gold:      effective.GetGold(),
+		Diamond:   effective.GetDiamond(),
+		ItemId:    effective.GetItemId(),
+		ItemCount: effective.GetItemCount(),
+		ExpireAt:  effective.GetExpireAt(),
+		BizId:     effective.GetBizId(),
 	})
 	if err != nil {
 		err = wrapDownstream("send mail", err)
-		s.recordAction(ctx, req.GetAudit(), "send_mail", "player", playerID, params, err)
+		s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, err)
+		if approval != nil {
+			s.recordApprovalExecuteError(ctx, approval, err)
+		}
 		return nil, err
 	}
-	s.recordAction(ctx, req.GetAudit(), "send_mail", "player", playerID, params, nil)
-	return &adminv1.SendPlayerMailReply{MailId: reply.GetMailId(), BizId: req.GetBizId()}, nil
+	result := &adminv1.SendPlayerMailReply{MailId: reply.GetMailId(), BizId: effective.GetBizId()}
+	if approval != nil {
+		result.ApprovalId = approval.ApprovalID
+		s.markApprovalExecuted(ctx, approval, result)
+	}
+	s.recordActionWithApproval(ctx, meta, req.GetApprovalId(), "send_mail", "player", playerID, params, nil)
+	return result, nil
 }
 
 // applyReward 按下游领域幂等接口执行发奖；固定顺序保证重试时已成功步骤直接命中幂等。

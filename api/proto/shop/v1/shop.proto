@@ -9,6 +9,10 @@ service Shop {
   rpc ListProducts(ListProductsRequest) returns (ListProductsReply);
   rpc Buy(BuyRequest) returns (BuyReply);
   rpc GetOrder(GetOrderRequest) returns (OrderReply);
+  // AdminCloseOrder 关闭未扣款的 created 订单并归还限购额度。
+  rpc AdminCloseOrder(AdminCloseShopOrderRequest) returns (AdminShopOrderActionReply);
+  // AdminRefundOrder 对已扣款/已发货订单整单退款，biz_id 用于退款单幂等。
+  rpc AdminRefundOrder(AdminRefundShopOrderRequest) returns (ShopRefundReply);
 }
 
 message ListProductsRequest {
@@ -69,4 +73,67 @@ message OrderReply {
   string reason = 8;
   int64 created_at = 9;
   int64 updated_at = 10;
+  // biz_id / retry_count 供管理端订单详情展示，仅新增字段保持旧客户端兼容。
+  string biz_id = 11;
+  int32 retry_count = 12;
+}
+
+message AdminCloseShopOrderRequest {
+  int64 player_id = 1;
+  string order_id = 2;
+  string reason = 3;
+  string operator = 4;
+  string request_id = 5;
+}
+
+message AdminShopOrderActionReply {
+  bool ok = 1;
+  bool duplicate = 2;
+  OrderReply order = 3;
+  string reason = 4;
+}
+
+message AdminRefundShopOrderRequest {
+  int64 player_id = 1;
+  string order_id = 2;
+  // biz_id 强制非空，同一 biz_id 重复请求返回同一退款单。
+  string biz_id = 3;
+  string reason = 4;
+  string operator = 5;
+  string request_id = 6;
+  string approval_id = 7;
+}
+
+message ShopRefundReply {
+  bool ok = 1;
+  string refund_id = 2;
+  string order_id = 3;
+  string biz_id = 4;
+  string status = 5;
+  int64 amount = 6;
+  string currency = 7;
+  string reason = 8;
+  string reward_recovery_json = 9;
+  string cost_json = 10;
+  OrderReply order = 11;
+  bool duplicate = 12;
+}
+
+message ShopRefundInfo {
+  string refund_id = 1;
+  string order_id = 2;
+  string biz_id = 3;
+  int64 player_id = 4;
+  int64 amount = 5;
+  string currency = 6;
+  string status = 7;
+  string previous_order_status = 8;
+  string reason = 9;
+  string operator = 10;
+  string approval_id = 11;
+  string reward_recovery_json = 12;
+  string cost_json = 13;
+  string error_message = 14;
+  int64 created_at = 15;
+  int64 updated_at = 16;
 }

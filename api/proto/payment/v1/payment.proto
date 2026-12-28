@@ -11,6 +11,12 @@ service Payment {
   // MockPay 仅用于 Mock 渠道：由服务端用渠道密钥签名后走与真实回调相同的校验流程。
   rpc MockPay(MockPayRequest) returns (NotifyReply);
   rpc GetOrder(GetOrderRequest) returns (OrderReply);
+  // AdminGetOrder 按订单号查询任意玩家充值订单。
+  rpc AdminGetOrder(AdminGetPaymentOrderRequest) returns (OrderReply);
+  // AdminCloseOrder 关闭未支付的 created 订单；需要渠道具备关单能力。
+  rpc AdminCloseOrder(AdminClosePaymentOrderRequest) returns (AdminPaymentOrderActionReply);
+  // AdminRefundOrder 对 paid/delivered 订单发起整单退款，先扣回钱包金币再请求渠道退款。
+  rpc AdminRefundOrder(AdminRefundPaymentOrderRequest) returns (PaymentRefundReply);
 }
 
 message CreateOrderRequest {
@@ -28,6 +34,9 @@ message OrderReply {
   string channel = 7;
   int64 created_at = 8;
   int64 paid_at = 9;
+  // item_id / item_count 为附赠道具，供管理端订单详情与退款排查展示。
+  int32 item_id = 10;
+  int64 item_count = 11;
 }
 
 message NotifyRequest {
@@ -50,4 +59,49 @@ message NotifyReply {
 message GetOrderRequest {
   string order_id = 1;
   int64 player_id = 2;
+}
+
+message AdminGetPaymentOrderRequest {
+  string order_id = 1;
+}
+
+message AdminClosePaymentOrderRequest {
+  string order_id = 1;
+  string reason = 2;
+  string operator = 3;
+  string request_id = 4;
+}
+
+message AdminPaymentOrderActionReply {
+  bool ok = 1;
+  bool duplicate = 2;
+  OrderReply order = 3;
+  string reason = 4;
+}
+
+message AdminRefundPaymentOrderRequest {
+  string order_id = 1;
+  // biz_id 强制非空，同一 biz_id 重复请求返回同一退款单。
+  string biz_id = 2;
+  string reason = 3;
+  string operator = 4;
+  string request_id = 5;
+  string approval_id = 6;
+}
+
+message PaymentRefundReply {
+  bool ok = 1;
+  string refund_id = 2;
+  string order_id = 3;
+  string biz_id = 4;
+  string status = 5;
+  int64 amount = 6;
+  string reason = 7;
+  bool wallet_refunded = 8;
+  bool channel_refunded = 9;
+  string channel_refund_id = 10;
+  string item_recovery_json = 11;
+  string error_message = 12;
+  OrderReply order = 13;
+  bool duplicate = 14;
 }

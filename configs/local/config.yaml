@@ -37,6 +37,9 @@ tracing:
   endpoint: "${OTLP_ENDPOINT:-127.0.0.1:4317}"
   sample_ratio: 1.0
   insecure: true
+# config 多副本热刷新：轮询 config_release 最大 ID 的周期（秒）
+config_service:
+  reload_interval_seconds: 2
 circuitbreaker:
   enabled: true
   max_requests: 5
