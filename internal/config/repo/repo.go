@@ -278,6 +278,10 @@ func (r *Repository) SeedDefault(ctx context.Context) error {
 	if err := r.seedRetention(ctx, now); err != nil {
 		return err
 	}
+	// 7. 阶段三批次 C：默认客户端版本配置（feature_flag 默认无开关即全部关闭）
+	if err := r.seedGovernance(ctx, now); err != nil {
+		return err
+	}
 	return nil
 }
 

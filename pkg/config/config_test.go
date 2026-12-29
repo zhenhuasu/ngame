@@ -187,3 +187,38 @@ rank:
 		t.Fatalf("unexpected rank config: %+v", cfg.Rank)
 	}
 }
+
+// TestLoadPhase3Governance 验证批次 C 账号安全与版本治理配置能正确解析。
+func TestLoadPhase3Governance(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cfg.yaml")
+	content := `
+env: local
+service: gateway
+account_security:
+  max_failures: 3
+  fail_window_seconds: 300
+  lock_seconds: 600
+  redis_fail_closed: true
+version_governance:
+  enabled: true
+  strict_header: true
+  client_version_cache_seconds: 5
+  feature_flag_cache_seconds: 7
+`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.AccountSecurity.MaxFailures != 3 || cfg.AccountSecurity.FailWindowSeconds != 300 ||
+		cfg.AccountSecurity.LockSeconds != 600 || !cfg.AccountSecurity.RedisFailClosed {
+		t.Fatalf("unexpected account_security: %+v", cfg.AccountSecurity)
+	}
+	if !cfg.VersionGovernance.Enabled || !cfg.VersionGovernance.StrictHeader ||
+		cfg.VersionGovernance.ClientVersionCacheSeconds != 5 || cfg.VersionGovernance.FeatureFlagCacheSeconds != 7 {
+		t.Fatalf("unexpected version_governance: %+v", cfg.VersionGovernance)
+	}
+}

@@ -297,6 +297,42 @@ var (
 		Name: "rank_settlement_total",
 		Help: "Total rank season settlement runs by result (ok|failed).",
 	}, []string{"result"})
+
+	// AccountLoginFailuresTotal 统计用户名密码登录失败次数（含未注册用户名，防枚举统一计数）。
+	AccountLoginFailuresTotal = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "account_login_failures_total",
+		Help: "Total failed username/password login attempts.",
+	})
+
+	// AccountLoginLockedTotal 统计触发账号登录锁定的次数。
+	AccountLoginLockedTotal = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "account_login_locked_total",
+		Help: "Total times a username was temporarily locked after repeated login failures.",
+	})
+
+	// AccountLoginLockDependencyFailOpenTotal 统计登录锁定依赖（Redis）故障时降级放行的次数。
+	AccountLoginLockDependencyFailOpenTotal = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "account_login_lock_dependency_fail_open_total",
+		Help: "Total login lock dependency failures that were fail-open allowed.",
+	})
+
+	// ClientVersionChecksTotal 统计网关客户端版本校验结果：ok/rejected/missing_header/degraded。
+	ClientVersionChecksTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "client_version_checks_total",
+		Help: "Total gateway client version checks by result.",
+	}, []string{"result"})
+
+	// ClientVersionRejectsTotal 统计因版本过低/强更被拦截的次数，按平台区分。
+	ClientVersionRejectsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "client_version_rejects_total",
+		Help: "Total gateway requests rejected for outdated client version by platform.",
+	}, []string{"platform"})
+
+	// FeatureFlagChecksTotal 统计功能开关判定结果：enabled/disabled/degraded。
+	FeatureFlagChecksTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "feature_flag_checks_total",
+		Help: "Total feature flag evaluations by result (enabled|disabled|degraded).",
+	}, []string{"result"})
 )
 
 // Handler 返回 Prometheus 抓取处理器。

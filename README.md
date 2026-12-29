@@ -15,17 +15,18 @@
 - 风控：`full / sample / rule` 三档校验 + Redis 动态热切换 + `risk_event` 留痕与 `risk.event` 事件
 - 支付：可插拔 `Channel` 接口 + Mock 渠道（HMAC-SHA256 验签）
 - 高并发架构：多币种（金币/钻石）强一致账本 wallet、阶段一可玩闭环（章节关卡/解锁/进度与奖励、防御塔局外升级与 effective config、虚拟商店 shop 与订单补偿、道具使用）、邮件领取状态机、幂等流水、配置版本快照、多 Region 预留（JWT Region）、Vitess 分片兼容 schema、大表分批清理、只读一致性对账、在线人数统计与 Prometheus 告警，详见 `doc/high-scale-architecture.md`
+- 阶段三批次 C：账号登录失败锁定与管理员解锁、客户端版本强更（`client_version` 配置 + 网关中间件 + `42600`）、功能开关（`feature_flag` 配置 + Region/白名单/百分比灰度 + 本地/Redis 短缓存）
 - 可复用基础库：`pkg/`（app/config/log/mysql/redis/natsx/kafka/broker/clickhouse/grpcx/httpx/registry/lock/idgen/auth/errcode/metrics/tracing/ratelimit/circuitbreaker/risk/event/cache/outbox/maintenance）
 
 ## 服务与端口
 
 | 服务 | 职责 | 业务端口 | metrics |
 |---|---|---|---|
-| gateway | HTTP 入口、JWT 鉴权、限流、熔断、协议转换 | HTTP 8080 | 9200 |
-| account | 游客/账号登录注册、JWT 签发 | gRPC 9101 | 9201 |
-| admin | GM 后台：玩家总览（跨库只读）、幂等发奖/发邮件、账号控制、RBAC 登录与角色管理、双人审批流、商店/充值订单关单退款、配置发布/回滚、审计落库/查询/CSV 导出 | gRPC 9113 | 9215 |
+| gateway | HTTP 入口、JWT 鉴权、限流、熔断、协议转换、客户端版本强更校验与功能开关评估 | HTTP 8080 | 9200 |
+| account | 游客/账号登录注册、JWT 签发、登录失败锁定与管理员解锁 | gRPC 9101 | 9201 |
+| admin | GM 后台：玩家总览（跨库只读）、幂等发奖/发邮件、账号控制（含解锁登录）、RBAC 登录与角色管理、双人审批流、商店/充值订单关单退款、配置发布/回滚、审计落库/查询/CSV 导出 | gRPC 9113 | 9215 |
 | player | 玩家资料、奖励、关卡进度/解锁校验、首通与星级奖励领取（货币入 wallet） | gRPC 9102 | 9202 |
-| config | 关卡/塔/怪/波次配置、关卡目录与奖励元数据、塔升级/商品/道具配置下发，配置版本发布/回滚与多副本热刷新 | gRPC 9103 | 9203 |
+| config | 关卡/塔/怪/波次配置、关卡目录与奖励元数据、塔升级/商品/道具配置下发、客户端版本与功能开关配置，版本发布/回滚与多副本热刷新 | gRPC 9103 | 9203 |
 | battle | 开局解锁校验与 effective config 下发、结算校验（重放/抽样/规则）、风控事件 | gRPC 9104 | 9204 |
 | rank | 排行榜（赛季关卡/总星级/模式榜 ZSet、异常分数风控、到期结算发奖与历史快照） | gRPC 9105 | 9205 |
 | presence | 在线心跳、全服/Region 在线人数与峰值统计（Redis 分片 ZSET） | gRPC 9110 | 9212 |
@@ -47,7 +48,7 @@ internal/        各服务业务实现（gateway/account/admin/player/config/bat
 cmd/analytics     分析链路消费服务（ClickHouse 批量写入）
 cmd/presence     在线心跳与在线人数统计服务
 cmd/shop         虚拟商店服务（商品/限购/订单状态机/补偿）
-cmd/admin        GM 管理后台服务（跨库总览、发奖/发邮件、账号控制、审计落库）
+cmd/admin        GM 管理后台服务（跨库总览、发奖/发邮件、账号控制与解锁登录、审批/退款/配置编排、审计落库）
 cmd/reconcile     只读对账任务（金币/钻石余额、支付/邮件金币、商店发货，支持 CronJob -once）
 pkg/             基础库
 configs/         local / prod 配置
@@ -147,6 +148,7 @@ make smoke    # 或 go run ./cmd/smoke -gateway http://127.0.0.1:8080
 10. 阶段二排行榜赛季（步骤 38）：管理端创建短赛季（非法奖励区间被拒）→ 挑战模式通关写入赛季关卡/总星级/模式榜并返回自身排名 → 到期后台结算发奖与快照落库 → 重复结算幂等且不重复入账 → 历史快照分页与模式榜快照查询；
 11. 阶段三批次 A GM 后台与审计（步骤 39-42）：管理端玩家总览聚合账号/资料/资产/背包/邮件/风控；发奖与发邮件强制 `biz_id` 且重复提交幂等；封禁/解封使旧 token 失效、踢下线后需重新登录、禁言/解除落库；审计日志记录成功/失败操作并脱敏，支持游标分页；既有全服邮件创建等管理端写操作同步落审计表。
 12. 阶段三批次 B（单测覆盖，暂未纳入 `cmd/smoke`）：管理员会话登录/登出/RBAC 角色权限与最后超管保护；审批单冻结参数、不可自批、并发条件更新与失败可重试；商店/充值订单关单与整单退款（幂等、Mock 渠道关单退款、其他渠道 fail-closed、充值退款钱包不足拒绝且不产生负余额）；配置发布/回滚（复制旧版本为新版本、乐观锁 `expected_version`、多副本热刷新、`EnsureVersionBaseline` 回填 v1）与审计 CSV 导出（公式注入转义）。
+13. 阶段三批次 C（单测覆盖，暂未纳入 `cmd/smoke`）：账号连续登录失败触发 Redis 锁定（未注册用户名同样计数、锁定期正确密码也拒绝、成功登录清零、Redis 故障默认 fail-open 可配置 fail-close）与管理员解锁/审计；`client_version`/`feature_flag` 配置校验、发布、回滚与内存加载；网关版本强更中间件（缺失版本头默认放行、`strict_header` 灰度、低版本 426/42600、豁免路径、配置故障用旧缓存或 fail-open）与功能开关 Region/白名单/确定性百分比判定及缓存降级。
 
 ## 战斗与业务闭环简述
 
@@ -173,7 +175,7 @@ make proto    # 重新生成 protobuf 代码
 - `doc/observability.md`：指标清单、链路追踪埋点、Prometheus/Tempo/Grafana 与 K8s 监控
 - `doc/stability.md`：两级限流、熔断状态机、异步容错与故障演练
 - `doc/risk.md`：抽样降级模式、动态配置、规则校验与风控事件
-- `doc/services.md`：inventory / mail / payment / shop / wallet / presence / account / admin 接口、状态机、幂等、阶段一玩法扩展与 GM 后台/审计
+- `doc/services.md`：inventory / mail / payment / shop / wallet / presence / account / admin 接口、状态机、幂等、阶段一玩法扩展、GM 后台/审计与批次 C 账号安全/版本治理
 - `doc/feature-roadmap.md`：阶段一可玩闭环（P0）实施与验收标记、后续阶段规划
 - `doc/roadmap.md`：里程碑、阶段三/四已完成/未完成项与验收标准
 - `deploy/vitess/README.md`：Vitess 分片、vschema、SQL schema 与存量迁移说明

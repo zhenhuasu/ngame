@@ -26,6 +26,12 @@ nats:
 jwt:
   secret: "${JWT_SECRET:-change-me-in-production}"
   expire_hours: 24
+# 登录失败锁定：Redis 计数（用户名哈希）+ 临时锁定，Redis 故障默认 fail-open 放行并打点
+account_security:
+  max_failures: 5
+  fail_window_seconds: 600
+  lock_seconds: 900
+  redis_fail_closed: false
 log:
   level: "info"
   development: false

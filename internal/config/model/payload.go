@@ -17,12 +17,15 @@ const (
 	ConfigTypeQuest       = "quest"
 	ConfigTypeAchievement = "achievement"
 	ConfigTypeGuide       = "guide"
+	ConfigTypeClientVer   = "client_version"
+	ConfigTypeFeatureFlag = "feature_flag"
 )
 
 // ConfigTypes 是管理端列表/校验使用的合法配置类型集合。
 var ConfigTypes = []string{
 	ConfigTypeStage, ConfigTypeStageMeta, ConfigTypeTowerLevel, ConfigTypeShop,
 	ConfigTypeItem, ConfigTypeSignin, ConfigTypeQuest, ConfigTypeAchievement, ConfigTypeGuide,
+	ConfigTypeClientVer, ConfigTypeFeatureFlag,
 }
 
 // StageMetaPayload 是关卡目录元数据的发布 JSON。
@@ -188,4 +191,29 @@ func GuideToPayload(m GuideConfig) GuidePayload {
 	return GuidePayload{
 		Step: m.Step, Title: m.Title, Description: m.Description, RewardJSON: m.RewardJSON, Enabled: m.Enabled,
 	}
+}
+
+// ClientVersionPayload 是客户端版本强更配置的发布 JSON。
+//
+// platform 与 config_key 一致（all/android/ios）；min_version 为允许的最低版本，
+// force_update 为 true 时低于 latest_version 的客户端也会被要求强更。
+type ClientVersionPayload struct {
+	Platform      string `json:"platform"`
+	MinVersion    string `json:"min_version"`
+	LatestVersion string `json:"latest_version"`
+	ForceUpdate   bool   `json:"force_update"`
+	DownloadURL   string `json:"download_url"`
+	Announcement  string `json:"announcement"`
+}
+
+// FeatureFlagPayload 是功能开关灰度配置的发布 JSON。
+//
+// regions 为空表示不限 Region；whitelist_player_ids 命中时不看百分比直接开启；
+// percentage 为 0~100，使用 name + player_id 的确定性哈希判定，保证多实例结果一致。
+type FeatureFlagPayload struct {
+	Enabled            bool     `json:"enabled"`
+	Regions            []string `json:"regions"`
+	WhitelistPlayerIDs []int64  `json:"whitelist_player_ids"`
+	Percentage         int32    `json:"percentage"`
+	Description        string   `json:"description"`
 }

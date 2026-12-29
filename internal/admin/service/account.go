@@ -138,6 +138,48 @@ func (s *Service) MuteAccount(ctx context.Context, req *adminv1.MuteAccountReque
 	return &adminv1.AccountControlReply{State: accountState(sess), Changed: sess.GetChanged()}, nil
 }
 
+// UnlockLogin 解除账号登录失败锁定；复用 player:account 权限并写入审计。
+//
+// 解锁按 player_id 透传 account 服务，由账号服务查找用户名清理 Redis 失败计数与锁定标记；
+// 重复解锁幂等返回 ok，was_locked 仅用于审计判断是否实际解除锁定。
+func (s *Service) UnlockLogin(ctx context.Context, req *adminv1.UnlockLoginRequest) (*adminv1.UnlockLoginReply, error) {
+	meta := req.GetAudit()
+	playerID := req.GetPlayerId()
+	params := map[string]any{}
+	if err := s.authorizeMeta(ctx, meta, permPlayerAccount); err != nil {
+		s.recordAction(ctx, meta, "unlock_login", "player", playerID, params, err)
+		return nil, err
+	}
+	if playerID <= 0 {
+		err := status.Error(codes.InvalidArgument, "player_id required")
+		s.recordAction(ctx, meta, "unlock_login", "player", playerID, params, err)
+		return nil, err
+	}
+	if s.account == nil {
+		err := status.Error(codes.Unavailable, "account service unavailable")
+		s.recordAction(ctx, meta, "unlock_login", "player", playerID, params, err)
+		return nil, err
+	}
+	reply, err := s.account.AdminUnlockLogin(ctx, &accountv1.AdminUnlockLoginRequest{PlayerId: playerID})
+	if err != nil {
+		err = wrapDownstream("unlock login", err)
+		s.recordAction(ctx, meta, "unlock_login", "player", playerID, params, err)
+		return nil, err
+	}
+	if !reply.GetOk() {
+		err := status.Error(codes.FailedPrecondition, "unlock login failed")
+		s.recordAction(ctx, meta, "unlock_login", "player", playerID, params, err)
+		return nil, err
+	}
+	if reply.GetWasLocked() {
+		params["was_locked"] = true
+	}
+	s.recordAction(ctx, meta, "unlock_login", "player", playerID, params, nil)
+	return &adminv1.UnlockLoginReply{
+		Ok: true, PlayerId: playerID, Username: reply.GetUsername(), WasLocked: reply.GetWasLocked(),
+	}, nil
+}
+
 // accountState 将 account 服务会话信息转换为管理端账号状态结构。
 func accountState(sess *accountv1.SessionInfo) *adminv1.AccountState {
 	return &adminv1.AccountState{

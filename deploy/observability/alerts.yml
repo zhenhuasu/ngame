@@ -261,3 +261,50 @@ groups:
         annotations:
           summary: "GM 管理操作失败速率异常"
           description: "action={{ $labels.action }} 失败速率超过 1/s，请检查请求参数、下游服务或账号状态。"
+
+  - name: ngame-governance
+    rules:
+      - alert: NgameAccountLoginLockedSpike
+        expr: sum(rate(account_login_locked_total[5m])) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "账号登录失败锁定速率异常"
+          description: "登录失败触发临时锁定的速率超过 5/s，可能存在撞库/暴力破解，请结合登录失败指标与网关限流排查。"
+
+      - alert: NgameAccountLoginLockFailOpen
+        expr: rate(account_login_lock_dependency_fail_open_total[5m]) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "账号登录锁定依赖故障降级放行"
+          description: "Redis 登录失败计数/锁定依赖不可用，账户锁定已 fail-open 放行，请立即检查 Redis 可用性。"
+
+      - alert: NgameClientVersionRejectsSpike
+        expr: sum by (platform) (rate(client_version_rejects_total[5m])) > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "客户端版本强更拦截速率异常"
+          description: "platform={{ $labels.platform }} 版本过低/强制升级拦截超过 50/s，请确认是否有异常客户端版本或发布配置错误。"
+
+      - alert: NgameClientVersionDegraded
+        expr: sum by (result) (rate(client_version_checks_total{result="degraded"}[5m])) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "客户端版本校验配置不可用降级放行"
+          description: "网关读取版本强更配置失败并按旧缓存或 fail-open 放行，请检查 config 服务与网络。"
+
+      - alert: NgameFeatureFlagDegraded
+        expr: sum by (result) (rate(feature_flag_checks_total{result="degraded"}[5m])) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "功能开关配置不可用默认关闭"
+          description: "网关读取功能开关配置失败并返回默认关闭，请检查 config 服务、Redis 缓存与网关日志。"

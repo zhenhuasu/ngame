@@ -16,6 +16,8 @@ service Admin {
   rpc UnbanAccount(UnbanAccountRequest) returns (AccountControlReply);
   rpc KickAccount(KickAccountRequest) returns (AccountControlReply);
   rpc MuteAccount(MuteAccountRequest) returns (AccountControlReply);
+  // UnlockLogin 解除账号登录失败锁定，复用 player:account 权限并记录审计。
+  rpc UnlockLogin(UnlockLoginRequest) returns (UnlockLoginReply);
   rpc ListAuditLogs(ListAuditLogsRequest) returns (ListAuditLogsReply);
   // ExportAuditLogs 以服务端流分页返回导出数据，网关负责流式写出 CSV。
   rpc ExportAuditLogs(AdminExportAuditLogsRequest) returns (stream AdminAuditLogsChunk);
@@ -273,6 +275,18 @@ message MuteAccountRequest {
 message AccountControlReply {
   AccountState state = 1;
   bool changed = 2;
+}
+
+message UnlockLoginRequest {
+  int64 player_id = 1;
+  AuditMeta audit = 2;
+}
+
+message UnlockLoginReply {
+  bool ok = 1;
+  int64 player_id = 2;
+  string username = 3;
+  bool was_locked = 4;
 }
 
 message ListAuditLogsRequest {

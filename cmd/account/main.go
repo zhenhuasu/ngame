@@ -52,7 +52,8 @@ func main() {
 	defer rdb.Close()
 
 	// node 编号 1 分配给 account 服务，其他服务使用各自编号避免 ID 冲突
-	svc := service.New(r, idgen.NewSnowflake(idgen.NodeFromHost(1)), cfg.JWT, cfg.Region, mq, rdb, logger)
+	svc := service.New(r, idgen.NewSnowflake(idgen.NodeFromHost(1)), cfg.JWT, cfg.Region, mq, rdb, logger,
+		service.WithSecurityConfig(cfg.AccountSecurity))
 
 	node, err := app.OpenNode(cfg, logger)
 	if err != nil {

@@ -13,6 +13,7 @@ const (
 	Forbidden       = 40300
 	NotFound        = 40400
 	Conflict        = 40900
+	UpgradeRequired = 42600
 	TooManyRequests = 42900
 	Internal        = 50000
 )

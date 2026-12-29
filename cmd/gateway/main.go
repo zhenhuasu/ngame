@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	goredis "github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.uber.org/zap"
 
@@ -49,9 +50,10 @@ func main() {
 	}
 	defer clients.Close()
 
-	// Redis 用于分布式限流与会话版本共享缓存；未配置地址时降级为仅本地令牌桶/本地缓存。
+	// Redis 用于分布式限流、会话版本共享缓存与功能开关短缓存；未配置地址时降级为仅本地能力。
 	var limiter *ratelimit.Limiter
 	var sessionValidator *session.Validator
+	var sharedRedis goredis.UniversalClient
 	if cfg.Redis.Addr != "" || len(cfg.Redis.Addrs) > 0 {
 		rdb, err := redis.Open(cfg.Redis)
 		if err != nil {
@@ -65,6 +67,7 @@ func main() {
 			}
 		} else {
 			defer rdb.Close()
+			sharedRedis = rdb
 			limiter = ratelimit.New(rdb, "ratelimit:", cfg.RateLimit.FailOpen)
 			if cfg.JWT.EnforceSessionVersion {
 				sessionValidator = session.NewValidator(clients.Account, rdb, cfg.JWT, logger)
@@ -75,6 +78,7 @@ func main() {
 	}
 
 	h := handler.New(clients, cfg.Risk, sessionValidator, logger)
+	h.Redis = sharedRedis
 	engine := router.New(h, cfg, logger, limiter, sessionValidator)
 
 	srv := &http.Server{

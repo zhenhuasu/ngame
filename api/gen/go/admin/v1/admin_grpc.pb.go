@@ -26,6 +26,7 @@ const (
 	Admin_UnbanAccount_FullMethodName       = "/admin.v1.Admin/UnbanAccount"
 	Admin_KickAccount_FullMethodName        = "/admin.v1.Admin/KickAccount"
 	Admin_MuteAccount_FullMethodName        = "/admin.v1.Admin/MuteAccount"
+	Admin_UnlockLogin_FullMethodName        = "/admin.v1.Admin/UnlockLogin"
 	Admin_ListAuditLogs_FullMethodName      = "/admin.v1.Admin/ListAuditLogs"
 	Admin_ExportAuditLogs_FullMethodName    = "/admin.v1.Admin/ExportAuditLogs"
 	Admin_RecordAudit_FullMethodName        = "/admin.v1.Admin/RecordAudit"
@@ -74,6 +75,8 @@ type AdminClient interface {
 	UnbanAccount(ctx context.Context, in *UnbanAccountRequest, opts ...grpc.CallOption) (*AccountControlReply, error)
 	KickAccount(ctx context.Context, in *KickAccountRequest, opts ...grpc.CallOption) (*AccountControlReply, error)
 	MuteAccount(ctx context.Context, in *MuteAccountRequest, opts ...grpc.CallOption) (*AccountControlReply, error)
+	// UnlockLogin 解除账号登录失败锁定，复用 player:account 权限并记录审计。
+	UnlockLogin(ctx context.Context, in *UnlockLoginRequest, opts ...grpc.CallOption) (*UnlockLoginReply, error)
 	ListAuditLogs(ctx context.Context, in *ListAuditLogsRequest, opts ...grpc.CallOption) (*ListAuditLogsReply, error)
 	// ExportAuditLogs 以服务端流分页返回导出数据，网关负责流式写出 CSV。
 	ExportAuditLogs(ctx context.Context, in *AdminExportAuditLogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AdminAuditLogsChunk], error)
@@ -184,6 +187,16 @@ func (c *adminClient) MuteAccount(ctx context.Context, in *MuteAccountRequest, o
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AccountControlReply)
 	err := c.cc.Invoke(ctx, Admin_MuteAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) UnlockLogin(ctx context.Context, in *UnlockLoginRequest, opts ...grpc.CallOption) (*UnlockLoginReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnlockLoginReply)
+	err := c.cc.Invoke(ctx, Admin_UnlockLogin_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -515,6 +528,8 @@ type AdminServer interface {
 	UnbanAccount(context.Context, *UnbanAccountRequest) (*AccountControlReply, error)
 	KickAccount(context.Context, *KickAccountRequest) (*AccountControlReply, error)
 	MuteAccount(context.Context, *MuteAccountRequest) (*AccountControlReply, error)
+	// UnlockLogin 解除账号登录失败锁定，复用 player:account 权限并记录审计。
+	UnlockLogin(context.Context, *UnlockLoginRequest) (*UnlockLoginReply, error)
 	ListAuditLogs(context.Context, *ListAuditLogsRequest) (*ListAuditLogsReply, error)
 	// ExportAuditLogs 以服务端流分页返回导出数据，网关负责流式写出 CSV。
 	ExportAuditLogs(*AdminExportAuditLogsRequest, grpc.ServerStreamingServer[AdminAuditLogsChunk]) error
@@ -581,6 +596,9 @@ func (UnimplementedAdminServer) KickAccount(context.Context, *KickAccountRequest
 }
 func (UnimplementedAdminServer) MuteAccount(context.Context, *MuteAccountRequest) (*AccountControlReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method MuteAccount not implemented")
+}
+func (UnimplementedAdminServer) UnlockLogin(context.Context, *UnlockLoginRequest) (*UnlockLoginReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method UnlockLogin not implemented")
 }
 func (UnimplementedAdminServer) ListAuditLogs(context.Context, *ListAuditLogsRequest) (*ListAuditLogsReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAuditLogs not implemented")
@@ -815,6 +833,24 @@ func _Admin_MuteAccount_Handler(srv interface{}, ctx context.Context, dec func(i
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AdminServer).MuteAccount(ctx, req.(*MuteAccountRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_UnlockLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnlockLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).UnlockLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_UnlockLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).UnlockLogin(ctx, req.(*UnlockLoginRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1386,6 +1422,10 @@ var Admin_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "MuteAccount",
 			Handler:    _Admin_MuteAccount_Handler,
+		},
+		{
+			MethodName: "UnlockLogin",
+			Handler:    _Admin_UnlockLogin_Handler,
 		},
 		{
 			MethodName: "ListAuditLogs",

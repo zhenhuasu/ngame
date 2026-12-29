@@ -30,6 +30,8 @@ const (
 	Config_ListQuests_FullMethodName       = "/config.v1.Config/ListQuests"
 	Config_ListAchievements_FullMethodName = "/config.v1.Config/ListAchievements"
 	Config_GetGuideConfig_FullMethodName   = "/config.v1.Config/GetGuideConfig"
+	Config_GetClientVersion_FullMethodName = "/config.v1.Config/GetClientVersion"
+	Config_ListFeatureFlags_FullMethodName = "/config.v1.Config/ListFeatureFlags"
 )
 
 // ConfigClient is the client API for Config service.
@@ -58,6 +60,10 @@ type ConfigClient interface {
 	ListAchievements(ctx context.Context, in *ListAchievementsRequest, opts ...grpc.CallOption) (*ListAchievementsReply, error)
 	// GetGuideConfig 返回新手引导步骤配置。
 	GetGuideConfig(ctx context.Context, in *GetGuideConfigRequest, opts ...grpc.CallOption) (*GetGuideConfigReply, error)
+	// GetClientVersion 返回客户端版本强更配置；platform 缺省或未配置时回退 all。
+	GetClientVersion(ctx context.Context, in *GetClientVersionRequest, opts ...grpc.CallOption) (*ClientVersionInfo, error)
+	// ListFeatureFlags 返回全部功能开关配置，由网关按 Region/白名单/百分比判定玩家可见性。
+	ListFeatureFlags(ctx context.Context, in *ListFeatureFlagsRequest, opts ...grpc.CallOption) (*ListFeatureFlagsReply, error)
 }
 
 type configClient struct {
@@ -178,6 +184,26 @@ func (c *configClient) GetGuideConfig(ctx context.Context, in *GetGuideConfigReq
 	return out, nil
 }
 
+func (c *configClient) GetClientVersion(ctx context.Context, in *GetClientVersionRequest, opts ...grpc.CallOption) (*ClientVersionInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClientVersionInfo)
+	err := c.cc.Invoke(ctx, Config_GetClientVersion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *configClient) ListFeatureFlags(ctx context.Context, in *ListFeatureFlagsRequest, opts ...grpc.CallOption) (*ListFeatureFlagsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListFeatureFlagsReply)
+	err := c.cc.Invoke(ctx, Config_ListFeatureFlags_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConfigServer is the server API for Config service.
 // All implementations must embed UnimplementedConfigServer
 // for forward compatibility.
@@ -204,6 +230,10 @@ type ConfigServer interface {
 	ListAchievements(context.Context, *ListAchievementsRequest) (*ListAchievementsReply, error)
 	// GetGuideConfig 返回新手引导步骤配置。
 	GetGuideConfig(context.Context, *GetGuideConfigRequest) (*GetGuideConfigReply, error)
+	// GetClientVersion 返回客户端版本强更配置；platform 缺省或未配置时回退 all。
+	GetClientVersion(context.Context, *GetClientVersionRequest) (*ClientVersionInfo, error)
+	// ListFeatureFlags 返回全部功能开关配置，由网关按 Region/白名单/百分比判定玩家可见性。
+	ListFeatureFlags(context.Context, *ListFeatureFlagsRequest) (*ListFeatureFlagsReply, error)
 	mustEmbedUnimplementedConfigServer()
 }
 
@@ -246,6 +276,12 @@ func (UnimplementedConfigServer) ListAchievements(context.Context, *ListAchievem
 }
 func (UnimplementedConfigServer) GetGuideConfig(context.Context, *GetGuideConfigRequest) (*GetGuideConfigReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetGuideConfig not implemented")
+}
+func (UnimplementedConfigServer) GetClientVersion(context.Context, *GetClientVersionRequest) (*ClientVersionInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetClientVersion not implemented")
+}
+func (UnimplementedConfigServer) ListFeatureFlags(context.Context, *ListFeatureFlagsRequest) (*ListFeatureFlagsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListFeatureFlags not implemented")
 }
 func (UnimplementedConfigServer) mustEmbedUnimplementedConfigServer() {}
 func (UnimplementedConfigServer) testEmbeddedByValue()                {}
@@ -466,6 +502,42 @@ func _Config_GetGuideConfig_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Config_GetClientVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetClientVersionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).GetClientVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_GetClientVersion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).GetClientVersion(ctx, req.(*GetClientVersionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Config_ListFeatureFlags_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListFeatureFlagsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).ListFeatureFlags(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_ListFeatureFlags_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).ListFeatureFlags(ctx, req.(*ListFeatureFlagsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Config_ServiceDesc is the grpc.ServiceDesc for Config service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -516,6 +588,14 @@ var Config_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetGuideConfig",
 			Handler:    _Config_GetGuideConfig_Handler,
+		},
+		{
+			MethodName: "GetClientVersion",
+			Handler:    _Config_GetClientVersion_Handler,
+		},
+		{
+			MethodName: "ListFeatureFlags",
+			Handler:    _Config_ListFeatureFlags_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

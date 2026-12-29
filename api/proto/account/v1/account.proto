@@ -19,6 +19,8 @@ service Account {
   rpc AdminSetStatus(AdminSetStatusRequest) returns (SessionInfo);
   // AdminSetMute 管理端设置或解除禁言；仅更新禁言截止时间，不强制登出。
   rpc AdminSetMute(AdminSetMuteRequest) returns (SessionInfo);
+  // AdminUnlockLogin 管理端解除账号登录失败锁定（按玩家 ID 查找用户名后清理 Redis 计数与锁定标记）。
+  rpc AdminUnlockLogin(AdminUnlockLoginRequest) returns (AdminUnlockLoginReply);
 }
 
 message GuestLoginRequest {
@@ -33,6 +35,8 @@ message RegisterRequest {
 message LoginRequest {
   string username = 1;
   string password = 2;
+  // client_ip 由网关透传，仅用于日志/指标侧关联，不参与账号锁定 key（避免代理头变化绕锁）。
+  string client_ip = 3;
 }
 
 message LoginReply {
@@ -89,4 +93,16 @@ message BindAccountRequest {
 message BindAccountReply {
   int64 player_id = 1;
   string username = 2;
+}
+
+message AdminUnlockLoginRequest {
+  int64 player_id = 1;
+}
+
+message AdminUnlockLoginReply {
+  bool ok = 1;
+  int64 player_id = 2;
+  string username = 3;
+  // was_locked 表示解锁前该账号是否处于登录锁定状态，便于审计区分是否实际改变。
+  bool was_locked = 4;
 }

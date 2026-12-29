@@ -13,6 +13,12 @@ jwt:
   enforce_session_version: true
   session_local_ttl_seconds: 5
   session_redis_ttl_seconds: 30
+# 客户端版本强更与功能开关：默认放行缺失版本头的旧客户端，strict_header 可灰度切严格拦截
+version_governance:
+  enabled: true
+  strict_header: false
+  client_version_cache_seconds: 5
+  feature_flag_cache_seconds: 5
 log:
   level: "info"
   development: false

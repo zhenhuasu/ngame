@@ -60,6 +60,7 @@ func (h *Handlers) Login(c *gin.Context) {
 	resp, err := h.Account.Login(c.Request.Context(), &accountv1.LoginRequest{
 		Username: req.Username,
 		Password: req.Password,
+		ClientIp: c.ClientIP(),
 	})
 	if err != nil {
 		fail(c, err)

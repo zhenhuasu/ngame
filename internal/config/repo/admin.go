@@ -197,8 +197,12 @@ func (r *Repository) PublishGeneric(
 		if res.RowsAffected == 0 {
 			return ErrVersionConflict
 		}
-		if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(row).Error; err != nil {
-			return err
+		// 版本治理配置（client_version/feature_flag）没有独立的当前表，当前生效值即最新版本，
+		// build 返回 row=nil 时跳过当前表 upsert。
+		if row != nil {
+			if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(row).Error; err != nil {
+				return err
+			}
 		}
 		release.FromVersion = curVersion
 		release.ToVersion = newVersion

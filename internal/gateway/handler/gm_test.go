@@ -30,6 +30,7 @@ type fakeAdminClient struct {
 	unbanReq     *adminv1.UnbanAccountRequest
 	kickReq      *adminv1.KickAccountRequest
 	muteReq      *adminv1.MuteAccountRequest
+	unlockReq    *adminv1.UnlockLoginRequest
 	listReq      *adminv1.ListAuditLogsRequest
 	listResp     *adminv1.ListAuditLogsReply
 	auditReq     *adminv1.RecordAuditRequest
@@ -121,6 +122,16 @@ func (f *fakeAdminClient) MuteAccount(_ context.Context, req *adminv1.MuteAccoun
 			PlayerId: req.GetPlayerId(), SessionVersion: 4, MuteUntil: 123456, Exists: true,
 		},
 		Changed: true,
+	}, nil
+}
+
+func (f *fakeAdminClient) UnlockLogin(_ context.Context, req *adminv1.UnlockLoginRequest, _ ...grpc.CallOption) (*adminv1.UnlockLoginReply, error) {
+	f.unlockReq = req
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &adminv1.UnlockLoginReply{
+		Ok: true, PlayerId: req.GetPlayerId(), Username: "alice", WasLocked: true,
 	}, nil
 }
 
@@ -319,6 +330,18 @@ func TestAdminAccountControlHandlers(t *testing.T) {
 	w = call(http.MethodPost, "/admin/players/:player_id/mute", "", h.MuteAdminPlayer)
 	if w.Code != http.StatusOK || adm.muteReq.GetDurationSeconds() != 0 {
 		t.Fatalf("empty mute body unexpected: status=%d body=%s req=%+v", w.Code, w.Body.String(), adm.muteReq)
+	}
+
+	// 解除登录锁：透传 player_id 与审计元数据，并返回账号用户名与是否实际解锁。
+	w = call(http.MethodPost, "/admin/players/:player_id/unlock-login", "", h.UnlockAdminPlayer)
+	if w.Code != http.StatusOK || adm.unlockReq == nil || adm.unlockReq.GetPlayerId() != 1001 ||
+		adm.unlockReq.GetAudit().GetRequestId() != "req-test-1" {
+		t.Fatalf("unlock-login handler unexpected: status=%d body=%s req=%+v", w.Code, w.Body.String(), adm.unlockReq)
+	}
+	data = decodeData(t, w.Body.Bytes())
+	if data["ok"] != true || data["username"] != "alice" || data["was_locked"] != true ||
+		data["player_id"] != float64(1001) {
+		t.Fatalf("unlock-login response unexpected: %+v", data)
 	}
 
 	// 非法玩家 ID 不应调用下游。

@@ -3,6 +3,7 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -20,6 +21,7 @@ import (
 	shopv1 "ngame/api/gen/go/shop/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/gateway/client"
+	"ngame/internal/gateway/governance"
 	"ngame/internal/gateway/session"
 	"ngame/pkg/config"
 	"ngame/pkg/errcode"
@@ -43,7 +45,10 @@ type Handlers struct {
 	Risk      config.RiskConfig
 	// Session 为可选的会话版本校验器；启用时登出后需清理其本地/Redis 缓存。
 	Session *session.Validator
-	Logger  *zap.Logger
+	// Redis 为可选共享客户端，用于功能开关短缓存；router.New 会按需注入 Governance。
+	Redis      redis.UniversalClient
+	Governance *governance.Governor
+	Logger     *zap.Logger
 }
 
 // New 从客户端集合构造处理器。
@@ -85,6 +90,9 @@ func fail(c *gin.Context, err error) {
 		httpx.Fail(c, errcode.NotFound, st.Message())
 	case codes.AlreadyExists, codes.FailedPrecondition, codes.Aborted:
 		httpx.Fail(c, errcode.Conflict, st.Message())
+	case codes.ResourceExhausted:
+		// 账号登录锁定等限流类错误使用 42900 业务码，保持 HTTP 200 统一响应约定。
+		httpx.Fail(c, errcode.TooManyRequests, st.Message())
 	case codes.Unavailable:
 		// 熔断打开或下游不可用统一映射为服务暂不可用
 		httpx.Fail(c, errcode.Internal, "service unavailable")

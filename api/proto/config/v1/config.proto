@@ -26,6 +26,10 @@ service Config {
   rpc ListAchievements(ListAchievementsRequest) returns (ListAchievementsReply);
   // GetGuideConfig 返回新手引导步骤配置。
   rpc GetGuideConfig(GetGuideConfigRequest) returns (GetGuideConfigReply);
+  // GetClientVersion 返回客户端版本强更配置；platform 缺省或未配置时回退 all。
+  rpc GetClientVersion(GetClientVersionRequest) returns (ClientVersionInfo);
+  // ListFeatureFlags 返回全部功能开关配置，由网关按 Region/白名单/百分比判定玩家可见性。
+  rpc ListFeatureFlags(ListFeatureFlagsRequest) returns (ListFeatureFlagsReply);
 }
 
 message GetStageRequest {
@@ -191,4 +195,32 @@ message GetGuideConfigRequest {}
 
 message GetGuideConfigReply {
   repeated GuideStepInfo steps = 1;
+}
+
+message GetClientVersionRequest {
+  string platform = 1;
+}
+
+message ClientVersionInfo {
+  string platform = 1;
+  string min_version = 2;
+  string latest_version = 3;
+  bool force_update = 4;
+  string download_url = 5;
+  string announcement = 6;
+}
+
+message ListFeatureFlagsRequest {}
+
+message FeatureFlagInfo {
+  string name = 1;
+  bool enabled = 2;
+  repeated string regions = 3;
+  repeated int64 whitelist_player_ids = 4;
+  int32 percentage = 5;
+  string description = 6;
+}
+
+message ListFeatureFlagsReply {
+  repeated FeatureFlagInfo flags = 1;
 }

@@ -45,13 +45,34 @@ type Service struct {
 	region string
 	mq     broker.Broker
 	logger *zap.Logger
+
+	// security 是归一化后的登录失败锁定策略；guard 为 nil 时（未配置 Redis）跳过锁定校验。
+	security accountSecurity
+	guard    loginGuard
 }
 
 // New 构造 account 服务。region 会写入签发的 JWT，供网关/后端做多 Region 路由。
 // mq 可为 nil（单测或未配置消息中间件时跳过登录事件发布）；
 // rdb 可为 nil（单测或未配置 Redis 时跳过期缓存清理）。
-func New(r *repo.Repository, ids *idgen.Snowflake, jwtCfg config.JWTConfig, region string, mq broker.Broker, rdb redis.UniversalClient, logger *zap.Logger) *Service {
-	return &Service{repo: r, ids: ids, jwtCfg: jwtCfg, region: region, mq: mq, rdb: rdb, logger: logger}
+func New(r *repo.Repository, ids *idgen.Snowflake, jwtCfg config.JWTConfig, region string, mq broker.Broker, rdb redis.UniversalClient, logger *zap.Logger, opts ...Option) *Service {
+	options := &Options{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(options)
+		}
+	}
+	security := normalizeAccountSecurity(options.Security)
+	if logger == nil {
+		logger = zap.NewNop()
+	}
+	var guard loginGuard
+	if rdb != nil {
+		guard = newRedisLoginGuard(rdb, security)
+	}
+	return &Service{
+		repo: r, ids: ids, jwtCfg: jwtCfg, region: region, mq: mq, rdb: rdb, logger: logger,
+		security: security, guard: guard,
+	}
 }
 
 // GuestLogin 游客登录：按设备号查找或创建账号，返回 JWT。
@@ -119,19 +140,27 @@ func (s *Service) Register(ctx context.Context, req *accountv1.RegisterRequest) 
 }
 
 // Login 用户名密码登录。
+//
+// 在查询账号前先检查账号级失败锁定，密码校验失败按用户名哈希计数并在达到阈值后临时锁定；
+// 未注册用户名与密码错误走同一计数/错误提示，避免通过锁定行为枚举账号。
 func (s *Service) Login(ctx context.Context, req *accountv1.LoginRequest) (*accountv1.LoginReply, error) {
 	username := strings.TrimSpace(req.GetUsername())
+	if err := s.checkLoginLocked(ctx, username); err != nil {
+		return nil, err
+	}
 	acc, err := s.repo.FindByUsername(ctx, username)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "query account failed")
 	}
 	// 用户不存在与密码错误返回同一提示，避免账号枚举
 	if acc == nil || bcrypt.CompareHashAndPassword([]byte(acc.PasswordHash), []byte(req.GetPassword())) != nil {
+		s.recordLoginFailure(ctx, username)
 		return nil, status.Error(codes.Unauthenticated, "invalid username or password")
 	}
 	if acc.Status != 0 {
 		return nil, status.Error(codes.PermissionDenied, "account banned")
 	}
+	s.clearLoginFailures(ctx, username)
 	reply, err := s.loginReply(acc)
 	if err != nil {
 		return nil, err
@@ -245,6 +274,39 @@ func (s *Service) AdminSetMute(ctx context.Context, req *accountv1.AdminSetMuteR
 		s.invalidateSessionCache(ctx, playerID)
 	}
 	return sessionInfo(acc, changed), nil
+}
+
+// AdminUnlockLogin 管理端按玩家 ID 解除登录失败锁定。
+//
+// 先按 player_id 查询账号用户名再清理 Redis 计数/锁定标记，不暴露用户名枚举接口；
+// 账号不存在返回 NotFound，未绑定用户名的游客账号返回 FailedPrecondition（其无密码登录路径）。
+func (s *Service) AdminUnlockLogin(ctx context.Context, req *accountv1.AdminUnlockLoginRequest) (*accountv1.AdminUnlockLoginReply, error) {
+	playerID := req.GetPlayerId()
+	if playerID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "player_id required")
+	}
+	acc, err := s.repo.GetByID(ctx, playerID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "query account failed")
+	}
+	if acc == nil {
+		return nil, status.Error(codes.NotFound, "account not found")
+	}
+	if acc.Username == nil || strings.TrimSpace(*acc.Username) == "" {
+		return nil, status.Error(codes.FailedPrecondition, "account has no username")
+	}
+	username := strings.TrimSpace(*acc.Username)
+	var wasLocked bool
+	if s.guard != nil {
+		wasLocked, err = s.guard.Unlock(ctx, username)
+		if err != nil {
+			s.logger.Error("unlock login failed", zap.Int64("player_id", playerID), zap.Error(err))
+			return nil, status.Error(codes.Internal, "unlock login failed")
+		}
+	}
+	return &accountv1.AdminUnlockLoginReply{
+		Ok: true, PlayerId: playerID, Username: username, WasLocked: wasLocked,
+	}, nil
 }
 
 // invalidateSessionCache 尽力删除网关共享会话缓存；失败只记录日志，最多等待缓存 TTL 自然过期。

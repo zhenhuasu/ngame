@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	adminv1 "ngame/api/gen/go/admin/v1"
+	"ngame/internal/gateway/governance"
 	"ngame/internal/gateway/handler"
 	"ngame/internal/gateway/session"
 	"ngame/pkg/config"
@@ -133,6 +134,13 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 		r.Use(ratelimit.GinMiddleware(limiter, publicRedis))
 	}
 
+	// 客户端版本治理：在路由前统一校验 X-Client-Version；治理组件同时供功能开关接口复用。
+	gov := governance.New(h.Config, h.Redis, cfg.VersionGovernance, logger)
+	if h.Governance == nil {
+		h.Governance = gov
+	}
+	r.Use(gov.Middleware())
+
 	r.GET("/healthz", func(c *gin.Context) {
 		httpx.OK(c, gin.H{"status": "ok"})
 	})
@@ -145,8 +153,9 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	auth.POST("/register", h.Register)
 	auth.POST("/login", h.Login)
 
-	// 公开接口：公告查询
+	// 公开接口：公告查询与客户端版本强更配置
 	api.GET("/announcements", h.ListAnnouncements)
+	api.GET("/config/client-version", h.GetClientVersion)
 
 	// 公开接口：支付渠道回调，依赖渠道签名而非 JWT
 	api.POST("/payment/notify", h.PaymentNotify)
@@ -187,6 +196,7 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 		admin.POST("/players/:player_id/unban", requirePerm("player:account"), h.UnbanAdminPlayer)
 		admin.POST("/players/:player_id/kick", requirePerm("player:account"), h.KickAdminPlayer)
 		admin.POST("/players/:player_id/mute", requirePerm("player:account"), h.MuteAdminPlayer)
+		admin.POST("/players/:player_id/unlock-login", requirePerm("player:account"), h.UnlockAdminPlayer)
 		admin.GET("/audit-logs", requirePerm("audit:read"), h.ListAdminAuditLogs)
 		admin.GET("/audit-logs/export", requirePerm("audit:export"), h.ExportAdminAuditLogs)
 		// 阶段三批次 B：RBAC 管理员与角色管理
@@ -238,6 +248,8 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	sec.PATCH("/player/profile", h.UpdateProfile)
 	sec.GET("/wallet/balance", h.GetWalletBalance)
 	sec.GET("/config/stage/:id", h.GetStage)
+	// 阶段三批次 C：功能开关按当前玩家 Region/白名单/百分比返回可见开关
+	sec.GET("/feature-flags", h.ListFeatureFlags)
 	sec.GET("/stages", h.ListStages)
 	sec.GET("/player/progress", h.GetProgress)
 	sec.POST("/stages/:id/rewards/claim", h.ClaimStageReward)

@@ -253,6 +253,31 @@ func (h *Handlers) MuteAdminPlayer(c *gin.Context) {
 	httpx.OK(c, accountControlJSON(resp))
 }
 
+// UnlockAdminPlayer 管理端解除账号登录失败锁定；权限与审计由 admin 服务统一二次校验与落库。
+func (h *Handlers) UnlockAdminPlayer(c *gin.Context) {
+	playerID, ok := parsePositiveIDParam(c, "player_id")
+	if !ok {
+		return
+	}
+	if h.adminUnavailable(c) {
+		return
+	}
+	resp, err := h.Admin.UnlockLogin(c.Request.Context(), &adminv1.UnlockLoginRequest{
+		PlayerId: playerID,
+		Audit:    adminAuditMeta(c),
+	})
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	httpx.OK(c, gin.H{
+		"ok":         resp.GetOk(),
+		"player_id":  resp.GetPlayerId(),
+		"username":   resp.GetUsername(),
+		"was_locked": resp.GetWasLocked(),
+	})
+}
+
 // ListAdminAuditLogs 管理端按动作/目标/主键游标倒序查询审计日志。
 func (h *Handlers) ListAdminAuditLogs(c *gin.Context) {
 	limit, err := parseOptionalInt32(c.Query("limit"), 0)

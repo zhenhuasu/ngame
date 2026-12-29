@@ -21,6 +21,7 @@ import (
 	"ngame/internal/config/model"
 	"ngame/internal/config/repo"
 	"ngame/pkg/reward"
+	"ngame/pkg/version"
 )
 
 const (
@@ -52,6 +53,10 @@ func normalizeConfigType(raw string) (string, bool) {
 		return model.ConfigTypeAchievement, true
 	case "guide", "guide_config":
 		return model.ConfigTypeGuide, true
+	case "client_version", "client_version_config":
+		return model.ConfigTypeClientVer, true
+	case "feature_flag", "feature_flag_config":
+		return model.ConfigTypeFeatureFlag, true
 	default:
 		return "", false
 	}
@@ -62,6 +67,21 @@ func normalizeConfigKey(configType, rawKey string) (string, int32, error) {
 	key := strings.TrimSpace(rawKey)
 	if key == "" || len(key) > 64 {
 		return "", 0, status.Error(codes.InvalidArgument, "config_key required and must be <= 64 bytes")
+	}
+	if configType == model.ConfigTypeClientVer {
+		key = strings.ToLower(key)
+		switch key {
+		case "all", "android", "ios":
+			return key, 0, nil
+		default:
+			return "", 0, status.Error(codes.InvalidArgument, "client_version config_key must be all/android/ios")
+		}
+	}
+	if configType == model.ConfigTypeFeatureFlag {
+		if !validFeatureFlagKey(key) {
+			return "", 0, status.Error(codes.InvalidArgument, "feature_flag config_key must be [A-Za-z0-9_.-] and <= 64 bytes")
+		}
+		return key, 0, nil
 	}
 	numeric := configType == model.ConfigTypeStage || configType == model.ConfigTypeStageMeta ||
 		configType == model.ConfigTypeTowerLevel || configType == model.ConfigTypeItem ||
@@ -75,6 +95,22 @@ func normalizeConfigKey(configType, rawKey string) (string, int32, error) {
 		return "", 0, status.Error(codes.InvalidArgument, "config_key must be a positive integer for this config_type")
 	}
 	return strconv.FormatInt(id, 10), int32(id), nil
+}
+
+// validFeatureFlagKey 限制开关名为字母/数字/下划线/点/连字符，避免指标或日志注入。
+func validFeatureFlagKey(key string) bool {
+	if key == "" || len(key) > 64 {
+		return false
+	}
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+			c == '_' || c == '.' || c == '-'
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // ConfigEntryFromStage 将关卡配置转换为管理端条目。
@@ -381,6 +417,81 @@ func (s *Service) buildPublishContent(
 			}
 			return string(b), &row, nil
 		}), nil, nil
+	case model.ConfigTypeClientVer:
+		var p model.ClientVersionPayload
+		if err := json.Unmarshal([]byte(rawJSON), &p); err != nil {
+			return nil, nil, status.Error(codes.InvalidArgument, "invalid client_version config: "+err.Error())
+		}
+		p.Platform = strings.ToLower(strings.TrimSpace(p.Platform))
+		if p.Platform == "" {
+			p.Platform = key
+		}
+		if p.Platform != key {
+			return nil, nil, status.Error(codes.InvalidArgument, "platform must match config_key")
+		}
+		p.MinVersion = version.Normalize(p.MinVersion)
+		p.LatestVersion = version.Normalize(p.LatestVersion)
+		if p.MinVersion == "" && p.LatestVersion == "" {
+			return nil, nil, status.Error(codes.InvalidArgument, "min_version or latest_version required")
+		}
+		if p.MinVersion != "" && !version.Valid(p.MinVersion) {
+			return nil, nil, status.Error(codes.InvalidArgument, "invalid min_version")
+		}
+		if p.LatestVersion != "" && !version.Valid(p.LatestVersion) {
+			return nil, nil, status.Error(codes.InvalidArgument, "invalid latest_version")
+		}
+		if p.ForceUpdate && p.LatestVersion == "" {
+			return nil, nil, status.Error(codes.InvalidArgument, "latest_version required when force_update is true")
+		}
+		if p.MinVersion != "" && p.LatestVersion != "" && version.Compare(p.LatestVersion, p.MinVersion) < 0 {
+			return nil, nil, status.Error(codes.InvalidArgument, "latest_version must be >= min_version")
+		}
+		if len(p.DownloadURL) > 512 || len(p.Announcement) > 2000 {
+			return nil, nil, status.Error(codes.InvalidArgument, "download_url <= 512 and announcement <= 2000 bytes")
+		}
+		return genericBuild(func(version int32, now time.Time) (string, any, error) {
+			b, err := json.Marshal(p)
+			if err != nil {
+				return "", nil, err
+			}
+			// 版本治理配置无独立当前表，当前生效值直接读取 config_version 最新版本。
+			return string(b), nil, nil
+		}), nil, nil
+	case model.ConfigTypeFeatureFlag:
+		var p model.FeatureFlagPayload
+		if err := json.Unmarshal([]byte(rawJSON), &p); err != nil {
+			return nil, nil, status.Error(codes.InvalidArgument, "invalid feature_flag config: "+err.Error())
+		}
+		if p.Percentage < 0 || p.Percentage > 100 {
+			return nil, nil, status.Error(codes.InvalidArgument, "percentage must be in [0,100]")
+		}
+		if len(p.Regions) > 50 || len(p.WhitelistPlayerIDs) > 1000 {
+			return nil, nil, status.Error(codes.InvalidArgument, "too many regions or whitelist_player_ids")
+		}
+		regions := make([]string, 0, len(p.Regions))
+		for _, r := range p.Regions {
+			r = strings.TrimSpace(r)
+			if r == "" || len(r) > 64 {
+				return nil, nil, status.Error(codes.InvalidArgument, "invalid region in feature_flag")
+			}
+			regions = append(regions, r)
+		}
+		for _, id := range p.WhitelistPlayerIDs {
+			if id <= 0 {
+				return nil, nil, status.Error(codes.InvalidArgument, "whitelist_player_ids must be positive")
+			}
+		}
+		if len(p.Description) > 512 {
+			return nil, nil, status.Error(codes.InvalidArgument, "description must be <= 512 bytes")
+		}
+		p.Regions = regions
+		return genericBuild(func(version int32, now time.Time) (string, any, error) {
+			b, err := json.Marshal(p)
+			if err != nil {
+				return "", nil, err
+			}
+			return string(b), nil, nil
+		}), nil, nil
 	default:
 		return nil, nil, status.Error(codes.InvalidArgument, "unsupported config_type")
 	}
@@ -563,6 +674,19 @@ func (s *Service) listCurrentEntries(ctx context.Context, filter string) ([]*con
 			}
 			all = append(all, &configv1.ConfigEntry{ConfigType: model.ConfigTypeGuide,
 				ConfigKey: strconv.Itoa(int(r.Step)), Version: ver, ConfigJson: string(content), UpdatedAt: r.UpdatedAt.Unix()})
+		}
+	}
+	// 阶段三批次 C：版本治理配置没有独立当前表，直接以最新版本快照作为当前生效配置。
+	for _, governanceType := range []string{model.ConfigTypeClientVer, model.ConfigTypeFeatureFlag} {
+		if !include(governanceType) {
+			continue
+		}
+		rows, err := s.repo.ListLatestConfigVersions(ctx, governanceType)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			all = append(all, entryFromVersion(r))
 		}
 	}
 	sort.Slice(all, func(i, j int) bool {

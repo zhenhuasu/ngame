@@ -307,6 +307,29 @@ type AdminConfig struct {
 	BootstrapPassword string `yaml:"bootstrap_password"`
 }
 
+// AccountSecurityConfig 控制账号密码登录的失败计数与临时锁定策略。
+//
+// 锁定仅作用于 Redis 计数（key 使用用户名哈希避免明文落库/泄露），
+// Redis 故障默认 fail-open 放行并打点，避免缓存故障导致全站无法登录；
+// 仅在高安全场景下显式设置 RedisFailClosed=true 才按故障拒绝登录。
+type AccountSecurityConfig struct {
+	MaxFailures       int  `yaml:"max_failures"`        // 窗口内允许的失败次数，达到后锁定，默认 5
+	FailWindowSeconds int  `yaml:"fail_window_seconds"` // 失败计数窗口秒数，默认 600
+	LockSeconds       int  `yaml:"lock_seconds"`        // 锁定时长秒数，默认 900
+	RedisFailClosed   bool `yaml:"redis_fail_closed"`   // Redis 异常时是否拒绝登录，默认 false（fail-open）
+}
+
+// VersionGovernanceConfig 控制网关客户端版本强更校验与功能开关缓存。
+//
+// Enabled 关闭时不拦截任何请求；StrictHeader 控制缺失 X-Client-Version 头时
+// 是否拦截，默认 false 兼容旧客户端灰度；缓存 TTL 使用短周期，配置发布后最多延迟一个周期生效。
+type VersionGovernanceConfig struct {
+	Enabled                   bool `yaml:"enabled"`
+	StrictHeader              bool `yaml:"strict_header"`
+	ClientVersionCacheSeconds int  `yaml:"client_version_cache_seconds"`
+	FeatureFlagCacheSeconds   int  `yaml:"feature_flag_cache_seconds"`
+}
+
 // ConfigServiceConfig 控制 config 服务多副本热刷新节奏。
 type ConfigServiceConfig struct {
 	// ReloadIntervalSeconds 为轮询 config_release 的周期，默认 2 秒。
@@ -327,37 +350,39 @@ type PaymentConfig struct {
 
 // Config 是所有服务共用的配置结构。
 type Config struct {
-	Env            string               `yaml:"env"`       // 环境标识，用于 etcd 前缀隔离
-	Region         string               `yaml:"region"`    // 玩家归属区域，写入 JWT 供多 Region 路由
-	Service        string               `yaml:"service"`   // 服务名
-	GRPCAddr       string               `yaml:"grpc_addr"` // 本服务监听地址
-	HTTPAddr       string               `yaml:"http_addr"` // 网关监听地址（仅 gateway 使用）
-	Etcd           EtcdConfig           `yaml:"etcd"`
-	MySQL          MySQLConfig          `yaml:"mysql"`
-	Redis          RedisConfig          `yaml:"redis"`
-	NATS           NATSConfig           `yaml:"nats"`
-	MQ             MQConfig             `yaml:"mq"`
-	Kafka          KafkaConfig          `yaml:"kafka"`
-	ClickHouse     ClickHouseConfig     `yaml:"clickhouse"`
-	Retention      RetentionConfig      `yaml:"retention"`
-	Mail           MailConfig           `yaml:"mail"`
-	JWT            JWTConfig            `yaml:"jwt"`
-	Log            LogConfig            `yaml:"log"`
-	Battle         BattleConfig         `yaml:"battle"`
-	Metrics        MetricsConfig        `yaml:"metrics"`
-	Tracing        TracingConfig        `yaml:"tracing"`
-	RateLimit      RateLimitConfig      `yaml:"ratelimit"`
-	CircuitBreaker CircuitBreakerConfig `yaml:"circuitbreaker"`
-	Risk           RiskConfig           `yaml:"risk"`
-	Payment        PaymentConfig        `yaml:"payment"`
-	Cache          CacheConfig          `yaml:"cache"`
-	Outbox         OutboxConfig         `yaml:"outbox"`
-	Reconcile      ReconcileConfig      `yaml:"reconcile"`
-	Presence       PresenceConfig       `yaml:"presence"`
-	Shop           ShopConfig           `yaml:"shop"`
-	Rank           RankConfig           `yaml:"rank"`
-	Admin          AdminConfig          `yaml:"admin"`
-	ConfigService  ConfigServiceConfig  `yaml:"config_service"`
+	Env               string                  `yaml:"env"`       // 环境标识，用于 etcd 前缀隔离
+	Region            string                  `yaml:"region"`    // 玩家归属区域，写入 JWT 供多 Region 路由
+	Service           string                  `yaml:"service"`   // 服务名
+	GRPCAddr          string                  `yaml:"grpc_addr"` // 本服务监听地址
+	HTTPAddr          string                  `yaml:"http_addr"` // 网关监听地址（仅 gateway 使用）
+	Etcd              EtcdConfig              `yaml:"etcd"`
+	MySQL             MySQLConfig             `yaml:"mysql"`
+	Redis             RedisConfig             `yaml:"redis"`
+	NATS              NATSConfig              `yaml:"nats"`
+	MQ                MQConfig                `yaml:"mq"`
+	Kafka             KafkaConfig             `yaml:"kafka"`
+	ClickHouse        ClickHouseConfig        `yaml:"clickhouse"`
+	Retention         RetentionConfig         `yaml:"retention"`
+	Mail              MailConfig              `yaml:"mail"`
+	JWT               JWTConfig               `yaml:"jwt"`
+	Log               LogConfig               `yaml:"log"`
+	Battle            BattleConfig            `yaml:"battle"`
+	Metrics           MetricsConfig           `yaml:"metrics"`
+	Tracing           TracingConfig           `yaml:"tracing"`
+	RateLimit         RateLimitConfig         `yaml:"ratelimit"`
+	CircuitBreaker    CircuitBreakerConfig    `yaml:"circuitbreaker"`
+	Risk              RiskConfig              `yaml:"risk"`
+	Payment           PaymentConfig           `yaml:"payment"`
+	Cache             CacheConfig             `yaml:"cache"`
+	Outbox            OutboxConfig            `yaml:"outbox"`
+	Reconcile         ReconcileConfig         `yaml:"reconcile"`
+	Presence          PresenceConfig          `yaml:"presence"`
+	Shop              ShopConfig              `yaml:"shop"`
+	Rank              RankConfig              `yaml:"rank"`
+	Admin             AdminConfig             `yaml:"admin"`
+	AccountSecurity   AccountSecurityConfig   `yaml:"account_security"`
+	VersionGovernance VersionGovernanceConfig `yaml:"version_governance"`
+	ConfigService     ConfigServiceConfig     `yaml:"config_service"`
 }
 
 // Load 从 YAML 文件加载配置，并展开其中的环境变量占位符。

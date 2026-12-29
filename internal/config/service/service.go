@@ -43,6 +43,10 @@ type Service struct {
 	quests       []*configv1.QuestConfigInfo
 	achievements []*configv1.AchievementConfigInfo
 	guideSteps   []*configv1.GuideStepInfo
+
+	// 阶段三批次 C：版本强更与功能开关配置，按平台/开关名从 config_version 最新版本加载。
+	clientVersions map[string]*configv1.ClientVersionInfo
+	featureFlags   []*configv1.FeatureFlagInfo
 }
 
 type cachedStage struct {
@@ -59,6 +63,8 @@ func New(r *repo.Repository, logger *zap.Logger) *Service {
 		history:    map[int32]map[int32]cachedStage{},
 		metaByID:   map[int32]*configv1.StageInfo{},
 		itemConfig: map[int32]*configv1.ItemConfigInfo{},
+
+		clientVersions: map[string]*configv1.ClientVersionInfo{},
 	}
 }
 
@@ -112,6 +118,10 @@ func (s *Service) Load(ctx context.Context) error {
 	if err := validateRetentionConfig(quests, achievements); err != nil {
 		return err
 	}
+	clientVersions, featureFlags, err := s.loadGovernanceConfig(ctx)
+	if err != nil {
+		return err
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -161,6 +171,8 @@ func (s *Service) Load(ctx context.Context) error {
 	if err := s.loadRetentionUnlocked(signinCfg, quests, achievements, guides); err != nil {
 		return err
 	}
+	s.clientVersions = clientVersions
+	s.featureFlags = featureFlags
 	s.logger.Info("config loaded",
 		zap.Int("stages", len(rows)),
 		zap.Int("versions", len(versions)),

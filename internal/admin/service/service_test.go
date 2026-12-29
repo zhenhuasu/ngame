@@ -88,12 +88,14 @@ func (f *fakeMailClient) SendMail(_ context.Context, req *mailv1.SendMailRequest
 // fakeAccountClient 记录账号管理请求并返回预设结果。
 type fakeAccountClient struct {
 	accountv1.AccountClient
-	statusReq *accountv1.AdminSetStatusRequest
-	muteReq   *accountv1.AdminSetMuteRequest
-	logoutReq *accountv1.LogoutRequest
-	session   *accountv1.SessionInfo
-	logoutVer int64
-	err       error
+	statusReq   *accountv1.AdminSetStatusRequest
+	muteReq     *accountv1.AdminSetMuteRequest
+	logoutReq   *accountv1.LogoutRequest
+	unlockReq   *accountv1.AdminUnlockLoginRequest
+	unlockReply *accountv1.AdminUnlockLoginReply
+	session     *accountv1.SessionInfo
+	logoutVer   int64
+	err         error
 }
 
 func (f *fakeAccountClient) AdminSetStatus(_ context.Context, req *accountv1.AdminSetStatusRequest, _ ...grpc.CallOption) (*accountv1.SessionInfo, error) {
@@ -120,6 +122,19 @@ func (f *fakeAccountClient) AdminSetMute(_ context.Context, req *accountv1.Admin
 	}
 	return &accountv1.SessionInfo{
 		PlayerId: req.GetPlayerId(), SessionVersion: 1, MuteUntil: 123456, Exists: true, Changed: true,
+	}, nil
+}
+
+func (f *fakeAccountClient) AdminUnlockLogin(_ context.Context, req *accountv1.AdminUnlockLoginRequest, _ ...grpc.CallOption) (*accountv1.AdminUnlockLoginReply, error) {
+	f.unlockReq = req
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.unlockReply != nil {
+		return f.unlockReply, nil
+	}
+	return &accountv1.AdminUnlockLoginReply{
+		Ok: true, PlayerId: req.GetPlayerId(), Username: "alice", WasLocked: true,
 	}, nil
 }
 
@@ -384,6 +399,80 @@ func TestAccountControls(t *testing.T) {
 	}
 	if len(rows) < 8 {
 		t.Fatalf("audit rows=%d want at least 8 (success+failure)", len(rows))
+	}
+}
+
+// TestUnlockLoginOrchestrationAndPermission 验证解除登录锁的编排、参数校验、审计及服务端权限二次校验。
+func TestUnlockLoginOrchestrationAndPermission(t *testing.T) {
+	d := newTestDeps(t)
+	ctx := context.Background()
+	meta := &adminv1.AuditMeta{Operator: "admin_token", RequestId: "req-unlock"}
+
+	reply, err := d.svc.UnlockLogin(ctx, &adminv1.UnlockLoginRequest{PlayerId: 1001, Audit: meta})
+	if err != nil || !reply.GetOk() || reply.GetPlayerId() != 1001 ||
+		reply.GetUsername() != "alice" || !reply.GetWasLocked() {
+		t.Fatalf("unlock unexpected: reply=%+v err=%v", reply, err)
+	}
+	if d.account.unlockReq.GetPlayerId() != 1001 {
+		t.Fatalf("unlock downstream request unexpected: %+v", d.account.unlockReq)
+	}
+
+	// 非法玩家 ID 不下发下游并写失败审计。
+	d.account.unlockReq = nil
+	if _, err := d.svc.UnlockLogin(ctx, &adminv1.UnlockLoginRequest{PlayerId: 0, Audit: meta}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("zero player code=%v want InvalidArgument", status.Code(err))
+	}
+	if d.account.unlockReq != nil {
+		t.Fatal("invalid player should not call account service")
+	}
+
+	// 下游返回 ok=false 映射 FailedPrecondition。
+	d.account.unlockReply = &accountv1.AdminUnlockLoginReply{Ok: false}
+	if _, err := d.svc.UnlockLogin(ctx, &adminv1.UnlockLoginRequest{PlayerId: 1001, Audit: meta}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("ok=false code=%v want FailedPrecondition", status.Code(err))
+	}
+	d.account.unlockReply = nil
+
+	// 下游故障保留 Unavailable。
+	d.account.err = errors.New("dial failed")
+	if _, err := d.svc.UnlockLogin(ctx, &adminv1.UnlockLoginRequest{PlayerId: 1001, Audit: meta}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("downstream error code=%v want Unavailable", status.Code(err))
+	}
+	d.account.err = nil
+
+	// 服务端权限二次校验：客服无 player:account，直接调用内部 gRPC 也被拒绝且不触发下游。
+	if err := d.svc.InitRBAC(ctx); err != nil {
+		t.Fatalf("init rbac: %v", err)
+	}
+	if err := d.svc.BootstrapAdmin(ctx, "admin", "admin123456"); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
+	_, super := loginAdmin(t, d, "admin", "admin123456")
+	support := createAdminWithRole(t, d, super, "support1", "support-pass-1", "support")
+	d.account.unlockReq = nil
+	if _, err := d.svc.UnlockLogin(ctx, &adminv1.UnlockLoginRequest{
+		PlayerId: 1001, Audit: adminMeta(support),
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("support unlock code=%v want PermissionDenied", status.Code(err))
+	}
+	if d.account.unlockReq != nil {
+		t.Fatal("unauthorized unlock should not call account service")
+	}
+
+	// 成功与失败路径均写审计，且真实管理员操作记录 operator_id。
+	rows := d.listAudits(t)
+	var unlockRows int
+	for _, r := range rows {
+		if r.Action != "unlock_login" {
+			continue
+		}
+		unlockRows++
+		if r.Operator == "support1" && r.OperatorID != support.GetId() {
+			t.Fatalf("support audit operator_id=%d want %d", r.OperatorID, support.GetId())
+		}
+	}
+	if unlockRows < 5 {
+		t.Fatalf("unlock audit rows=%d want at least 5", unlockRows)
 	}
 }
 
