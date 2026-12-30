@@ -262,3 +262,22 @@ spec:
     - name: metrics
       port: 9215
       targetPort: 9215
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: social
+  namespace: ngame
+  labels:
+    app: social
+    app.kubernetes.io/part-of: ngame
+spec:
+  selector:
+    app: social
+  ports:
+    - name: grpc
+      port: 9112
+      targetPort: 9112
+    - name: metrics
+      port: 9214
+      targetPort: 9214

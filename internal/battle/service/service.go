@@ -26,6 +26,7 @@ import (
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
+	socialv1 "ngame/api/gen/go/social/v1"
 	"ngame/engine"
 	"ngame/internal/battle/model"
 	"ngame/internal/battle/repo"
@@ -61,6 +62,16 @@ type Service struct {
 	cfgCache *cache.Local
 	// growthCache 缓存防御塔成长配置；变化频率极低，本地缓存减少开局/结算 RPC。
 	growthCache *cache.Local
+	// socialCli 用于解析助战；可为空，为空或调用失败时按无助战加成降级。
+	socialCli socialv1.SocialClient
+}
+
+// SetSocialClient 注入社交服务客户端。
+//
+// 使用可选 setter 而非改动 New 参数列表，兼容现有单测与未部署 social 的部署形态；
+// social 非核心依赖，调用失败时 Start 按无加成降级，不阻断正常开局。
+func (s *Service) SetSocialClient(cli socialv1.SocialClient) {
+	s.socialCli = cli
 }
 
 // New 构造 battle 服务。
@@ -147,6 +158,55 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 	}
 
 	towerLevels := s.loadTowerLevels(ctx, req.GetPlayerId())
+	// 助战解析：显式请求助战时校验配置/关系/次数并合并借用塔等级；
+	// social 依赖异常时按无加成降级，业务规则拒绝则直接返回失败原因。
+	assistSource := ""
+	assistPlayerID := int64(0)
+	if req.GetAssistPlayerId() > 0 {
+		if s.socialCli == nil {
+			metrics.BattleUnlockChecksTotal.WithLabelValues("assist_unavailable").Inc()
+			s.logger.Warn("assist requested but social client unavailable, fallback to no bonus",
+				zap.Int64("player_id", req.GetPlayerId()),
+				zap.Int64("assist_player_id", req.GetAssistPlayerId()))
+		} else {
+			assistCtx, assistCancel := context.WithTimeout(ctx, 2*time.Second)
+			assist, err := s.socialCli.ResolveAssist(assistCtx, &socialv1.ResolveAssistRequest{
+				PlayerId: req.GetPlayerId(), OwnerPlayerId: req.GetAssistPlayerId(), StageId: req.GetStageId(),
+			})
+			assistCancel()
+			if err != nil {
+				if st, ok := status.FromError(err); ok && st.Code() == codes.Unavailable {
+					s.logger.Warn("resolve assist degraded, fallback to no bonus",
+						zap.Int64("player_id", req.GetPlayerId()),
+						zap.Int64("assist_player_id", req.GetAssistPlayerId()), zap.Error(err))
+				} else {
+					s.logger.Warn("resolve assist failed, fallback to no bonus",
+						zap.Int64("player_id", req.GetPlayerId()),
+						zap.Int64("assist_player_id", req.GetAssistPlayerId()), zap.Error(err))
+				}
+			} else if !assist.GetAllowed() {
+				reason := assist.GetReason()
+				if reason == "" {
+					reason = "assist rejected"
+				}
+				return nil, status.Error(codes.FailedPrecondition, reason)
+			} else {
+				assistSource = assist.GetSource()
+				assistPlayerID = assist.GetOwnerPlayerId()
+				if assistPlayerID <= 0 {
+					assistPlayerID = req.GetAssistPlayerId()
+				}
+				if towerLevels == nil {
+					towerLevels = make(map[int32]int32, len(assist.GetTowerLevels()))
+				}
+				for towerID, lv := range assist.GetTowerLevels() {
+					if towerID > 0 && lv > 0 && lv > towerLevels[towerID] {
+						towerLevels[towerID] = lv
+					}
+				}
+			}
+		}
+	}
 	engineVersion := engine.NormalizeEngineVersion(base.EngineVersion)
 	base.EngineVersion = engineVersion
 	effective := s.buildEffectiveConfig(ctx, base, towerLevels)
@@ -177,6 +237,10 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 		EngineVersion:     engineVersion,
 		BaseConfigVersion: stage.GetVersion(),
 		TowerLevels:       towerLevels,
+		AssistPlayerID:    assistPlayerID,
+		AssistSource:      assistSource,
+		BossID:            req.GetBossId(),
+		ChallengeID:       req.GetChallengeId(),
 		Status:            state.StatusPending,
 		StartAt:           time.Now().Unix(),
 	}
@@ -437,18 +501,20 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 
 	// 奖励由结算结果派生；异步消费者负责实际入账
 	evt := event.BattleSettled{
-		EventID:  "battle:settled:" + st.BattleID,
-		BattleID: st.BattleID,
-		PlayerID: st.PlayerID,
-		StageID:  st.StageID,
-		Stars:    actual.Stars,
-		Ticks:    actual.Ticks,
-		Gold:     int64(actual.Stars) * 50,
-		Exp:      int64(actual.Stars) * 20,
-		Verified: true,
-		Won:      actual.Won,
-		Killed:   actual.Killed,
-		Mode:     ec.Mode,
+		EventID:     "battle:settled:" + st.BattleID,
+		BattleID:    st.BattleID,
+		PlayerID:    st.PlayerID,
+		StageID:     st.StageID,
+		Stars:       actual.Stars,
+		Ticks:       actual.Ticks,
+		Gold:        int64(actual.Stars) * 50,
+		Exp:         int64(actual.Stars) * 20,
+		Verified:    true,
+		Won:         actual.Won,
+		Killed:      actual.Killed,
+		Mode:        ec.Mode,
+		BossID:      st.BossID,
+		ChallengeID: st.ChallengeID,
 	}
 	if evt.Mode == "" {
 		evt.Mode = engine.ModeNormal

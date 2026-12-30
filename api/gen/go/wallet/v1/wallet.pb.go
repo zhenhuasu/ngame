@@ -29,7 +29,7 @@ type CreditRequest struct {
 	BizType string `protobuf:"bytes,3,opt,name=biz_type,json=bizType,proto3" json:"biz_type,omitempty"`
 	// biz_id 是业务侧唯一流水号，用于幂等去重。
 	BizId string `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
-	// currency 为空或 gold 表示金币，diamond 表示钻石，两者各自独立账本。
+	// currency 为空或 gold 表示金币，diamond 表示钻石，stamina 表示体力，各自独立账本。
 	Currency      string `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -106,7 +106,7 @@ type DebitRequest struct {
 	Amount   int64                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`
 	BizType  string                 `protobuf:"bytes,3,opt,name=biz_type,json=bizType,proto3" json:"biz_type,omitempty"`
 	BizId    string                 `protobuf:"bytes,4,opt,name=biz_id,json=bizId,proto3" json:"biz_id,omitempty"`
-	// currency 为空或 gold 表示金币，diamond 表示钻石。
+	// currency 为空或 gold 表示金币，diamond 表示钻石，stamina 表示体力。
 	Currency      string `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -180,7 +180,7 @@ func (x *DebitRequest) GetCurrency() string {
 type GetBalanceRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	// currency 为空或 gold 表示金币，diamond 表示钻石。
+	// currency 为空或 gold 表示金币，diamond 表示钻石，stamina 表示体力。
 	Currency      string `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

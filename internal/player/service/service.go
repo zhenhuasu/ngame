@@ -102,6 +102,7 @@ func (s *Service) GetProfile(ctx context.Context, req *playerv1.GetProfileReques
 
 	// 金币/钻石展示以 wallet 账本为准；允许秒级最终一致，失败时回退到 player 表旧值，
 	// 避免 wallet 短暂不可用导致资料接口整体不可用。
+	var stamina int64
 	if s.wallet != nil {
 		if balance, err := s.fetchWalletBalance(ctx, playerID, "gold"); err == nil {
 			p.Gold = balance
@@ -115,8 +116,18 @@ func (s *Service) GetProfile(ctx context.Context, req *playerv1.GetProfileReques
 			s.logger.Debug("query wallet diamond failed, fallback to player table",
 				zap.Int64("player_id", playerID), zap.Error(err))
 		}
+		// 体力在 player 表没有旧值可回退，社交服务不可用/账本失败时返回 0，
+		// 保证资料接口不因非核心资源降级而整体失败。
+		if balance, err := s.fetchWalletBalance(ctx, playerID, "stamina"); err == nil {
+			stamina = balance
+		} else {
+			s.logger.Debug("query wallet stamina failed, fallback to 0",
+				zap.Int64("player_id", playerID), zap.Error(err))
+		}
 	}
-	return toProfile(p), nil
+	profile := toProfile(p)
+	profile.Stamina = stamina
+	return profile, nil
 }
 
 // fetchWalletBalance 以短超时查询 wallet 指定币种余额，避免 wallet 抖动拖慢资料接口。

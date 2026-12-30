@@ -10,6 +10,8 @@ import (
 
 type startBattleReq struct {
 	StageID int32 `json:"stage_id" binding:"required"`
+	// AssistPlayerID 非零时借用好友/公会成员防御塔；需 social.assist 功能开关开启。
+	AssistPlayerID int64 `json:"assist_player_id"`
 }
 
 // StartBattle 开局，返回 seed 与关卡配置。
@@ -19,9 +21,20 @@ func (h *Handlers) StartBattle(c *gin.Context) {
 		httpx.Fail(c, errcode.InvalidArgument, err.Error())
 		return
 	}
+	if req.AssistPlayerID < 0 {
+		httpx.Fail(c, errcode.InvalidArgument, "invalid assist_player_id")
+		return
+	}
+	if req.AssistPlayerID > 0 {
+		if h.Governance == nil || !h.Governance.FeatureEnabled(c.Request.Context(), "social.assist", httpx.Region(c), httpx.PlayerID(c)) {
+			httpx.Fail(c, errcode.Forbidden, "social assist feature disabled")
+			return
+		}
+	}
 	resp, err := h.Battle.Start(c.Request.Context(), &battlev1.StartRequest{
-		PlayerId: httpx.PlayerID(c),
-		StageId:  req.StageID,
+		PlayerId:       httpx.PlayerID(c),
+		StageId:        req.StageID,
+		AssistPlayerId: req.AssistPlayerID,
 	})
 	if err != nil {
 		fail(c, err)

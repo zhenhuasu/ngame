@@ -207,6 +207,22 @@
               "name": "hash"
             }
           ]
+        },
+        "stamina_account": {
+          "column_vindexes": [
+            {
+              "column": "player_id",
+              "name": "hash"
+            }
+          ]
+        },
+        "stamina_ledger": {
+          "column_vindexes": [
+            {
+              "column": "player_id",
+              "name": "hash"
+            }
+          ]
         }
       }
     },
@@ -241,7 +257,22 @@
         "admin_session": {},
         "admin_approval": {},
         "config_version": {},
-        "config_release": {}
+        "config_release": {},
+        "friend_relation": {},
+        "friend_request": {},
+        "friend_blacklist": {},
+        "friend_gift": {},
+        "guild": {},
+        "guild_member": {},
+        "guild_application": {},
+        "guild_donation": {},
+        "chat_message": {},
+        "chat_report": {},
+        "boss_instance": {},
+        "boss_damage": {},
+        "boss_challenge": {},
+        "boss_reward": {},
+        "assist_usage": {}
       }
     }
   }

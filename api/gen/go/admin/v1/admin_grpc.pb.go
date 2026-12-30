@@ -30,6 +30,7 @@ const (
 	Admin_ListAuditLogs_FullMethodName      = "/admin.v1.Admin/ListAuditLogs"
 	Admin_ExportAuditLogs_FullMethodName    = "/admin.v1.Admin/ExportAuditLogs"
 	Admin_RecordAudit_FullMethodName        = "/admin.v1.Admin/RecordAudit"
+	Admin_AuthorizeAdmin_FullMethodName     = "/admin.v1.Admin/AuthorizeAdmin"
 	Admin_AdminLogin_FullMethodName         = "/admin.v1.Admin/AdminLogin"
 	Admin_AdminLogout_FullMethodName        = "/admin.v1.Admin/AdminLogout"
 	Admin_GetAdminMe_FullMethodName         = "/admin.v1.Admin/GetAdminMe"
@@ -82,6 +83,8 @@ type AdminClient interface {
 	ExportAuditLogs(ctx context.Context, in *AdminExportAuditLogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AdminAuditLogsChunk], error)
 	// RecordAudit 供网关既有管理端写操作补充落库审计；审计写入失败不改变业务结果。
 	RecordAudit(ctx context.Context, in *RecordAuditRequest, opts ...grpc.CallOption) (*RecordAuditReply, error)
+	// AuthorizeAdmin 供其他服务对透传的 operator_id 做权限点二次校验，防止绕过网关直调内部 gRPC。
+	AuthorizeAdmin(ctx context.Context, in *AuthorizeAdminRequest, opts ...grpc.CallOption) (*AuthorizeAdminReply, error)
 	// 管理员账号与 RBAC。
 	AdminLogin(ctx context.Context, in *AdminLoginRequest, opts ...grpc.CallOption) (*AdminLoginReply, error)
 	AdminLogout(ctx context.Context, in *AdminLogoutRequest, opts ...grpc.CallOption) (*AdminLogoutReply, error)
@@ -236,6 +239,16 @@ func (c *adminClient) RecordAudit(ctx context.Context, in *RecordAuditRequest, o
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecordAuditReply)
 	err := c.cc.Invoke(ctx, Admin_RecordAudit_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminClient) AuthorizeAdmin(ctx context.Context, in *AuthorizeAdminRequest, opts ...grpc.CallOption) (*AuthorizeAdminReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AuthorizeAdminReply)
+	err := c.cc.Invoke(ctx, Admin_AuthorizeAdmin_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -535,6 +548,8 @@ type AdminServer interface {
 	ExportAuditLogs(*AdminExportAuditLogsRequest, grpc.ServerStreamingServer[AdminAuditLogsChunk]) error
 	// RecordAudit 供网关既有管理端写操作补充落库审计；审计写入失败不改变业务结果。
 	RecordAudit(context.Context, *RecordAuditRequest) (*RecordAuditReply, error)
+	// AuthorizeAdmin 供其他服务对透传的 operator_id 做权限点二次校验，防止绕过网关直调内部 gRPC。
+	AuthorizeAdmin(context.Context, *AuthorizeAdminRequest) (*AuthorizeAdminReply, error)
 	// 管理员账号与 RBAC。
 	AdminLogin(context.Context, *AdminLoginRequest) (*AdminLoginReply, error)
 	AdminLogout(context.Context, *AdminLogoutRequest) (*AdminLogoutReply, error)
@@ -608,6 +623,9 @@ func (UnimplementedAdminServer) ExportAuditLogs(*AdminExportAuditLogsRequest, gr
 }
 func (UnimplementedAdminServer) RecordAudit(context.Context, *RecordAuditRequest) (*RecordAuditReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordAudit not implemented")
+}
+func (UnimplementedAdminServer) AuthorizeAdmin(context.Context, *AuthorizeAdminRequest) (*AuthorizeAdminReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method AuthorizeAdmin not implemented")
 }
 func (UnimplementedAdminServer) AdminLogin(context.Context, *AdminLoginRequest) (*AdminLoginReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method AdminLogin not implemented")
@@ -898,6 +916,24 @@ func _Admin_RecordAudit_Handler(srv interface{}, ctx context.Context, dec func(i
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AdminServer).RecordAudit(ctx, req.(*RecordAuditRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Admin_AuthorizeAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AuthorizeAdminRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).AuthorizeAdmin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_AuthorizeAdmin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).AuthorizeAdmin(ctx, req.(*AuthorizeAdminRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1434,6 +1470,10 @@ var Admin_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordAudit",
 			Handler:    _Admin_RecordAudit_Handler,
+		},
+		{
+			MethodName: "AuthorizeAdmin",
+			Handler:    _Admin_AuthorizeAdmin_Handler,
 		},
 		{
 			MethodName: "AdminLogin",

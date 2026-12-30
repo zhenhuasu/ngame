@@ -32,6 +32,7 @@ const (
 	Config_GetGuideConfig_FullMethodName   = "/config.v1.Config/GetGuideConfig"
 	Config_GetClientVersion_FullMethodName = "/config.v1.Config/GetClientVersion"
 	Config_ListFeatureFlags_FullMethodName = "/config.v1.Config/ListFeatureFlags"
+	Config_GetAssistConfig_FullMethodName  = "/config.v1.Config/GetAssistConfig"
 )
 
 // ConfigClient is the client API for Config service.
@@ -64,6 +65,8 @@ type ConfigClient interface {
 	GetClientVersion(ctx context.Context, in *GetClientVersionRequest, opts ...grpc.CallOption) (*ClientVersionInfo, error)
 	// ListFeatureFlags 返回全部功能开关配置，由网关按 Region/白名单/百分比判定玩家可见性。
 	ListFeatureFlags(ctx context.Context, in *ListFeatureFlagsRequest, opts ...grpc.CallOption) (*ListFeatureFlagsReply, error)
+	// GetAssistConfig 返回助战玩法配置（允许关卡/塔、借用等级上限与每日次数）。
+	GetAssistConfig(ctx context.Context, in *GetAssistConfigRequest, opts ...grpc.CallOption) (*AssistConfigInfo, error)
 }
 
 type configClient struct {
@@ -204,6 +207,16 @@ func (c *configClient) ListFeatureFlags(ctx context.Context, in *ListFeatureFlag
 	return out, nil
 }
 
+func (c *configClient) GetAssistConfig(ctx context.Context, in *GetAssistConfigRequest, opts ...grpc.CallOption) (*AssistConfigInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AssistConfigInfo)
+	err := c.cc.Invoke(ctx, Config_GetAssistConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConfigServer is the server API for Config service.
 // All implementations must embed UnimplementedConfigServer
 // for forward compatibility.
@@ -234,6 +247,8 @@ type ConfigServer interface {
 	GetClientVersion(context.Context, *GetClientVersionRequest) (*ClientVersionInfo, error)
 	// ListFeatureFlags 返回全部功能开关配置，由网关按 Region/白名单/百分比判定玩家可见性。
 	ListFeatureFlags(context.Context, *ListFeatureFlagsRequest) (*ListFeatureFlagsReply, error)
+	// GetAssistConfig 返回助战玩法配置（允许关卡/塔、借用等级上限与每日次数）。
+	GetAssistConfig(context.Context, *GetAssistConfigRequest) (*AssistConfigInfo, error)
 	mustEmbedUnimplementedConfigServer()
 }
 
@@ -282,6 +297,9 @@ func (UnimplementedConfigServer) GetClientVersion(context.Context, *GetClientVer
 }
 func (UnimplementedConfigServer) ListFeatureFlags(context.Context, *ListFeatureFlagsRequest) (*ListFeatureFlagsReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListFeatureFlags not implemented")
+}
+func (UnimplementedConfigServer) GetAssistConfig(context.Context, *GetAssistConfigRequest) (*AssistConfigInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAssistConfig not implemented")
 }
 func (UnimplementedConfigServer) mustEmbedUnimplementedConfigServer() {}
 func (UnimplementedConfigServer) testEmbeddedByValue()                {}
@@ -538,6 +556,24 @@ func _Config_ListFeatureFlags_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Config_GetAssistConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAssistConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConfigServer).GetAssistConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Config_GetAssistConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConfigServer).GetAssistConfig(ctx, req.(*GetAssistConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Config_ServiceDesc is the grpc.ServiceDesc for Config service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -596,6 +632,10 @@ var Config_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListFeatureFlags",
 			Handler:    _Config_ListFeatureFlags_Handler,
+		},
+		{
+			MethodName: "GetAssistConfig",
+			Handler:    _Config_GetAssistConfig_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

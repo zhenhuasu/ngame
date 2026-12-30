@@ -19,13 +19,14 @@ const (
 	ConfigTypeGuide       = "guide"
 	ConfigTypeClientVer   = "client_version"
 	ConfigTypeFeatureFlag = "feature_flag"
+	ConfigTypeAssist      = "assist_config"
 )
 
 // ConfigTypes 是管理端列表/校验使用的合法配置类型集合。
 var ConfigTypes = []string{
 	ConfigTypeStage, ConfigTypeStageMeta, ConfigTypeTowerLevel, ConfigTypeShop,
 	ConfigTypeItem, ConfigTypeSignin, ConfigTypeQuest, ConfigTypeAchievement, ConfigTypeGuide,
-	ConfigTypeClientVer, ConfigTypeFeatureFlag,
+	ConfigTypeClientVer, ConfigTypeFeatureFlag, ConfigTypeAssist,
 }
 
 // StageMetaPayload 是关卡目录元数据的发布 JSON。
@@ -216,4 +217,16 @@ type FeatureFlagPayload struct {
 	WhitelistPlayerIDs []int64  `json:"whitelist_player_ids"`
 	Percentage         int32    `json:"percentage"`
 	Description        string   `json:"description"`
+}
+
+// AssistConfigPayload 是助战玩法的发布 JSON。
+//
+// allowed_stage_ids / allowed_tower_ids 为空分别表示不限制关卡/塔；
+// max_tower_level 与 daily_limit 由服务端强制校验，客户端传入的借用塔等级会被截断到上限。
+type AssistConfigPayload struct {
+	Enabled         bool    `json:"enabled"`
+	AllowedStageIDs []int32 `json:"allowed_stage_ids"`
+	AllowedTowerIDs []int32 `json:"allowed_tower_ids"`
+	MaxTowerLevel   int32   `json:"max_tower_level"`
+	DailyLimit      int32   `json:"daily_limit"`
 }

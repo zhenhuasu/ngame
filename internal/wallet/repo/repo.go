@@ -17,6 +17,8 @@ import (
 const (
 	CurrencyGold    = "gold"
 	CurrencyDiamond = "diamond"
+	// CurrencyStamina 是好友互赠体力使用的独立账本币种；独立表避免与金币/钻石争用数据页。
+	CurrencyStamina = "stamina"
 )
 
 // ErrInsufficient 表示扣减时余额不足。事务会因此回滚，流水不会被记录。
@@ -46,6 +48,7 @@ func (r *Repository) AutoMigrate() error {
 	return r.db.AutoMigrate(
 		&model.GoldAccount{}, &model.GoldLedger{},
 		&model.DiamondAccount{}, &model.DiamondLedger{},
+		&model.StaminaAccount{}, &model.StaminaLedger{},
 	)
 }
 
@@ -58,6 +61,8 @@ func NormalizeCurrency(currency string) (string, error) {
 		return CurrencyGold, nil
 	case CurrencyDiamond:
 		return CurrencyDiamond, nil
+	case CurrencyStamina:
+		return CurrencyStamina, nil
 	default:
 		return "", ErrUnsupportedCurrency
 	}
@@ -69,10 +74,14 @@ func tables(currency string) (accountTable, ledgerTable string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	if c == CurrencyDiamond {
+	switch c {
+	case CurrencyDiamond:
 		return "diamond_account", "diamond_ledger", nil
+	case CurrencyStamina:
+		return "stamina_account", "stamina_ledger", nil
+	default:
+		return "gold_account", "gold_ledger", nil
 	}
-	return "gold_account", "gold_ledger", nil
 }
 
 // GetBalance 查询玩家指定币种余额，账户不存在时返回 0。
@@ -334,22 +343,33 @@ func insertLedger(tx *gorm.DB, ledgerTable string, playerID int64, bizType, bizI
 // 必须传入带 TableName 的模型而不是 map：GORM 对 map 的 OnConflict DoNothing
 // 无法推导主键，会生成语法不完整的 SQL。
 func newAccount(currency string, playerID int64, now time.Time) any {
-	if currency == CurrencyDiamond {
+	switch currency {
+	case CurrencyDiamond:
 		return &model.DiamondAccount{PlayerID: playerID, Balance: 0, UpdatedAt: now}
+	case CurrencyStamina:
+		return &model.StaminaAccount{PlayerID: playerID, Balance: 0, UpdatedAt: now}
+	default:
+		return &model.GoldAccount{PlayerID: playerID, Balance: 0, UpdatedAt: now}
 	}
-	return &model.GoldAccount{PlayerID: playerID, Balance: 0, UpdatedAt: now}
 }
 
 // newLedger 按流水表返回对应的流水模型指针，理由同 newAccount。
 func newLedger(ledgerTable string, playerID int64, bizType, bizID string, amount int64, now time.Time) any {
-	if ledgerTable == "diamond_ledger" {
+	switch ledgerTable {
+	case "diamond_ledger":
 		return &model.DiamondLedger{
 			PlayerID: playerID, BizType: bizType, BizID: bizID,
 			Amount: amount, CreatedAt: now,
 		}
-	}
-	return &model.GoldLedger{
-		PlayerID: playerID, BizType: bizType, BizID: bizID,
-		Amount: amount, CreatedAt: now,
+	case "stamina_ledger":
+		return &model.StaminaLedger{
+			PlayerID: playerID, BizType: bizType, BizID: bizID,
+			Amount: amount, CreatedAt: now,
+		}
+	default:
+		return &model.GoldLedger{
+			PlayerID: playerID, BizType: bizType, BizID: bizID,
+			Amount: amount, CreatedAt: now,
+		}
 	}
 }

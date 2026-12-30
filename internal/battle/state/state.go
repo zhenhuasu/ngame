@@ -38,8 +38,15 @@ type BattleState struct {
 	// TowerLevels 是开局时的玩家塔等级快照；缺失（旧战斗态）按全部 1 级处理，
 	// 与基础配置等价，兼容上线期间的在途战斗。
 	TowerLevels map[int32]int32 `json:"tower_levels,omitempty"`
-	Status      string          `json:"status"`
-	StartAt     int64           `json:"start_at"` // 开局 Unix 秒，用于结算时间窗口校验
+	// AssistPlayerID/AssistSource 记录本局借用的好友/公会助战来源，仅作审计与回放说明；
+	// 实际生效的助战塔等级已合并写入 TowerLevels 快照。
+	AssistPlayerID int64  `json:"assist_player_id,omitempty"`
+	AssistSource   string `json:"assist_source,omitempty"`
+	// BossID/ChallengeID 标记 Boss 挑战归属，结算事件回传供 social 计算伤害。
+	BossID      string `json:"boss_id,omitempty"`
+	ChallengeID string `json:"challenge_id,omitempty"`
+	Status      string `json:"status"`
+	StartAt     int64  `json:"start_at"` // 开局 Unix 秒，用于结算时间窗口校验
 }
 
 // Store 封装战斗态的 Redis 操作。

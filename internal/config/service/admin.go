@@ -57,6 +57,8 @@ func normalizeConfigType(raw string) (string, bool) {
 		return model.ConfigTypeClientVer, true
 	case "feature_flag", "feature_flag_config":
 		return model.ConfigTypeFeatureFlag, true
+	case "assist_config", "assist":
+		return model.ConfigTypeAssist, true
 	default:
 		return "", false
 	}
@@ -82,6 +84,12 @@ func normalizeConfigKey(configType, rawKey string) (string, int32, error) {
 			return "", 0, status.Error(codes.InvalidArgument, "feature_flag config_key must be [A-Za-z0-9_.-] and <= 64 bytes")
 		}
 		return key, 0, nil
+	}
+	if configType == model.ConfigTypeAssist {
+		if key != "default" && key != "1" {
+			return "", 0, status.Error(codes.InvalidArgument, "assist_config config_key must be default")
+		}
+		return "default", 0, nil
 	}
 	numeric := configType == model.ConfigTypeStage || configType == model.ConfigTypeStageMeta ||
 		configType == model.ConfigTypeTowerLevel || configType == model.ConfigTypeItem ||
@@ -492,6 +500,40 @@ func (s *Service) buildPublishContent(
 			}
 			return string(b), nil, nil
 		}), nil, nil
+	case model.ConfigTypeAssist:
+		var p model.AssistConfigPayload
+		if err := json.Unmarshal([]byte(rawJSON), &p); err != nil {
+			return nil, nil, status.Error(codes.InvalidArgument, "invalid assist_config: "+err.Error())
+		}
+		if p.MaxTowerLevel < 0 || p.MaxTowerLevel > 1000 {
+			return nil, nil, status.Error(codes.InvalidArgument, "max_tower_level must be in [0,1000]")
+		}
+		if p.DailyLimit < 0 || p.DailyLimit > 1000 {
+			return nil, nil, status.Error(codes.InvalidArgument, "daily_limit must be in [0,1000]")
+		}
+		if len(p.AllowedStageIDs) > 500 || len(p.AllowedTowerIDs) > 500 {
+			return nil, nil, status.Error(codes.InvalidArgument, "too many allowed_stage_ids or allowed_tower_ids")
+		}
+		for _, id := range p.AllowedStageIDs {
+			if id <= 0 {
+				return nil, nil, status.Error(codes.InvalidArgument, "allowed_stage_ids must be positive")
+			}
+		}
+		for _, id := range p.AllowedTowerIDs {
+			if id <= 0 {
+				return nil, nil, status.Error(codes.InvalidArgument, "allowed_tower_ids must be positive")
+			}
+		}
+		if p.Enabled && p.MaxTowerLevel <= 0 {
+			return nil, nil, status.Error(codes.InvalidArgument, "max_tower_level must be positive when enabled")
+		}
+		return genericBuild(func(version int32, now time.Time) (string, any, error) {
+			b, err := json.Marshal(p)
+			if err != nil {
+				return "", nil, err
+			}
+			return string(b), nil, nil
+		}), nil, nil
 	default:
 		return nil, nil, status.Error(codes.InvalidArgument, "unsupported config_type")
 	}
@@ -676,8 +718,9 @@ func (s *Service) listCurrentEntries(ctx context.Context, filter string) ([]*con
 				ConfigKey: strconv.Itoa(int(r.Step)), Version: ver, ConfigJson: string(content), UpdatedAt: r.UpdatedAt.Unix()})
 		}
 	}
-	// 阶段三批次 C：版本治理配置没有独立当前表，直接以最新版本快照作为当前生效配置。
-	for _, governanceType := range []string{model.ConfigTypeClientVer, model.ConfigTypeFeatureFlag} {
+	// 版本治理配置没有独立当前表，直接以最新版本快照作为当前生效配置。
+	// assist_config 同属版本化配置，必须一并纳入，否则管理端查询会误报未配置并导致发布版本冲突。
+	for _, governanceType := range []string{model.ConfigTypeClientVer, model.ConfigTypeFeatureFlag, model.ConfigTypeAssist} {
 		if !include(governanceType) {
 			continue
 		}

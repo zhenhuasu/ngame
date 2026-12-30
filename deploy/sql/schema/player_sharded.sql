@@ -316,3 +316,25 @@ CREATE TABLE IF NOT EXISTS shop_refund (
     UNIQUE KEY idx_shop_refund_order (player_id, order_id),
     UNIQUE KEY idx_shop_refund_biz (player_id, biz_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- 阶段三批次 D：体力钱包表（stamina 币种）
+-- 体力账户与流水：与金币/钻石账本同构，(player_id, biz_type, biz_id) 唯一键保证赠礼/奖励重试幂等。
+CREATE TABLE IF NOT EXISTS stamina_account (
+    player_id  BIGINT      NOT NULL,
+    balance    BIGINT      NOT NULL DEFAULT 0,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (player_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS stamina_ledger (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    player_id     BIGINT       NOT NULL,
+    biz_type      VARCHAR(32)  NOT NULL,
+    biz_id        VARCHAR(128) NOT NULL,
+    amount        BIGINT       NOT NULL DEFAULT 0,
+    balance_after BIGINT       NOT NULL DEFAULT 0,
+    created_at    DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY idx_stamina_biz (player_id, biz_type, biz_id),
+    KEY idx_stamina_ledger_created_at (created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

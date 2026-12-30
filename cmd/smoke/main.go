@@ -2573,6 +2573,11 @@ func run(c *client, device string) error {
 	fmt.Printf("42. phase3 admin audit logs ok: grant success=%d failed=%d, mail/account/legacy actions persisted, pagination works\n",
 		successCount, failedCount)
 
+	// 43-49. 阶段三批次 D：社交功能（配置审批、好友/体力、公会、聊天治理、助战、Boss 与审计）。
+	if err := runSocialSmoke(c, login.PlayerID, gmClient, gmPlayerID); err != nil {
+		return err
+	}
+
 	return nil
 }
 

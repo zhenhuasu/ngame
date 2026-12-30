@@ -1,0 +1,533 @@
+syntax = "proto3";
+
+package social.v1;
+
+option go_package = "ngame/api/gen/go/social/v1;socialv1";
+
+// Social 提供好友、体力互赠、公会、助战、聊天短轮询、Boss 挑战与社交治理能力。
+//
+// 社交属于非核心链路：依赖异常时客户端侧允许降级为空列表/重试；
+// 所有写操作均以业务幂等键或数据库唯一键保证重试安全。
+service Social {
+  // ===== 好友 =====
+  rpc SendFriendRequest(SendFriendRequestRequest) returns (FriendRequestInfo);
+  rpc ListFriendRequests(ListFriendRequestsRequest) returns (ListFriendRequestsReply);
+  rpc RespondFriendRequest(RespondFriendRequestRequest) returns (FriendRequestInfo);
+  rpc ListFriends(ListFriendsRequest) returns (ListFriendsReply);
+  rpc DeleteFriend(DeleteFriendRequest) returns (OkReply);
+  rpc BlockPlayer(BlockPlayerRequest) returns (OkReply);
+  rpc UnblockPlayer(UnblockPlayerRequest) returns (OkReply);
+  rpc ListBlacklist(ListBlacklistRequest) returns (ListBlacklistReply);
+
+  // ===== 体力互赠 =====
+  rpc SendStaminaGift(SendStaminaGiftRequest) returns (StaminaGiftInfo);
+  rpc ListStaminaGifts(ListStaminaGiftsRequest) returns (ListStaminaGiftsReply);
+  rpc ClaimStaminaGifts(ClaimStaminaGiftsRequest) returns (ClaimStaminaGiftsReply);
+
+  // ===== 公会 =====
+  rpc CreateGuild(CreateGuildRequest) returns (GuildInfo);
+  rpc GetMyGuild(GetMyGuildRequest) returns (GuildDetail);
+  rpc ListGuilds(ListGuildsRequest) returns (ListGuildsReply);
+  rpc ApplyGuild(ApplyGuildRequest) returns (GuildApplicationInfo);
+  rpc ListGuildApplications(ListGuildApplicationsRequest) returns (ListGuildApplicationsReply);
+  rpc RespondGuildApplication(RespondGuildApplicationRequest) returns (GuildApplicationInfo);
+  rpc LeaveGuild(LeaveGuildRequest) returns (OkReply);
+  rpc KickGuildMember(KickGuildMemberRequest) returns (OkReply);
+  rpc SetGuildMemberRole(SetGuildMemberRoleRequest) returns (GuildMemberInfo);
+  rpc TransferGuildLeader(TransferGuildLeaderRequest) returns (OkReply);
+  rpc UpdateGuild(UpdateGuildRequest) returns (GuildInfo);
+  rpc DisbandGuild(DisbandGuildRequest) returns (OkReply);
+  rpc DonateGuild(DonateGuildRequest) returns (DonateGuildReply);
+
+  // ===== 助战 =====
+  rpc ResolveAssist(ResolveAssistRequest) returns (ResolveAssistReply);
+
+  // ===== 聊天（短轮询） =====
+  rpc SendChatMessage(SendChatMessageRequest) returns (ChatMessageInfo);
+  rpc ListChatMessages(ListChatMessagesRequest) returns (ListChatMessagesReply);
+  rpc ReportChatMessage(ReportChatMessageRequest) returns (ChatReportInfo);
+
+  // ===== Boss =====
+  rpc ListBosses(ListBossesRequest) returns (ListBossesReply);
+  rpc GetBoss(GetBossRequest) returns (BossInfo);
+  rpc ListBossRank(ListBossRankRequest) returns (ListBossRankReply);
+  rpc StartBossChallenge(StartBossChallengeRequest) returns (StartBossChallengeReply);
+
+  // ===== 管理端治理 =====
+  rpc AdminCreateBoss(AdminCreateBossRequest) returns (BossInfo);
+  rpc AdminListBosses(AdminListBossesRequest) returns (ListBossesReply);
+  rpc AdminSettleBoss(AdminSettleBossRequest) returns (BossSettleReply);
+  rpc AdminSendSystemMessage(AdminSendSystemMessageRequest) returns (ChatMessageInfo);
+  rpc AdminDeleteChatMessage(AdminDeleteChatMessageRequest) returns (ChatMessageInfo);
+  rpc AdminListChatReports(AdminListChatReportsRequest) returns (ListChatReportsReply);
+  rpc AdminResolveChatReport(AdminResolveChatReportRequest) returns (ChatReportInfo);
+}
+
+message OkReply {
+  bool ok = 1;
+}
+
+message SendFriendRequestRequest {
+  int64 player_id = 1;
+  int64 target_player_id = 2;
+  string message = 3;
+}
+
+message FriendRequestInfo {
+  int64 id = 1;
+  int64 from_player_id = 2;
+  int64 to_player_id = 3;
+  string message = 4;
+  string status = 5;
+  int64 created_at = 6;
+  int64 updated_at = 7;
+}
+
+message ListFriendRequestsRequest {
+  int64 player_id = 1;
+  // direction: inbox（默认，收到）/ outbox（发出）/ all
+  string direction = 2;
+  int32 limit = 3;
+}
+
+message ListFriendRequestsReply {
+  repeated FriendRequestInfo requests = 1;
+}
+
+message RespondFriendRequestRequest {
+  int64 player_id = 1;
+  int64 request_id = 2;
+  bool accept = 3;
+}
+
+message FriendInfo {
+  int64 player_id = 1;
+  string nickname = 2;
+  int32 level = 3;
+  int64 created_at = 4;
+}
+
+message ListFriendsRequest {
+  int64 player_id = 1;
+  int32 limit = 2;
+}
+
+message ListFriendsReply {
+  repeated FriendInfo friends = 1;
+}
+
+message DeleteFriendRequest {
+  int64 player_id = 1;
+  int64 friend_id = 2;
+}
+
+message BlockPlayerRequest {
+  int64 player_id = 1;
+  int64 target_player_id = 2;
+  string reason = 3;
+}
+
+message UnblockPlayerRequest {
+  int64 player_id = 1;
+  int64 target_player_id = 2;
+}
+
+message BlacklistEntry {
+  int64 player_id = 1;
+  int64 blocked_player_id = 2;
+  string reason = 3;
+  int64 created_at = 4;
+}
+
+message ListBlacklistRequest {
+  int64 player_id = 1;
+  int32 limit = 2;
+}
+
+message ListBlacklistReply {
+  repeated BlacklistEntry entries = 1;
+}
+
+message SendStaminaGiftRequest {
+  int64 player_id = 1;
+  int64 friend_id = 2;
+}
+
+message StaminaGiftInfo {
+  int64 id = 1;
+  int64 from_player_id = 2;
+  int64 to_player_id = 3;
+  string gift_date = 4;
+  int64 amount = 5;
+  // status: pending / granted / failed
+  string status = 6;
+  string biz_id = 7;
+  int64 created_at = 8;
+  int64 updated_at = 9;
+}
+
+message ListStaminaGiftsRequest {
+  int64 player_id = 1;
+  // received=true 查收到的，false 查送出的。
+  bool received = 2;
+  int32 limit = 3;
+}
+
+message ListStaminaGiftsReply {
+  repeated StaminaGiftInfo gifts = 1;
+}
+
+message ClaimStaminaGiftsRequest {
+  int64 player_id = 1;
+}
+
+message ClaimStaminaGiftsReply {
+  int32 claimed = 1;
+  int64 amount = 2;
+  int64 stamina_balance = 3;
+}
+
+message CreateGuildRequest {
+  int64 player_id = 1;
+  string name = 2;
+  string notice = 3;
+  // join_type: open / approval
+  string join_type = 4;
+}
+
+message GuildInfo {
+  int64 id = 1;
+  string name = 2;
+  string notice = 3;
+  int64 leader_id = 4;
+  int32 level = 5;
+  int64 exp = 6;
+  int32 member_count = 7;
+  int32 max_members = 8;
+  string join_type = 9;
+  string status = 10;
+  int64 created_at = 11;
+  int64 updated_at = 12;
+}
+
+message GuildMemberInfo {
+  int64 player_id = 1;
+  string role = 2;
+  int64 contribution = 3;
+  int64 joined_at = 4;
+}
+
+message GuildDetail {
+  GuildInfo guild = 1;
+  string my_role = 2;
+  int64 my_contribution = 3;
+  repeated GuildMemberInfo members = 4;
+}
+
+message GetMyGuildRequest {
+  int64 player_id = 1;
+}
+
+message ListGuildsRequest {
+  string keyword = 1;
+  int32 limit = 2;
+  int32 offset = 3;
+}
+
+message ListGuildsReply {
+  repeated GuildInfo guilds = 1;
+}
+
+message ApplyGuildRequest {
+  int64 player_id = 1;
+  int64 guild_id = 2;
+  string message = 3;
+}
+
+message GuildApplicationInfo {
+  int64 id = 1;
+  int64 guild_id = 2;
+  int64 player_id = 3;
+  string message = 4;
+  string status = 5;
+  int64 created_at = 6;
+  int64 updated_at = 7;
+}
+
+message ListGuildApplicationsRequest {
+  int64 player_id = 1;
+  int32 limit = 2;
+}
+
+message ListGuildApplicationsReply {
+  repeated GuildApplicationInfo applications = 1;
+}
+
+message RespondGuildApplicationRequest {
+  int64 player_id = 1;
+  int64 application_id = 2;
+  bool accept = 3;
+}
+
+message LeaveGuildRequest {
+  int64 player_id = 1;
+}
+
+message KickGuildMemberRequest {
+  int64 player_id = 1;
+  int64 target_player_id = 2;
+}
+
+message SetGuildMemberRoleRequest {
+  int64 player_id = 1;
+  int64 target_player_id = 2;
+  // role: officer / member（会长通过转会接口单独处理）
+  string role = 3;
+}
+
+message TransferGuildLeaderRequest {
+  int64 player_id = 1;
+  int64 target_player_id = 2;
+}
+
+message UpdateGuildRequest {
+  int64 player_id = 1;
+  string notice = 2;
+  string join_type = 3;
+}
+
+message DisbandGuildRequest {
+  int64 player_id = 1;
+}
+
+message DonateGuildRequest {
+  int64 player_id = 1;
+}
+
+message DonateGuildReply {
+  bool duplicate = 1;
+  int64 gold = 2;
+  int64 exp_gain = 3;
+  int64 contribution = 4;
+  int32 guild_level = 5;
+  int64 guild_exp = 6;
+  int64 gold_balance = 7;
+}
+
+message ResolveAssistRequest {
+  int64 player_id = 1;
+  int64 owner_player_id = 2;
+  int32 stage_id = 3;
+}
+
+message ResolveAssistReply {
+  bool allowed = 1;
+  string reason = 2;
+  int64 owner_player_id = 3;
+  // source: friend / guild
+  string source = 4;
+  map<int32, int32> tower_levels = 5;
+}
+
+message SendChatMessageRequest {
+  int64 player_id = 1;
+  // channel: world / guild
+  string channel = 2;
+  int64 guild_id = 3;
+  string content = 4;
+  string player_name = 5;
+}
+
+message ChatMessageInfo {
+  int64 id = 1;
+  string channel = 2;
+  int64 guild_id = 3;
+  int64 sender_id = 4;
+  string sender_name = 5;
+  string content = 6;
+  string status = 7;
+  int64 created_at = 8;
+}
+
+message ListChatMessagesRequest {
+  int64 player_id = 1;
+  string channel = 2;
+  int64 guild_id = 3;
+  int64 since_id = 4;
+  int32 limit = 5;
+}
+
+message ListChatMessagesReply {
+  repeated ChatMessageInfo messages = 1;
+}
+
+message ReportChatMessageRequest {
+  int64 player_id = 1;
+  int64 message_id = 2;
+  string reason = 3;
+}
+
+message ChatReportInfo {
+  int64 id = 1;
+  int64 message_id = 2;
+  int64 reporter_id = 3;
+  string reason = 4;
+  string status = 5;
+  string handler = 6;
+  string remark = 7;
+  int64 created_at = 8;
+  int64 updated_at = 9;
+}
+
+message BossInfo {
+  string boss_id = 1;
+  // scope: world / guild
+  string scope = 2;
+  int64 guild_id = 3;
+  string name = 4;
+  int32 level = 5;
+  int64 max_hp = 6;
+  int64 hp = 7;
+  int32 stage_id = 8;
+  int64 damage_base = 9;
+  int64 damage_per_star = 10;
+  int64 damage_per_kill = 11;
+  int64 win_bonus = 12;
+  int32 max_challenges_per_day = 13;
+  int64 start_at = 14;
+  int64 end_at = 15;
+  string status = 16;
+  string participation_reward_json = 17;
+  string rank_rewards_json = 18;
+  string last_hit_reward_json = 19;
+  int64 created_at = 20;
+  int64 settled_at = 21;
+}
+
+message ListBossesRequest {
+  int64 player_id = 1;
+  int32 limit = 2;
+}
+
+message ListBossesReply {
+  repeated BossInfo bosses = 1;
+}
+
+message GetBossRequest {
+  int64 player_id = 1;
+  string boss_id = 2;
+}
+
+message BossRankEntry {
+  int32 rank = 1;
+  int64 player_id = 2;
+  int64 damage = 3;
+}
+
+message ListBossRankRequest {
+  string boss_id = 1;
+  int32 limit = 2;
+}
+
+message ListBossRankReply {
+  repeated BossRankEntry entries = 1;
+}
+
+message StartBossChallengeRequest {
+  int64 player_id = 1;
+  string boss_id = 2;
+}
+
+message StartBossChallengeReply {
+  string battle_id = 1;
+  uint64 seed = 2;
+  int32 config_version = 3;
+  string config_json = 4;
+  int32 engine_version = 5;
+  string boss_id = 6;
+  string challenge_id = 7;
+}
+
+message AdminCreateBossRequest {
+  string scope = 1;
+  int64 guild_id = 2;
+  string name = 3;
+  int32 level = 4;
+  int64 max_hp = 5;
+  int32 stage_id = 6;
+  int64 damage_base = 7;
+  int64 damage_per_star = 8;
+  int64 damage_per_kill = 9;
+  int64 win_bonus = 10;
+  int32 max_challenges_per_day = 11;
+  int64 start_at = 12;
+  int64 end_at = 13;
+  string participation_reward_json = 14;
+  string rank_rewards_json = 15;
+  string last_hit_reward_json = 16;
+  int64 operator_id = 17;
+  string operator = 18;
+  string reason = 19;
+  string request_id = 20;
+}
+
+message AdminListBossesRequest {
+  string status = 1;
+  int32 limit = 2;
+  int64 operator_id = 3;
+  string operator = 4;
+}
+
+message AdminSettleBossRequest {
+  string boss_id = 1;
+  int64 operator_id = 2;
+  string operator = 3;
+  string reason = 4;
+  string request_id = 5;
+}
+
+message BossSettleReply {
+  bool ok = 1;
+  bool duplicate = 2;
+  string boss_id = 3;
+  string status = 4;
+  int64 total_damage = 5;
+  int32 reward_count = 6;
+}
+
+message AdminSendSystemMessageRequest {
+  string content = 1;
+  int64 operator_id = 2;
+  string operator = 3;
+  string reason = 4;
+  string request_id = 5;
+}
+
+message AdminDeleteChatMessageRequest {
+  int64 message_id = 1;
+  string reason = 2;
+  int64 operator_id = 3;
+  string operator = 4;
+  string request_id = 5;
+}
+
+message AdminListChatReportsRequest {
+  string status = 1;
+  int32 limit = 2;
+  int64 operator_id = 3;
+  string operator = 4;
+}
+
+message ListChatReportsReply {
+  repeated ChatReportInfo reports = 1;
+}
+
+message AdminResolveChatReportRequest {
+  int64 report_id = 1;
+  // action: delete / dismiss
+  string action = 2;
+  string remark = 3;
+  int64 operator_id = 4;
+  string operator = 5;
+  string request_id = 6;
+}

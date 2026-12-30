@@ -69,6 +69,27 @@ ratelimit:
       window_seconds: 60
       # 普通业务接口走进程内令牌桶，避免每请求一次 Redis Lua
       strategy: "local"
+    # 社交短轮询与玩家社交操作按玩家限额，避免聊天轮询与群发打满 Redis
+    - path_prefix: "/api/v1/chat/"
+      dimension: "player"
+      limit: 120
+      window_seconds: 60
+      strategy: "local"
+    - path_prefix: "/api/v1/friends/"
+      dimension: "player"
+      limit: 120
+      window_seconds: 60
+      strategy: "local"
+    - path_prefix: "/api/v1/guilds/"
+      dimension: "player"
+      limit: 120
+      window_seconds: 60
+      strategy: "local"
+    - path_prefix: "/api/v1/bosses/"
+      dimension: "player"
+      limit: 120
+      window_seconds: 60
+      strategy: "local"
     # 商店购买按玩家限额，减少刷单/刷限购请求；本地令牌桶零 Redis 开销
     - path_prefix: "/api/v1/shop/"
       dimension: "player"

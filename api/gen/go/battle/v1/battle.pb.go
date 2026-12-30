@@ -22,9 +22,14 @@ const (
 )
 
 type StartRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	StageId       int32                  `protobuf:"varint,2,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	StageId  int32                  `protobuf:"varint,2,opt,name=stage_id,json=stageId,proto3" json:"stage_id,omitempty"`
+	// assist_player_id 非零时表示借用好友/公会成员防御塔，由 battle 调用 social.ResolveAssist 校验并合并快照。
+	AssistPlayerId int64 `protobuf:"varint,3,opt,name=assist_player_id,json=assistPlayerId,proto3" json:"assist_player_id,omitempty"`
+	// boss_id/challenge_id 仅在 Boss 挑战开局时携带，会随战斗态保存并在结算事件中回传。
+	BossId        string `protobuf:"bytes,4,opt,name=boss_id,json=bossId,proto3" json:"boss_id,omitempty"`
+	ChallengeId   string `protobuf:"bytes,5,opt,name=challenge_id,json=challengeId,proto3" json:"challenge_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -71,6 +76,27 @@ func (x *StartRequest) GetStageId() int32 {
 		return x.StageId
 	}
 	return 0
+}
+
+func (x *StartRequest) GetAssistPlayerId() int64 {
+	if x != nil {
+		return x.AssistPlayerId
+	}
+	return 0
+}
+
+func (x *StartRequest) GetBossId() string {
+	if x != nil {
+		return x.BossId
+	}
+	return ""
+}
+
+func (x *StartRequest) GetChallengeId() string {
+	if x != nil {
+		return x.ChallengeId
+	}
+	return ""
 }
 
 type StartReply struct {
@@ -737,10 +763,13 @@ var File_battle_v1_battle_proto protoreflect.FileDescriptor
 
 const file_battle_v1_battle_proto_rawDesc = "" +
 	"\n" +
-	"\x16battle/v1/battle.proto\x12\tbattle.v1\"F\n" +
+	"\x16battle/v1/battle.proto\x12\tbattle.v1\"\xac\x01\n" +
 	"\fStartRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x19\n" +
-	"\bstage_id\x18\x02 \x01(\x05R\astageId\"\xac\x01\n" +
+	"\bstage_id\x18\x02 \x01(\x05R\astageId\x12(\n" +
+	"\x10assist_player_id\x18\x03 \x01(\x03R\x0eassistPlayerId\x12\x17\n" +
+	"\aboss_id\x18\x04 \x01(\tR\x06bossId\x12!\n" +
+	"\fchallenge_id\x18\x05 \x01(\tR\vchallengeId\"\xac\x01\n" +
 	"\n" +
 	"StartReply\x12\x1b\n" +
 	"\tbattle_id\x18\x01 \x01(\tR\bbattleId\x12\x12\n" +

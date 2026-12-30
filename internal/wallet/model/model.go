@@ -61,3 +61,30 @@ type DiamondLedger struct {
 
 // TableName 指定表名。
 func (DiamondLedger) TableName() string { return "diamond_ledger" }
+
+// StaminaAccount 是玩家体力余额账户。
+//
+// 体力当前仅通过好友互赠获得与消耗，后续自然恢复/战斗消耗接入时仍需复用同一
+// 强一致账本，避免把体力做成玩家表上的可漂移字段。
+type StaminaAccount struct {
+	PlayerID  int64     `gorm:"column:player_id;primaryKey;autoIncrement:false"`
+	Balance   int64     `gorm:"column:balance"`
+	UpdatedAt time.Time `gorm:"column:updated_at"`
+}
+
+// TableName 指定表名。
+func (StaminaAccount) TableName() string { return "stamina_account" }
+
+// StaminaLedger 是体力变动流水，唯一键语义与金币/钻石流水一致。
+type StaminaLedger struct {
+	ID           int64     `gorm:"primaryKey;autoIncrement:true"`
+	PlayerID     int64     `gorm:"column:player_id;uniqueIndex:idx_stamina_biz"`
+	BizType      string    `gorm:"column:biz_type;size:32;uniqueIndex:idx_stamina_biz"`
+	BizID        string    `gorm:"column:biz_id;size:128;uniqueIndex:idx_stamina_biz"`
+	Amount       int64     `gorm:"column:amount"`
+	BalanceAfter int64     `gorm:"column:balance_after"`
+	CreatedAt    time.Time `gorm:"column:created_at;index"`
+}
+
+// TableName 指定表名。
+func (StaminaLedger) TableName() string { return "stamina_ledger" }

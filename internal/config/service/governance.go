@@ -127,3 +127,51 @@ func (s *Service) ListFeatureFlags(_ context.Context, _ *configv1.ListFeatureFla
 	}
 	return &configv1.ListFeatureFlagsReply{Flags: out}, nil
 }
+
+// loadAssistConfig 读取并校验助战配置最新版本；未发布时返回默认关闭配置。
+//
+// 与功能开关一样直接以 config_version 最新版本为当前生效值，
+// 解析或数值校验失败会让 Load 失败并保留旧缓存，避免错误配置被战斗开局使用。
+func (s *Service) loadAssistConfig(ctx context.Context) (*configv1.AssistConfigInfo, error) {
+	rows, err := s.repo.ListLatestConfigVersions(ctx, model.ConfigTypeAssist)
+	if err != nil {
+		return nil, err
+	}
+	info := &configv1.AssistConfigInfo{}
+	for _, row := range rows {
+		if row.ConfigKey != "default" {
+			continue
+		}
+		var p model.AssistConfigPayload
+		if err := json.Unmarshal([]byte(row.ContentJSON), &p); err != nil {
+			return nil, err
+		}
+		if p.MaxTowerLevel < 0 || p.MaxTowerLevel > 1000 || p.DailyLimit < 0 || p.DailyLimit > 1000 {
+			return nil, fmt.Errorf("invalid assist_config numbers")
+		}
+		info = &configv1.AssistConfigInfo{
+			Enabled:         p.Enabled,
+			AllowedStageIds: append([]int32(nil), p.AllowedStageIDs...),
+			AllowedTowerIds: append([]int32(nil), p.AllowedTowerIDs...),
+			MaxTowerLevel:   p.MaxTowerLevel,
+			DailyLimit:      p.DailyLimit,
+		}
+	}
+	return info, nil
+}
+
+// GetAssistConfig 返回助战配置副本；未配置或未启用时 enabled=false，调用方按无加成降级。
+func (s *Service) GetAssistConfig(_ context.Context, _ *configv1.GetAssistConfigRequest) (*configv1.AssistConfigInfo, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.assistCfg == nil {
+		return &configv1.AssistConfigInfo{}, nil
+	}
+	return &configv1.AssistConfigInfo{
+		Enabled:         s.assistCfg.GetEnabled(),
+		AllowedStageIds: append([]int32(nil), s.assistCfg.GetAllowedStageIds()...),
+		AllowedTowerIds: append([]int32(nil), s.assistCfg.GetAllowedTowerIds()...),
+		MaxTowerLevel:   s.assistCfg.GetMaxTowerLevel(),
+		DailyLimit:      s.assistCfg.GetDailyLimit(),
+	}, nil
+}

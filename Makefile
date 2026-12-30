@@ -1,5 +1,5 @@
 # 本地开发辅助入口。生产使用 deploy/k8s 或自有 CI。
-SERVICES := gateway account player config battle rank presence inventory mail payment wallet shop analytics admin
+SERVICES := gateway account player config battle rank presence inventory mail payment wallet shop analytics admin social
 
 .PHONY: build test vet proto tidy up up-middleware phase2-up down up-observability obs-up obs-down run-% smoke k8s-apply
 
@@ -37,7 +37,8 @@ proto:
 		api/proto/payment/v1/payment.proto \
 		api/proto/wallet/v1/wallet.proto \
 		api/proto/shop/v1/shop.proto \
-		api/proto/admin/v1/admin.proto
+		api/proto/admin/v1/admin.proto \
+		api/proto/social/v1/social.proto
 
 up:
 	docker compose -f deploy/docker-compose.yml up -d --build

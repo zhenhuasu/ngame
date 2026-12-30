@@ -16,6 +16,11 @@ service Battle {
 message StartRequest {
   int64 player_id = 1;
   int32 stage_id = 2;
+  // assist_player_id 非零时表示借用好友/公会成员防御塔，由 battle 调用 social.ResolveAssist 校验并合并快照。
+  int64 assist_player_id = 3;
+  // boss_id/challenge_id 仅在 Boss 挑战开局时携带，会随战斗态保存并在结算事件中回传。
+  string boss_id = 4;
+  string challenge_id = 5;
 }
 
 message StartReply {

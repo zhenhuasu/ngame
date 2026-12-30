@@ -30,6 +30,8 @@ service Config {
   rpc GetClientVersion(GetClientVersionRequest) returns (ClientVersionInfo);
   // ListFeatureFlags 返回全部功能开关配置，由网关按 Region/白名单/百分比判定玩家可见性。
   rpc ListFeatureFlags(ListFeatureFlagsRequest) returns (ListFeatureFlagsReply);
+  // GetAssistConfig 返回助战玩法配置（允许关卡/塔、借用等级上限与每日次数）。
+  rpc GetAssistConfig(GetAssistConfigRequest) returns (AssistConfigInfo);
 }
 
 message GetStageRequest {
@@ -223,4 +225,14 @@ message FeatureFlagInfo {
 
 message ListFeatureFlagsReply {
   repeated FeatureFlagInfo flags = 1;
+}
+
+message GetAssistConfigRequest {}
+
+message AssistConfigInfo {
+  bool enabled = 1;
+  repeated int32 allowed_stage_ids = 2;
+  repeated int32 allowed_tower_ids = 3;
+  int32 max_tower_level = 4;
+  int32 daily_limit = 5;
 }

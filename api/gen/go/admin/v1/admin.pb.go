@@ -2593,6 +2593,110 @@ func (x *RecordAuditReply) GetId() int64 {
 	return 0
 }
 
+type AuthorizeAdminRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OperatorId    int64                  `protobuf:"varint,1,opt,name=operator_id,json=operatorId,proto3" json:"operator_id,omitempty"`
+	Operator      string                 `protobuf:"bytes,2,opt,name=operator,proto3" json:"operator,omitempty"`
+	Permission    string                 `protobuf:"bytes,3,opt,name=permission,proto3" json:"permission,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthorizeAdminRequest) Reset() {
+	*x = AuthorizeAdminRequest{}
+	mi := &file_admin_v1_admin_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthorizeAdminRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthorizeAdminRequest) ProtoMessage() {}
+
+func (x *AuthorizeAdminRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthorizeAdminRequest.ProtoReflect.Descriptor instead.
+func (*AuthorizeAdminRequest) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *AuthorizeAdminRequest) GetOperatorId() int64 {
+	if x != nil {
+		return x.OperatorId
+	}
+	return 0
+}
+
+func (x *AuthorizeAdminRequest) GetOperator() string {
+	if x != nil {
+		return x.Operator
+	}
+	return ""
+}
+
+func (x *AuthorizeAdminRequest) GetPermission() string {
+	if x != nil {
+		return x.Permission
+	}
+	return ""
+}
+
+type AuthorizeAdminReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthorizeAdminReply) Reset() {
+	*x = AuthorizeAdminReply{}
+	mi := &file_admin_v1_admin_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthorizeAdminReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthorizeAdminReply) ProtoMessage() {}
+
+func (x *AuthorizeAdminReply) ProtoReflect() protoreflect.Message {
+	mi := &file_admin_v1_admin_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthorizeAdminReply.ProtoReflect.Descriptor instead.
+func (*AuthorizeAdminReply) Descriptor() ([]byte, []int) {
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *AuthorizeAdminReply) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
 type AdminExportAuditLogsRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Action     string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
@@ -2609,7 +2713,7 @@ type AdminExportAuditLogsRequest struct {
 
 func (x *AdminExportAuditLogsRequest) Reset() {
 	*x = AdminExportAuditLogsRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[31]
+	mi := &file_admin_v1_admin_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2621,7 +2725,7 @@ func (x *AdminExportAuditLogsRequest) String() string {
 func (*AdminExportAuditLogsRequest) ProtoMessage() {}
 
 func (x *AdminExportAuditLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[31]
+	mi := &file_admin_v1_admin_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2634,7 +2738,7 @@ func (x *AdminExportAuditLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminExportAuditLogsRequest.ProtoReflect.Descriptor instead.
 func (*AdminExportAuditLogsRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{31}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AdminExportAuditLogsRequest) GetAction() string {
@@ -2695,7 +2799,7 @@ type AdminAuditLogsChunk struct {
 
 func (x *AdminAuditLogsChunk) Reset() {
 	*x = AdminAuditLogsChunk{}
-	mi := &file_admin_v1_admin_proto_msgTypes[32]
+	mi := &file_admin_v1_admin_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2707,7 +2811,7 @@ func (x *AdminAuditLogsChunk) String() string {
 func (*AdminAuditLogsChunk) ProtoMessage() {}
 
 func (x *AdminAuditLogsChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[32]
+	mi := &file_admin_v1_admin_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2720,7 +2824,7 @@ func (x *AdminAuditLogsChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminAuditLogsChunk.ProtoReflect.Descriptor instead.
 func (*AdminAuditLogsChunk) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{32}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *AdminAuditLogsChunk) GetEntries() []*AuditLogEntry {
@@ -2746,7 +2850,7 @@ type AdminProfile struct {
 
 func (x *AdminProfile) Reset() {
 	*x = AdminProfile{}
-	mi := &file_admin_v1_admin_proto_msgTypes[33]
+	mi := &file_admin_v1_admin_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2758,7 +2862,7 @@ func (x *AdminProfile) String() string {
 func (*AdminProfile) ProtoMessage() {}
 
 func (x *AdminProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[33]
+	mi := &file_admin_v1_admin_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2771,7 +2875,7 @@ func (x *AdminProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminProfile.ProtoReflect.Descriptor instead.
 func (*AdminProfile) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{33}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *AdminProfile) GetId() int64 {
@@ -2834,7 +2938,7 @@ type AdminLoginRequest struct {
 
 func (x *AdminLoginRequest) Reset() {
 	*x = AdminLoginRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[34]
+	mi := &file_admin_v1_admin_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2846,7 +2950,7 @@ func (x *AdminLoginRequest) String() string {
 func (*AdminLoginRequest) ProtoMessage() {}
 
 func (x *AdminLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[34]
+	mi := &file_admin_v1_admin_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2859,7 +2963,7 @@ func (x *AdminLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminLoginRequest.ProtoReflect.Descriptor instead.
 func (*AdminLoginRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{34}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *AdminLoginRequest) GetUsername() string {
@@ -2894,7 +2998,7 @@ type AdminLoginReply struct {
 
 func (x *AdminLoginReply) Reset() {
 	*x = AdminLoginReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[35]
+	mi := &file_admin_v1_admin_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2906,7 +3010,7 @@ func (x *AdminLoginReply) String() string {
 func (*AdminLoginReply) ProtoMessage() {}
 
 func (x *AdminLoginReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[35]
+	mi := &file_admin_v1_admin_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2919,7 +3023,7 @@ func (x *AdminLoginReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminLoginReply.ProtoReflect.Descriptor instead.
 func (*AdminLoginReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{35}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *AdminLoginReply) GetToken() string {
@@ -2953,7 +3057,7 @@ type AdminLogoutRequest struct {
 
 func (x *AdminLogoutRequest) Reset() {
 	*x = AdminLogoutRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[36]
+	mi := &file_admin_v1_admin_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2965,7 +3069,7 @@ func (x *AdminLogoutRequest) String() string {
 func (*AdminLogoutRequest) ProtoMessage() {}
 
 func (x *AdminLogoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[36]
+	mi := &file_admin_v1_admin_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2978,7 +3082,7 @@ func (x *AdminLogoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminLogoutRequest.ProtoReflect.Descriptor instead.
 func (*AdminLogoutRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{36}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *AdminLogoutRequest) GetToken() string {
@@ -3004,7 +3108,7 @@ type AdminLogoutReply struct {
 
 func (x *AdminLogoutReply) Reset() {
 	*x = AdminLogoutReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[37]
+	mi := &file_admin_v1_admin_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3016,7 +3120,7 @@ func (x *AdminLogoutReply) String() string {
 func (*AdminLogoutReply) ProtoMessage() {}
 
 func (x *AdminLogoutReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[37]
+	mi := &file_admin_v1_admin_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3029,7 +3133,7 @@ func (x *AdminLogoutReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminLogoutReply.ProtoReflect.Descriptor instead.
 func (*AdminLogoutReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{37}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *AdminLogoutReply) GetOk() bool {
@@ -3048,7 +3152,7 @@ type GetAdminMeRequest struct {
 
 func (x *GetAdminMeRequest) Reset() {
 	*x = GetAdminMeRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[38]
+	mi := &file_admin_v1_admin_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3060,7 +3164,7 @@ func (x *GetAdminMeRequest) String() string {
 func (*GetAdminMeRequest) ProtoMessage() {}
 
 func (x *GetAdminMeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[38]
+	mi := &file_admin_v1_admin_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3073,7 +3177,7 @@ func (x *GetAdminMeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAdminMeRequest.ProtoReflect.Descriptor instead.
 func (*GetAdminMeRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{38}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *GetAdminMeRequest) GetToken() string {
@@ -3092,7 +3196,7 @@ type VerifyAdminSessionRequest struct {
 
 func (x *VerifyAdminSessionRequest) Reset() {
 	*x = VerifyAdminSessionRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[39]
+	mi := &file_admin_v1_admin_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3104,7 +3208,7 @@ func (x *VerifyAdminSessionRequest) String() string {
 func (*VerifyAdminSessionRequest) ProtoMessage() {}
 
 func (x *VerifyAdminSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[39]
+	mi := &file_admin_v1_admin_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3117,7 +3221,7 @@ func (x *VerifyAdminSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyAdminSessionRequest.ProtoReflect.Descriptor instead.
 func (*VerifyAdminSessionRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{39}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *VerifyAdminSessionRequest) GetToken() string {
@@ -3137,7 +3241,7 @@ type ListAdminsRequest struct {
 
 func (x *ListAdminsRequest) Reset() {
 	*x = ListAdminsRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[40]
+	mi := &file_admin_v1_admin_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3149,7 +3253,7 @@ func (x *ListAdminsRequest) String() string {
 func (*ListAdminsRequest) ProtoMessage() {}
 
 func (x *ListAdminsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[40]
+	mi := &file_admin_v1_admin_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3162,7 +3266,7 @@ func (x *ListAdminsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAdminsRequest.ProtoReflect.Descriptor instead.
 func (*ListAdminsRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{40}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListAdminsRequest) GetLimit() int32 {
@@ -3188,7 +3292,7 @@ type ListAdminsReply struct {
 
 func (x *ListAdminsReply) Reset() {
 	*x = ListAdminsReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[41]
+	mi := &file_admin_v1_admin_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3200,7 +3304,7 @@ func (x *ListAdminsReply) String() string {
 func (*ListAdminsReply) ProtoMessage() {}
 
 func (x *ListAdminsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[41]
+	mi := &file_admin_v1_admin_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3213,7 +3317,7 @@ func (x *ListAdminsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAdminsReply.ProtoReflect.Descriptor instead.
 func (*ListAdminsReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{41}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ListAdminsReply) GetAdmins() []*AdminProfile {
@@ -3236,7 +3340,7 @@ type CreateAdminRequest struct {
 
 func (x *CreateAdminRequest) Reset() {
 	*x = CreateAdminRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[42]
+	mi := &file_admin_v1_admin_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3248,7 +3352,7 @@ func (x *CreateAdminRequest) String() string {
 func (*CreateAdminRequest) ProtoMessage() {}
 
 func (x *CreateAdminRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[42]
+	mi := &file_admin_v1_admin_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3261,7 +3365,7 @@ func (x *CreateAdminRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAdminRequest.ProtoReflect.Descriptor instead.
 func (*CreateAdminRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{42}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *CreateAdminRequest) GetUsername() string {
@@ -3311,7 +3415,7 @@ type SetAdminStatusRequest struct {
 
 func (x *SetAdminStatusRequest) Reset() {
 	*x = SetAdminStatusRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[43]
+	mi := &file_admin_v1_admin_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3323,7 +3427,7 @@ func (x *SetAdminStatusRequest) String() string {
 func (*SetAdminStatusRequest) ProtoMessage() {}
 
 func (x *SetAdminStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[43]
+	mi := &file_admin_v1_admin_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3336,7 +3440,7 @@ func (x *SetAdminStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAdminStatusRequest.ProtoReflect.Descriptor instead.
 func (*SetAdminStatusRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{43}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SetAdminStatusRequest) GetAdminId() int64 {
@@ -3371,7 +3475,7 @@ type SetAdminRolesRequest struct {
 
 func (x *SetAdminRolesRequest) Reset() {
 	*x = SetAdminRolesRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[44]
+	mi := &file_admin_v1_admin_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3383,7 +3487,7 @@ func (x *SetAdminRolesRequest) String() string {
 func (*SetAdminRolesRequest) ProtoMessage() {}
 
 func (x *SetAdminRolesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[44]
+	mi := &file_admin_v1_admin_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3396,7 +3500,7 @@ func (x *SetAdminRolesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAdminRolesRequest.ProtoReflect.Descriptor instead.
 func (*SetAdminRolesRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{44}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *SetAdminRolesRequest) GetAdminId() int64 {
@@ -3431,7 +3535,7 @@ type ResetAdminPasswordRequest struct {
 
 func (x *ResetAdminPasswordRequest) Reset() {
 	*x = ResetAdminPasswordRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[45]
+	mi := &file_admin_v1_admin_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3443,7 +3547,7 @@ func (x *ResetAdminPasswordRequest) String() string {
 func (*ResetAdminPasswordRequest) ProtoMessage() {}
 
 func (x *ResetAdminPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[45]
+	mi := &file_admin_v1_admin_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3456,7 +3560,7 @@ func (x *ResetAdminPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetAdminPasswordRequest.ProtoReflect.Descriptor instead.
 func (*ResetAdminPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{45}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ResetAdminPasswordRequest) GetAdminId() int64 {
@@ -3489,7 +3593,7 @@ type AdminActionReply struct {
 
 func (x *AdminActionReply) Reset() {
 	*x = AdminActionReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[46]
+	mi := &file_admin_v1_admin_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3501,7 +3605,7 @@ func (x *AdminActionReply) String() string {
 func (*AdminActionReply) ProtoMessage() {}
 
 func (x *AdminActionReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[46]
+	mi := &file_admin_v1_admin_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3514,7 +3618,7 @@ func (x *AdminActionReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminActionReply.ProtoReflect.Descriptor instead.
 func (*AdminActionReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{46}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *AdminActionReply) GetOk() bool {
@@ -3536,7 +3640,7 @@ type AdminRoleInfo struct {
 
 func (x *AdminRoleInfo) Reset() {
 	*x = AdminRoleInfo{}
-	mi := &file_admin_v1_admin_proto_msgTypes[47]
+	mi := &file_admin_v1_admin_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3548,7 +3652,7 @@ func (x *AdminRoleInfo) String() string {
 func (*AdminRoleInfo) ProtoMessage() {}
 
 func (x *AdminRoleInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[47]
+	mi := &file_admin_v1_admin_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3561,7 +3665,7 @@ func (x *AdminRoleInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminRoleInfo.ProtoReflect.Descriptor instead.
 func (*AdminRoleInfo) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{47}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *AdminRoleInfo) GetCode() string {
@@ -3601,7 +3705,7 @@ type ListAdminRolesRequest struct {
 
 func (x *ListAdminRolesRequest) Reset() {
 	*x = ListAdminRolesRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[48]
+	mi := &file_admin_v1_admin_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3613,7 +3717,7 @@ func (x *ListAdminRolesRequest) String() string {
 func (*ListAdminRolesRequest) ProtoMessage() {}
 
 func (x *ListAdminRolesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[48]
+	mi := &file_admin_v1_admin_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3626,7 +3730,7 @@ func (x *ListAdminRolesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAdminRolesRequest.ProtoReflect.Descriptor instead.
 func (*ListAdminRolesRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{48}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListAdminRolesRequest) GetAudit() *AuditMeta {
@@ -3645,7 +3749,7 @@ type ListAdminRolesReply struct {
 
 func (x *ListAdminRolesReply) Reset() {
 	*x = ListAdminRolesReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[49]
+	mi := &file_admin_v1_admin_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3657,7 +3761,7 @@ func (x *ListAdminRolesReply) String() string {
 func (*ListAdminRolesReply) ProtoMessage() {}
 
 func (x *ListAdminRolesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[49]
+	mi := &file_admin_v1_admin_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3670,7 +3774,7 @@ func (x *ListAdminRolesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAdminRolesReply.ProtoReflect.Descriptor instead.
 func (*ListAdminRolesReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{49}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ListAdminRolesReply) GetRoles() []*AdminRoleInfo {
@@ -3706,7 +3810,7 @@ type ApprovalInfo struct {
 
 func (x *ApprovalInfo) Reset() {
 	*x = ApprovalInfo{}
-	mi := &file_admin_v1_admin_proto_msgTypes[50]
+	mi := &file_admin_v1_admin_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3718,7 +3822,7 @@ func (x *ApprovalInfo) String() string {
 func (*ApprovalInfo) ProtoMessage() {}
 
 func (x *ApprovalInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[50]
+	mi := &file_admin_v1_admin_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3731,7 +3835,7 @@ func (x *ApprovalInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalInfo.ProtoReflect.Descriptor instead.
 func (*ApprovalInfo) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{50}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ApprovalInfo) GetId() int64 {
@@ -3874,7 +3978,7 @@ type ListApprovalsRequest struct {
 
 func (x *ListApprovalsRequest) Reset() {
 	*x = ListApprovalsRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[51]
+	mi := &file_admin_v1_admin_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3886,7 +3990,7 @@ func (x *ListApprovalsRequest) String() string {
 func (*ListApprovalsRequest) ProtoMessage() {}
 
 func (x *ListApprovalsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[51]
+	mi := &file_admin_v1_admin_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3899,7 +4003,7 @@ func (x *ListApprovalsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApprovalsRequest.ProtoReflect.Descriptor instead.
 func (*ListApprovalsRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{51}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ListApprovalsRequest) GetStatus() string {
@@ -3955,7 +4059,7 @@ type ListApprovalsReply struct {
 
 func (x *ListApprovalsReply) Reset() {
 	*x = ListApprovalsReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[52]
+	mi := &file_admin_v1_admin_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3967,7 +4071,7 @@ func (x *ListApprovalsReply) String() string {
 func (*ListApprovalsReply) ProtoMessage() {}
 
 func (x *ListApprovalsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[52]
+	mi := &file_admin_v1_admin_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3980,7 +4084,7 @@ func (x *ListApprovalsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApprovalsReply.ProtoReflect.Descriptor instead.
 func (*ListApprovalsReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{52}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListApprovalsReply) GetApprovals() []*ApprovalInfo {
@@ -4014,7 +4118,7 @@ type GetApprovalRequest struct {
 
 func (x *GetApprovalRequest) Reset() {
 	*x = GetApprovalRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[53]
+	mi := &file_admin_v1_admin_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4026,7 +4130,7 @@ func (x *GetApprovalRequest) String() string {
 func (*GetApprovalRequest) ProtoMessage() {}
 
 func (x *GetApprovalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[53]
+	mi := &file_admin_v1_admin_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4039,7 +4143,7 @@ func (x *GetApprovalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetApprovalRequest.ProtoReflect.Descriptor instead.
 func (*GetApprovalRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{53}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *GetApprovalRequest) GetApprovalId() string {
@@ -4067,7 +4171,7 @@ type ApproveApprovalRequest struct {
 
 func (x *ApproveApprovalRequest) Reset() {
 	*x = ApproveApprovalRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[54]
+	mi := &file_admin_v1_admin_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4079,7 +4183,7 @@ func (x *ApproveApprovalRequest) String() string {
 func (*ApproveApprovalRequest) ProtoMessage() {}
 
 func (x *ApproveApprovalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[54]
+	mi := &file_admin_v1_admin_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4092,7 +4196,7 @@ func (x *ApproveApprovalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveApprovalRequest.ProtoReflect.Descriptor instead.
 func (*ApproveApprovalRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{54}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ApproveApprovalRequest) GetApprovalId() string {
@@ -4127,7 +4231,7 @@ type RejectApprovalRequest struct {
 
 func (x *RejectApprovalRequest) Reset() {
 	*x = RejectApprovalRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[55]
+	mi := &file_admin_v1_admin_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4139,7 +4243,7 @@ func (x *RejectApprovalRequest) String() string {
 func (*RejectApprovalRequest) ProtoMessage() {}
 
 func (x *RejectApprovalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[55]
+	mi := &file_admin_v1_admin_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4152,7 +4256,7 @@ func (x *RejectApprovalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectApprovalRequest.ProtoReflect.Descriptor instead.
 func (*RejectApprovalRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{55}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *RejectApprovalRequest) GetApprovalId() string {
@@ -4187,7 +4291,7 @@ type CancelApprovalRequest struct {
 
 func (x *CancelApprovalRequest) Reset() {
 	*x = CancelApprovalRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[56]
+	mi := &file_admin_v1_admin_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4199,7 +4303,7 @@ func (x *CancelApprovalRequest) String() string {
 func (*CancelApprovalRequest) ProtoMessage() {}
 
 func (x *CancelApprovalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[56]
+	mi := &file_admin_v1_admin_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4212,7 +4316,7 @@ func (x *CancelApprovalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelApprovalRequest.ProtoReflect.Descriptor instead.
 func (*CancelApprovalRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{56}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *CancelApprovalRequest) GetApprovalId() string {
@@ -4247,7 +4351,7 @@ type AdminGetShopOrderRequest struct {
 
 func (x *AdminGetShopOrderRequest) Reset() {
 	*x = AdminGetShopOrderRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[57]
+	mi := &file_admin_v1_admin_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4259,7 +4363,7 @@ func (x *AdminGetShopOrderRequest) String() string {
 func (*AdminGetShopOrderRequest) ProtoMessage() {}
 
 func (x *AdminGetShopOrderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[57]
+	mi := &file_admin_v1_admin_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4272,7 +4376,7 @@ func (x *AdminGetShopOrderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminGetShopOrderRequest.ProtoReflect.Descriptor instead.
 func (*AdminGetShopOrderRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{57}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *AdminGetShopOrderRequest) GetPlayerId() int64 {
@@ -4308,7 +4412,7 @@ type AdminCloseShopOrderRequest struct {
 
 func (x *AdminCloseShopOrderRequest) Reset() {
 	*x = AdminCloseShopOrderRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[58]
+	mi := &file_admin_v1_admin_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4320,7 +4424,7 @@ func (x *AdminCloseShopOrderRequest) String() string {
 func (*AdminCloseShopOrderRequest) ProtoMessage() {}
 
 func (x *AdminCloseShopOrderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[58]
+	mi := &file_admin_v1_admin_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4333,7 +4437,7 @@ func (x *AdminCloseShopOrderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminCloseShopOrderRequest.ProtoReflect.Descriptor instead.
 func (*AdminCloseShopOrderRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{58}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *AdminCloseShopOrderRequest) GetPlayerId() int64 {
@@ -4376,7 +4480,7 @@ type AdminShopOrderActionReply struct {
 
 func (x *AdminShopOrderActionReply) Reset() {
 	*x = AdminShopOrderActionReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[59]
+	mi := &file_admin_v1_admin_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4388,7 +4492,7 @@ func (x *AdminShopOrderActionReply) String() string {
 func (*AdminShopOrderActionReply) ProtoMessage() {}
 
 func (x *AdminShopOrderActionReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[59]
+	mi := &file_admin_v1_admin_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4401,7 +4505,7 @@ func (x *AdminShopOrderActionReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminShopOrderActionReply.ProtoReflect.Descriptor instead.
 func (*AdminShopOrderActionReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{59}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *AdminShopOrderActionReply) GetOk() bool {
@@ -4446,7 +4550,7 @@ type AdminRefundShopOrderRequest struct {
 
 func (x *AdminRefundShopOrderRequest) Reset() {
 	*x = AdminRefundShopOrderRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[60]
+	mi := &file_admin_v1_admin_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4458,7 +4562,7 @@ func (x *AdminRefundShopOrderRequest) String() string {
 func (*AdminRefundShopOrderRequest) ProtoMessage() {}
 
 func (x *AdminRefundShopOrderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[60]
+	mi := &file_admin_v1_admin_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4471,7 +4575,7 @@ func (x *AdminRefundShopOrderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminRefundShopOrderRequest.ProtoReflect.Descriptor instead.
 func (*AdminRefundShopOrderRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{60}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *AdminRefundShopOrderRequest) GetPlayerId() int64 {
@@ -4538,7 +4642,7 @@ type AdminShopRefundResult struct {
 
 func (x *AdminShopRefundResult) Reset() {
 	*x = AdminShopRefundResult{}
-	mi := &file_admin_v1_admin_proto_msgTypes[61]
+	mi := &file_admin_v1_admin_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4550,7 +4654,7 @@ func (x *AdminShopRefundResult) String() string {
 func (*AdminShopRefundResult) ProtoMessage() {}
 
 func (x *AdminShopRefundResult) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[61]
+	mi := &file_admin_v1_admin_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4563,7 +4667,7 @@ func (x *AdminShopRefundResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminShopRefundResult.ProtoReflect.Descriptor instead.
 func (*AdminShopRefundResult) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{61}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *AdminShopRefundResult) GetOk() bool {
@@ -4674,7 +4778,7 @@ type AdminGetPaymentOrderRequest struct {
 
 func (x *AdminGetPaymentOrderRequest) Reset() {
 	*x = AdminGetPaymentOrderRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[62]
+	mi := &file_admin_v1_admin_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4686,7 +4790,7 @@ func (x *AdminGetPaymentOrderRequest) String() string {
 func (*AdminGetPaymentOrderRequest) ProtoMessage() {}
 
 func (x *AdminGetPaymentOrderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[62]
+	mi := &file_admin_v1_admin_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4699,7 +4803,7 @@ func (x *AdminGetPaymentOrderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminGetPaymentOrderRequest.ProtoReflect.Descriptor instead.
 func (*AdminGetPaymentOrderRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{62}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *AdminGetPaymentOrderRequest) GetOrderId() string {
@@ -4727,7 +4831,7 @@ type AdminClosePaymentOrderRequest struct {
 
 func (x *AdminClosePaymentOrderRequest) Reset() {
 	*x = AdminClosePaymentOrderRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[63]
+	mi := &file_admin_v1_admin_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4739,7 +4843,7 @@ func (x *AdminClosePaymentOrderRequest) String() string {
 func (*AdminClosePaymentOrderRequest) ProtoMessage() {}
 
 func (x *AdminClosePaymentOrderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[63]
+	mi := &file_admin_v1_admin_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4752,7 +4856,7 @@ func (x *AdminClosePaymentOrderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminClosePaymentOrderRequest.ProtoReflect.Descriptor instead.
 func (*AdminClosePaymentOrderRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{63}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *AdminClosePaymentOrderRequest) GetOrderId() string {
@@ -4788,7 +4892,7 @@ type AdminPaymentOrderActionReply struct {
 
 func (x *AdminPaymentOrderActionReply) Reset() {
 	*x = AdminPaymentOrderActionReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[64]
+	mi := &file_admin_v1_admin_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4800,7 +4904,7 @@ func (x *AdminPaymentOrderActionReply) String() string {
 func (*AdminPaymentOrderActionReply) ProtoMessage() {}
 
 func (x *AdminPaymentOrderActionReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[64]
+	mi := &file_admin_v1_admin_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4813,7 +4917,7 @@ func (x *AdminPaymentOrderActionReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminPaymentOrderActionReply.ProtoReflect.Descriptor instead.
 func (*AdminPaymentOrderActionReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{64}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *AdminPaymentOrderActionReply) GetOk() bool {
@@ -4857,7 +4961,7 @@ type AdminRefundPaymentOrderRequest struct {
 
 func (x *AdminRefundPaymentOrderRequest) Reset() {
 	*x = AdminRefundPaymentOrderRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[65]
+	mi := &file_admin_v1_admin_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4869,7 +4973,7 @@ func (x *AdminRefundPaymentOrderRequest) String() string {
 func (*AdminRefundPaymentOrderRequest) ProtoMessage() {}
 
 func (x *AdminRefundPaymentOrderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[65]
+	mi := &file_admin_v1_admin_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4882,7 +4986,7 @@ func (x *AdminRefundPaymentOrderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminRefundPaymentOrderRequest.ProtoReflect.Descriptor instead.
 func (*AdminRefundPaymentOrderRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{65}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *AdminRefundPaymentOrderRequest) GetOrderId() string {
@@ -4944,7 +5048,7 @@ type AdminPaymentRefundResult struct {
 
 func (x *AdminPaymentRefundResult) Reset() {
 	*x = AdminPaymentRefundResult{}
-	mi := &file_admin_v1_admin_proto_msgTypes[66]
+	mi := &file_admin_v1_admin_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4956,7 +5060,7 @@ func (x *AdminPaymentRefundResult) String() string {
 func (*AdminPaymentRefundResult) ProtoMessage() {}
 
 func (x *AdminPaymentRefundResult) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[66]
+	mi := &file_admin_v1_admin_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4969,7 +5073,7 @@ func (x *AdminPaymentRefundResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminPaymentRefundResult.ProtoReflect.Descriptor instead.
 func (*AdminPaymentRefundResult) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{66}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *AdminPaymentRefundResult) GetOk() bool {
@@ -5113,7 +5217,7 @@ type AdminRefundRecord struct {
 
 func (x *AdminRefundRecord) Reset() {
 	*x = AdminRefundRecord{}
-	mi := &file_admin_v1_admin_proto_msgTypes[67]
+	mi := &file_admin_v1_admin_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5125,7 +5229,7 @@ func (x *AdminRefundRecord) String() string {
 func (*AdminRefundRecord) ProtoMessage() {}
 
 func (x *AdminRefundRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[67]
+	mi := &file_admin_v1_admin_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5138,7 +5242,7 @@ func (x *AdminRefundRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminRefundRecord.ProtoReflect.Descriptor instead.
 func (*AdminRefundRecord) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{67}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *AdminRefundRecord) GetRefundId() string {
@@ -5304,7 +5408,7 @@ type AdminListRefundsRequest struct {
 
 func (x *AdminListRefundsRequest) Reset() {
 	*x = AdminListRefundsRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[68]
+	mi := &file_admin_v1_admin_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5316,7 +5420,7 @@ func (x *AdminListRefundsRequest) String() string {
 func (*AdminListRefundsRequest) ProtoMessage() {}
 
 func (x *AdminListRefundsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[68]
+	mi := &file_admin_v1_admin_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5329,7 +5433,7 @@ func (x *AdminListRefundsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminListRefundsRequest.ProtoReflect.Descriptor instead.
 func (*AdminListRefundsRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{68}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *AdminListRefundsRequest) GetOrderType() string {
@@ -5391,7 +5495,7 @@ type AdminListRefundsReply struct {
 
 func (x *AdminListRefundsReply) Reset() {
 	*x = AdminListRefundsReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[69]
+	mi := &file_admin_v1_admin_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5403,7 +5507,7 @@ func (x *AdminListRefundsReply) String() string {
 func (*AdminListRefundsReply) ProtoMessage() {}
 
 func (x *AdminListRefundsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[69]
+	mi := &file_admin_v1_admin_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5416,7 +5520,7 @@ func (x *AdminListRefundsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminListRefundsReply.ProtoReflect.Descriptor instead.
 func (*AdminListRefundsReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{69}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *AdminListRefundsReply) GetRefunds() []*AdminRefundRecord {
@@ -5446,7 +5550,7 @@ type AdminConfigEntry struct {
 
 func (x *AdminConfigEntry) Reset() {
 	*x = AdminConfigEntry{}
-	mi := &file_admin_v1_admin_proto_msgTypes[70]
+	mi := &file_admin_v1_admin_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5458,7 +5562,7 @@ func (x *AdminConfigEntry) String() string {
 func (*AdminConfigEntry) ProtoMessage() {}
 
 func (x *AdminConfigEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[70]
+	mi := &file_admin_v1_admin_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5471,7 +5575,7 @@ func (x *AdminConfigEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminConfigEntry.ProtoReflect.Descriptor instead.
 func (*AdminConfigEntry) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{70}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *AdminConfigEntry) GetConfigType() string {
@@ -5521,7 +5625,7 @@ type AdminListConfigsRequest struct {
 
 func (x *AdminListConfigsRequest) Reset() {
 	*x = AdminListConfigsRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[71]
+	mi := &file_admin_v1_admin_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5533,7 +5637,7 @@ func (x *AdminListConfigsRequest) String() string {
 func (*AdminListConfigsRequest) ProtoMessage() {}
 
 func (x *AdminListConfigsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[71]
+	mi := &file_admin_v1_admin_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5546,7 +5650,7 @@ func (x *AdminListConfigsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminListConfigsRequest.ProtoReflect.Descriptor instead.
 func (*AdminListConfigsRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{71}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *AdminListConfigsRequest) GetConfigType() string {
@@ -5586,7 +5690,7 @@ type AdminListConfigsReply struct {
 
 func (x *AdminListConfigsReply) Reset() {
 	*x = AdminListConfigsReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[72]
+	mi := &file_admin_v1_admin_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5598,7 +5702,7 @@ func (x *AdminListConfigsReply) String() string {
 func (*AdminListConfigsReply) ProtoMessage() {}
 
 func (x *AdminListConfigsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[72]
+	mi := &file_admin_v1_admin_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5611,7 +5715,7 @@ func (x *AdminListConfigsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminListConfigsReply.ProtoReflect.Descriptor instead.
 func (*AdminListConfigsReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{72}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *AdminListConfigsReply) GetEntries() []*AdminConfigEntry {
@@ -5632,7 +5736,7 @@ type AdminGetConfigRequest struct {
 
 func (x *AdminGetConfigRequest) Reset() {
 	*x = AdminGetConfigRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[73]
+	mi := &file_admin_v1_admin_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5644,7 +5748,7 @@ func (x *AdminGetConfigRequest) String() string {
 func (*AdminGetConfigRequest) ProtoMessage() {}
 
 func (x *AdminGetConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[73]
+	mi := &file_admin_v1_admin_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5657,7 +5761,7 @@ func (x *AdminGetConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminGetConfigRequest.ProtoReflect.Descriptor instead.
 func (*AdminGetConfigRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{73}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *AdminGetConfigRequest) GetConfigType() string {
@@ -5694,7 +5798,7 @@ type AdminListConfigVersionsRequest struct {
 
 func (x *AdminListConfigVersionsRequest) Reset() {
 	*x = AdminListConfigVersionsRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[74]
+	mi := &file_admin_v1_admin_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5706,7 +5810,7 @@ func (x *AdminListConfigVersionsRequest) String() string {
 func (*AdminListConfigVersionsRequest) ProtoMessage() {}
 
 func (x *AdminListConfigVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[74]
+	mi := &file_admin_v1_admin_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5719,7 +5823,7 @@ func (x *AdminListConfigVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminListConfigVersionsRequest.ProtoReflect.Descriptor instead.
 func (*AdminListConfigVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{74}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *AdminListConfigVersionsRequest) GetConfigType() string {
@@ -5766,7 +5870,7 @@ type AdminListConfigVersionsReply struct {
 
 func (x *AdminListConfigVersionsReply) Reset() {
 	*x = AdminListConfigVersionsReply{}
-	mi := &file_admin_v1_admin_proto_msgTypes[75]
+	mi := &file_admin_v1_admin_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5778,7 +5882,7 @@ func (x *AdminListConfigVersionsReply) String() string {
 func (*AdminListConfigVersionsReply) ProtoMessage() {}
 
 func (x *AdminListConfigVersionsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[75]
+	mi := &file_admin_v1_admin_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5791,7 +5895,7 @@ func (x *AdminListConfigVersionsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminListConfigVersionsReply.ProtoReflect.Descriptor instead.
 func (*AdminListConfigVersionsReply) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{75}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *AdminListConfigVersionsReply) GetEntries() []*AdminConfigEntry {
@@ -5816,7 +5920,7 @@ type AdminPublishConfigRequest struct {
 
 func (x *AdminPublishConfigRequest) Reset() {
 	*x = AdminPublishConfigRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[76]
+	mi := &file_admin_v1_admin_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5828,7 +5932,7 @@ func (x *AdminPublishConfigRequest) String() string {
 func (*AdminPublishConfigRequest) ProtoMessage() {}
 
 func (x *AdminPublishConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[76]
+	mi := &file_admin_v1_admin_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5841,7 +5945,7 @@ func (x *AdminPublishConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminPublishConfigRequest.ProtoReflect.Descriptor instead.
 func (*AdminPublishConfigRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{76}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *AdminPublishConfigRequest) GetConfigType() string {
@@ -5908,7 +6012,7 @@ type AdminRollbackConfigRequest struct {
 
 func (x *AdminRollbackConfigRequest) Reset() {
 	*x = AdminRollbackConfigRequest{}
-	mi := &file_admin_v1_admin_proto_msgTypes[77]
+	mi := &file_admin_v1_admin_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5920,7 +6024,7 @@ func (x *AdminRollbackConfigRequest) String() string {
 func (*AdminRollbackConfigRequest) ProtoMessage() {}
 
 func (x *AdminRollbackConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[77]
+	mi := &file_admin_v1_admin_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5933,7 +6037,7 @@ func (x *AdminRollbackConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminRollbackConfigRequest.ProtoReflect.Descriptor instead.
 func (*AdminRollbackConfigRequest) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{77}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *AdminRollbackConfigRequest) GetConfigType() string {
@@ -5997,7 +6101,7 @@ type AdminConfigPublishResult struct {
 
 func (x *AdminConfigPublishResult) Reset() {
 	*x = AdminConfigPublishResult{}
-	mi := &file_admin_v1_admin_proto_msgTypes[78]
+	mi := &file_admin_v1_admin_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6009,7 +6113,7 @@ func (x *AdminConfigPublishResult) String() string {
 func (*AdminConfigPublishResult) ProtoMessage() {}
 
 func (x *AdminConfigPublishResult) ProtoReflect() protoreflect.Message {
-	mi := &file_admin_v1_admin_proto_msgTypes[78]
+	mi := &file_admin_v1_admin_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6022,7 +6126,7 @@ func (x *AdminConfigPublishResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminConfigPublishResult.ProtoReflect.Descriptor instead.
 func (*AdminConfigPublishResult) Descriptor() ([]byte, []int) {
-	return file_admin_v1_admin_proto_rawDescGZIP(), []int{78}
+	return file_admin_v1_admin_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *AdminConfigPublishResult) GetOk() bool {
@@ -6321,7 +6425,16 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\vapproval_id\x18\v \x01(\tR\n" +
 	"approvalId\"\"\n" +
 	"\x10RecordAuditReply\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"\xd8\x01\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"t\n" +
+	"\x15AuthorizeAdminRequest\x12\x1f\n" +
+	"\voperator_id\x18\x01 \x01(\x03R\n" +
+	"operatorId\x12\x1a\n" +
+	"\boperator\x18\x02 \x01(\tR\boperator\x12\x1e\n" +
+	"\n" +
+	"permission\x18\x03 \x01(\tR\n" +
+	"permission\"%\n" +
+	"\x13AuthorizeAdminReply\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"\xd8\x01\n" +
 	"\x1bAdminExportAuditLogsRequest\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x1f\n" +
 	"\vtarget_type\x18\x02 \x01(\tR\n" +
@@ -6629,7 +6742,7 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\x11approval_required\x18\x02 \x01(\bR\x10approvalRequired\x12\x1f\n" +
 	"\vapproval_id\x18\x03 \x01(\tR\n" +
 	"approvalId\x120\n" +
-	"\x05entry\x18\x04 \x01(\v2\x1a.admin.v1.AdminConfigEntryR\x05entry2\xf7\x17\n" +
+	"\x05entry\x18\x04 \x01(\v2\x1a.admin.v1.AdminConfigEntryR\x05entry2\xc9\x18\n" +
 	"\x05Admin\x12V\n" +
 	"\x11GetPlayerOverview\x12\".admin.v1.GetPlayerOverviewRequest\x1a\x1d.admin.v1.PlayerOverviewReply\x12G\n" +
 	"\vGrantReward\x12\x1c.admin.v1.GrantRewardRequest\x1a\x1a.admin.v1.GrantRewardReply\x12J\n" +
@@ -6642,7 +6755,8 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\vUnlockLogin\x12\x1c.admin.v1.UnlockLoginRequest\x1a\x1a.admin.v1.UnlockLoginReply\x12M\n" +
 	"\rListAuditLogs\x12\x1e.admin.v1.ListAuditLogsRequest\x1a\x1c.admin.v1.ListAuditLogsReply\x12Y\n" +
 	"\x0fExportAuditLogs\x12%.admin.v1.AdminExportAuditLogsRequest\x1a\x1d.admin.v1.AdminAuditLogsChunk0\x01\x12G\n" +
-	"\vRecordAudit\x12\x1c.admin.v1.RecordAuditRequest\x1a\x1a.admin.v1.RecordAuditReply\x12D\n" +
+	"\vRecordAudit\x12\x1c.admin.v1.RecordAuditRequest\x1a\x1a.admin.v1.RecordAuditReply\x12P\n" +
+	"\x0eAuthorizeAdmin\x12\x1f.admin.v1.AuthorizeAdminRequest\x1a\x1d.admin.v1.AuthorizeAdminReply\x12D\n" +
 	"\n" +
 	"AdminLogin\x12\x1b.admin.v1.AdminLoginRequest\x1a\x19.admin.v1.AdminLoginReply\x12G\n" +
 	"\vAdminLogout\x12\x1c.admin.v1.AdminLogoutRequest\x1a\x1a.admin.v1.AdminLogoutReply\x12A\n" +
@@ -6686,7 +6800,7 @@ func file_admin_v1_admin_proto_rawDescGZIP() []byte {
 	return file_admin_v1_admin_proto_rawDescData
 }
 
-var file_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
+var file_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
 var file_admin_v1_admin_proto_goTypes = []any{
 	(*AuditMeta)(nil),                      // 0: admin.v1.AuditMeta
 	(*AccountState)(nil),                   // 1: admin.v1.AccountState
@@ -6719,54 +6833,56 @@ var file_admin_v1_admin_proto_goTypes = []any{
 	(*ListAuditLogsReply)(nil),             // 28: admin.v1.ListAuditLogsReply
 	(*RecordAuditRequest)(nil),             // 29: admin.v1.RecordAuditRequest
 	(*RecordAuditReply)(nil),               // 30: admin.v1.RecordAuditReply
-	(*AdminExportAuditLogsRequest)(nil),    // 31: admin.v1.AdminExportAuditLogsRequest
-	(*AdminAuditLogsChunk)(nil),            // 32: admin.v1.AdminAuditLogsChunk
-	(*AdminProfile)(nil),                   // 33: admin.v1.AdminProfile
-	(*AdminLoginRequest)(nil),              // 34: admin.v1.AdminLoginRequest
-	(*AdminLoginReply)(nil),                // 35: admin.v1.AdminLoginReply
-	(*AdminLogoutRequest)(nil),             // 36: admin.v1.AdminLogoutRequest
-	(*AdminLogoutReply)(nil),               // 37: admin.v1.AdminLogoutReply
-	(*GetAdminMeRequest)(nil),              // 38: admin.v1.GetAdminMeRequest
-	(*VerifyAdminSessionRequest)(nil),      // 39: admin.v1.VerifyAdminSessionRequest
-	(*ListAdminsRequest)(nil),              // 40: admin.v1.ListAdminsRequest
-	(*ListAdminsReply)(nil),                // 41: admin.v1.ListAdminsReply
-	(*CreateAdminRequest)(nil),             // 42: admin.v1.CreateAdminRequest
-	(*SetAdminStatusRequest)(nil),          // 43: admin.v1.SetAdminStatusRequest
-	(*SetAdminRolesRequest)(nil),           // 44: admin.v1.SetAdminRolesRequest
-	(*ResetAdminPasswordRequest)(nil),      // 45: admin.v1.ResetAdminPasswordRequest
-	(*AdminActionReply)(nil),               // 46: admin.v1.AdminActionReply
-	(*AdminRoleInfo)(nil),                  // 47: admin.v1.AdminRoleInfo
-	(*ListAdminRolesRequest)(nil),          // 48: admin.v1.ListAdminRolesRequest
-	(*ListAdminRolesReply)(nil),            // 49: admin.v1.ListAdminRolesReply
-	(*ApprovalInfo)(nil),                   // 50: admin.v1.ApprovalInfo
-	(*ListApprovalsRequest)(nil),           // 51: admin.v1.ListApprovalsRequest
-	(*ListApprovalsReply)(nil),             // 52: admin.v1.ListApprovalsReply
-	(*GetApprovalRequest)(nil),             // 53: admin.v1.GetApprovalRequest
-	(*ApproveApprovalRequest)(nil),         // 54: admin.v1.ApproveApprovalRequest
-	(*RejectApprovalRequest)(nil),          // 55: admin.v1.RejectApprovalRequest
-	(*CancelApprovalRequest)(nil),          // 56: admin.v1.CancelApprovalRequest
-	(*AdminGetShopOrderRequest)(nil),       // 57: admin.v1.AdminGetShopOrderRequest
-	(*AdminCloseShopOrderRequest)(nil),     // 58: admin.v1.AdminCloseShopOrderRequest
-	(*AdminShopOrderActionReply)(nil),      // 59: admin.v1.AdminShopOrderActionReply
-	(*AdminRefundShopOrderRequest)(nil),    // 60: admin.v1.AdminRefundShopOrderRequest
-	(*AdminShopRefundResult)(nil),          // 61: admin.v1.AdminShopRefundResult
-	(*AdminGetPaymentOrderRequest)(nil),    // 62: admin.v1.AdminGetPaymentOrderRequest
-	(*AdminClosePaymentOrderRequest)(nil),  // 63: admin.v1.AdminClosePaymentOrderRequest
-	(*AdminPaymentOrderActionReply)(nil),   // 64: admin.v1.AdminPaymentOrderActionReply
-	(*AdminRefundPaymentOrderRequest)(nil), // 65: admin.v1.AdminRefundPaymentOrderRequest
-	(*AdminPaymentRefundResult)(nil),       // 66: admin.v1.AdminPaymentRefundResult
-	(*AdminRefundRecord)(nil),              // 67: admin.v1.AdminRefundRecord
-	(*AdminListRefundsRequest)(nil),        // 68: admin.v1.AdminListRefundsRequest
-	(*AdminListRefundsReply)(nil),          // 69: admin.v1.AdminListRefundsReply
-	(*AdminConfigEntry)(nil),               // 70: admin.v1.AdminConfigEntry
-	(*AdminListConfigsRequest)(nil),        // 71: admin.v1.AdminListConfigsRequest
-	(*AdminListConfigsReply)(nil),          // 72: admin.v1.AdminListConfigsReply
-	(*AdminGetConfigRequest)(nil),          // 73: admin.v1.AdminGetConfigRequest
-	(*AdminListConfigVersionsRequest)(nil), // 74: admin.v1.AdminListConfigVersionsRequest
-	(*AdminListConfigVersionsReply)(nil),   // 75: admin.v1.AdminListConfigVersionsReply
-	(*AdminPublishConfigRequest)(nil),      // 76: admin.v1.AdminPublishConfigRequest
-	(*AdminRollbackConfigRequest)(nil),     // 77: admin.v1.AdminRollbackConfigRequest
-	(*AdminConfigPublishResult)(nil),       // 78: admin.v1.AdminConfigPublishResult
+	(*AuthorizeAdminRequest)(nil),          // 31: admin.v1.AuthorizeAdminRequest
+	(*AuthorizeAdminReply)(nil),            // 32: admin.v1.AuthorizeAdminReply
+	(*AdminExportAuditLogsRequest)(nil),    // 33: admin.v1.AdminExportAuditLogsRequest
+	(*AdminAuditLogsChunk)(nil),            // 34: admin.v1.AdminAuditLogsChunk
+	(*AdminProfile)(nil),                   // 35: admin.v1.AdminProfile
+	(*AdminLoginRequest)(nil),              // 36: admin.v1.AdminLoginRequest
+	(*AdminLoginReply)(nil),                // 37: admin.v1.AdminLoginReply
+	(*AdminLogoutRequest)(nil),             // 38: admin.v1.AdminLogoutRequest
+	(*AdminLogoutReply)(nil),               // 39: admin.v1.AdminLogoutReply
+	(*GetAdminMeRequest)(nil),              // 40: admin.v1.GetAdminMeRequest
+	(*VerifyAdminSessionRequest)(nil),      // 41: admin.v1.VerifyAdminSessionRequest
+	(*ListAdminsRequest)(nil),              // 42: admin.v1.ListAdminsRequest
+	(*ListAdminsReply)(nil),                // 43: admin.v1.ListAdminsReply
+	(*CreateAdminRequest)(nil),             // 44: admin.v1.CreateAdminRequest
+	(*SetAdminStatusRequest)(nil),          // 45: admin.v1.SetAdminStatusRequest
+	(*SetAdminRolesRequest)(nil),           // 46: admin.v1.SetAdminRolesRequest
+	(*ResetAdminPasswordRequest)(nil),      // 47: admin.v1.ResetAdminPasswordRequest
+	(*AdminActionReply)(nil),               // 48: admin.v1.AdminActionReply
+	(*AdminRoleInfo)(nil),                  // 49: admin.v1.AdminRoleInfo
+	(*ListAdminRolesRequest)(nil),          // 50: admin.v1.ListAdminRolesRequest
+	(*ListAdminRolesReply)(nil),            // 51: admin.v1.ListAdminRolesReply
+	(*ApprovalInfo)(nil),                   // 52: admin.v1.ApprovalInfo
+	(*ListApprovalsRequest)(nil),           // 53: admin.v1.ListApprovalsRequest
+	(*ListApprovalsReply)(nil),             // 54: admin.v1.ListApprovalsReply
+	(*GetApprovalRequest)(nil),             // 55: admin.v1.GetApprovalRequest
+	(*ApproveApprovalRequest)(nil),         // 56: admin.v1.ApproveApprovalRequest
+	(*RejectApprovalRequest)(nil),          // 57: admin.v1.RejectApprovalRequest
+	(*CancelApprovalRequest)(nil),          // 58: admin.v1.CancelApprovalRequest
+	(*AdminGetShopOrderRequest)(nil),       // 59: admin.v1.AdminGetShopOrderRequest
+	(*AdminCloseShopOrderRequest)(nil),     // 60: admin.v1.AdminCloseShopOrderRequest
+	(*AdminShopOrderActionReply)(nil),      // 61: admin.v1.AdminShopOrderActionReply
+	(*AdminRefundShopOrderRequest)(nil),    // 62: admin.v1.AdminRefundShopOrderRequest
+	(*AdminShopRefundResult)(nil),          // 63: admin.v1.AdminShopRefundResult
+	(*AdminGetPaymentOrderRequest)(nil),    // 64: admin.v1.AdminGetPaymentOrderRequest
+	(*AdminClosePaymentOrderRequest)(nil),  // 65: admin.v1.AdminClosePaymentOrderRequest
+	(*AdminPaymentOrderActionReply)(nil),   // 66: admin.v1.AdminPaymentOrderActionReply
+	(*AdminRefundPaymentOrderRequest)(nil), // 67: admin.v1.AdminRefundPaymentOrderRequest
+	(*AdminPaymentRefundResult)(nil),       // 68: admin.v1.AdminPaymentRefundResult
+	(*AdminRefundRecord)(nil),              // 69: admin.v1.AdminRefundRecord
+	(*AdminListRefundsRequest)(nil),        // 70: admin.v1.AdminListRefundsRequest
+	(*AdminListRefundsReply)(nil),          // 71: admin.v1.AdminListRefundsReply
+	(*AdminConfigEntry)(nil),               // 72: admin.v1.AdminConfigEntry
+	(*AdminListConfigsRequest)(nil),        // 73: admin.v1.AdminListConfigsRequest
+	(*AdminListConfigsReply)(nil),          // 74: admin.v1.AdminListConfigsReply
+	(*AdminGetConfigRequest)(nil),          // 75: admin.v1.AdminGetConfigRequest
+	(*AdminListConfigVersionsRequest)(nil), // 76: admin.v1.AdminListConfigVersionsRequest
+	(*AdminListConfigVersionsReply)(nil),   // 77: admin.v1.AdminListConfigVersionsReply
+	(*AdminPublishConfigRequest)(nil),      // 78: admin.v1.AdminPublishConfigRequest
+	(*AdminRollbackConfigRequest)(nil),     // 79: admin.v1.AdminRollbackConfigRequest
+	(*AdminConfigPublishResult)(nil),       // 80: admin.v1.AdminConfigPublishResult
 }
 var file_admin_v1_admin_proto_depIdxs = []int32{
 	0,   // 0: admin.v1.GetPlayerOverviewRequest.audit:type_name -> admin.v1.AuditMeta
@@ -6796,18 +6912,18 @@ var file_admin_v1_admin_proto_depIdxs = []int32{
 	27,  // 24: admin.v1.ListAuditLogsReply.entries:type_name -> admin.v1.AuditLogEntry
 	0,   // 25: admin.v1.AdminExportAuditLogsRequest.audit:type_name -> admin.v1.AuditMeta
 	27,  // 26: admin.v1.AdminAuditLogsChunk.entries:type_name -> admin.v1.AuditLogEntry
-	33,  // 27: admin.v1.AdminLoginReply.profile:type_name -> admin.v1.AdminProfile
+	35,  // 27: admin.v1.AdminLoginReply.profile:type_name -> admin.v1.AdminProfile
 	0,   // 28: admin.v1.AdminLogoutRequest.audit:type_name -> admin.v1.AuditMeta
 	0,   // 29: admin.v1.ListAdminsRequest.audit:type_name -> admin.v1.AuditMeta
-	33,  // 30: admin.v1.ListAdminsReply.admins:type_name -> admin.v1.AdminProfile
+	35,  // 30: admin.v1.ListAdminsReply.admins:type_name -> admin.v1.AdminProfile
 	0,   // 31: admin.v1.CreateAdminRequest.audit:type_name -> admin.v1.AuditMeta
 	0,   // 32: admin.v1.SetAdminStatusRequest.audit:type_name -> admin.v1.AuditMeta
 	0,   // 33: admin.v1.SetAdminRolesRequest.audit:type_name -> admin.v1.AuditMeta
 	0,   // 34: admin.v1.ResetAdminPasswordRequest.audit:type_name -> admin.v1.AuditMeta
 	0,   // 35: admin.v1.ListAdminRolesRequest.audit:type_name -> admin.v1.AuditMeta
-	47,  // 36: admin.v1.ListAdminRolesReply.roles:type_name -> admin.v1.AdminRoleInfo
+	49,  // 36: admin.v1.ListAdminRolesReply.roles:type_name -> admin.v1.AdminRoleInfo
 	0,   // 37: admin.v1.ListApprovalsRequest.audit:type_name -> admin.v1.AuditMeta
-	50,  // 38: admin.v1.ListApprovalsReply.approvals:type_name -> admin.v1.ApprovalInfo
+	52,  // 38: admin.v1.ListApprovalsReply.approvals:type_name -> admin.v1.ApprovalInfo
 	0,   // 39: admin.v1.GetApprovalRequest.audit:type_name -> admin.v1.AuditMeta
 	0,   // 40: admin.v1.ApproveApprovalRequest.audit:type_name -> admin.v1.AuditMeta
 	0,   // 41: admin.v1.RejectApprovalRequest.audit:type_name -> admin.v1.AuditMeta
@@ -6823,15 +6939,15 @@ var file_admin_v1_admin_proto_depIdxs = []int32{
 	0,   // 51: admin.v1.AdminRefundPaymentOrderRequest.audit:type_name -> admin.v1.AuditMeta
 	10,  // 52: admin.v1.AdminPaymentRefundResult.order:type_name -> admin.v1.PaymentOrderInfo
 	0,   // 53: admin.v1.AdminListRefundsRequest.audit:type_name -> admin.v1.AuditMeta
-	67,  // 54: admin.v1.AdminListRefundsReply.refunds:type_name -> admin.v1.AdminRefundRecord
+	69,  // 54: admin.v1.AdminListRefundsReply.refunds:type_name -> admin.v1.AdminRefundRecord
 	0,   // 55: admin.v1.AdminListConfigsRequest.audit:type_name -> admin.v1.AuditMeta
-	70,  // 56: admin.v1.AdminListConfigsReply.entries:type_name -> admin.v1.AdminConfigEntry
+	72,  // 56: admin.v1.AdminListConfigsReply.entries:type_name -> admin.v1.AdminConfigEntry
 	0,   // 57: admin.v1.AdminGetConfigRequest.audit:type_name -> admin.v1.AuditMeta
 	0,   // 58: admin.v1.AdminListConfigVersionsRequest.audit:type_name -> admin.v1.AuditMeta
-	70,  // 59: admin.v1.AdminListConfigVersionsReply.entries:type_name -> admin.v1.AdminConfigEntry
+	72,  // 59: admin.v1.AdminListConfigVersionsReply.entries:type_name -> admin.v1.AdminConfigEntry
 	0,   // 60: admin.v1.AdminPublishConfigRequest.audit:type_name -> admin.v1.AuditMeta
 	0,   // 61: admin.v1.AdminRollbackConfigRequest.audit:type_name -> admin.v1.AuditMeta
-	70,  // 62: admin.v1.AdminConfigPublishResult.entry:type_name -> admin.v1.AdminConfigEntry
+	72,  // 62: admin.v1.AdminConfigPublishResult.entry:type_name -> admin.v1.AdminConfigEntry
 	12,  // 63: admin.v1.Admin.GetPlayerOverview:input_type -> admin.v1.GetPlayerOverviewRequest
 	15,  // 64: admin.v1.Admin.GrantReward:input_type -> admin.v1.GrantRewardRequest
 	17,  // 65: admin.v1.Admin.SendMail:input_type -> admin.v1.SendPlayerMailRequest
@@ -6841,75 +6957,77 @@ var file_admin_v1_admin_proto_depIdxs = []int32{
 	22,  // 69: admin.v1.Admin.MuteAccount:input_type -> admin.v1.MuteAccountRequest
 	24,  // 70: admin.v1.Admin.UnlockLogin:input_type -> admin.v1.UnlockLoginRequest
 	26,  // 71: admin.v1.Admin.ListAuditLogs:input_type -> admin.v1.ListAuditLogsRequest
-	31,  // 72: admin.v1.Admin.ExportAuditLogs:input_type -> admin.v1.AdminExportAuditLogsRequest
+	33,  // 72: admin.v1.Admin.ExportAuditLogs:input_type -> admin.v1.AdminExportAuditLogsRequest
 	29,  // 73: admin.v1.Admin.RecordAudit:input_type -> admin.v1.RecordAuditRequest
-	34,  // 74: admin.v1.Admin.AdminLogin:input_type -> admin.v1.AdminLoginRequest
-	36,  // 75: admin.v1.Admin.AdminLogout:input_type -> admin.v1.AdminLogoutRequest
-	38,  // 76: admin.v1.Admin.GetAdminMe:input_type -> admin.v1.GetAdminMeRequest
-	39,  // 77: admin.v1.Admin.VerifyAdminSession:input_type -> admin.v1.VerifyAdminSessionRequest
-	40,  // 78: admin.v1.Admin.ListAdmins:input_type -> admin.v1.ListAdminsRequest
-	42,  // 79: admin.v1.Admin.CreateAdmin:input_type -> admin.v1.CreateAdminRequest
-	43,  // 80: admin.v1.Admin.SetAdminStatus:input_type -> admin.v1.SetAdminStatusRequest
-	44,  // 81: admin.v1.Admin.SetAdminRoles:input_type -> admin.v1.SetAdminRolesRequest
-	45,  // 82: admin.v1.Admin.ResetAdminPassword:input_type -> admin.v1.ResetAdminPasswordRequest
-	48,  // 83: admin.v1.Admin.ListAdminRoles:input_type -> admin.v1.ListAdminRolesRequest
-	51,  // 84: admin.v1.Admin.ListApprovals:input_type -> admin.v1.ListApprovalsRequest
-	53,  // 85: admin.v1.Admin.GetApproval:input_type -> admin.v1.GetApprovalRequest
-	54,  // 86: admin.v1.Admin.ApproveApproval:input_type -> admin.v1.ApproveApprovalRequest
-	55,  // 87: admin.v1.Admin.RejectApproval:input_type -> admin.v1.RejectApprovalRequest
-	56,  // 88: admin.v1.Admin.CancelApproval:input_type -> admin.v1.CancelApprovalRequest
-	57,  // 89: admin.v1.Admin.GetShopOrder:input_type -> admin.v1.AdminGetShopOrderRequest
-	58,  // 90: admin.v1.Admin.CloseShopOrder:input_type -> admin.v1.AdminCloseShopOrderRequest
-	60,  // 91: admin.v1.Admin.RefundShopOrder:input_type -> admin.v1.AdminRefundShopOrderRequest
-	62,  // 92: admin.v1.Admin.GetPaymentOrder:input_type -> admin.v1.AdminGetPaymentOrderRequest
-	63,  // 93: admin.v1.Admin.ClosePaymentOrder:input_type -> admin.v1.AdminClosePaymentOrderRequest
-	65,  // 94: admin.v1.Admin.RefundPaymentOrder:input_type -> admin.v1.AdminRefundPaymentOrderRequest
-	68,  // 95: admin.v1.Admin.ListRefunds:input_type -> admin.v1.AdminListRefundsRequest
-	71,  // 96: admin.v1.Admin.ListConfigs:input_type -> admin.v1.AdminListConfigsRequest
-	73,  // 97: admin.v1.Admin.GetConfig:input_type -> admin.v1.AdminGetConfigRequest
-	74,  // 98: admin.v1.Admin.ListConfigVersions:input_type -> admin.v1.AdminListConfigVersionsRequest
-	76,  // 99: admin.v1.Admin.PublishConfig:input_type -> admin.v1.AdminPublishConfigRequest
-	77,  // 100: admin.v1.Admin.RollbackConfig:input_type -> admin.v1.AdminRollbackConfigRequest
-	13,  // 101: admin.v1.Admin.GetPlayerOverview:output_type -> admin.v1.PlayerOverviewReply
-	16,  // 102: admin.v1.Admin.GrantReward:output_type -> admin.v1.GrantRewardReply
-	18,  // 103: admin.v1.Admin.SendMail:output_type -> admin.v1.SendPlayerMailReply
-	23,  // 104: admin.v1.Admin.BanAccount:output_type -> admin.v1.AccountControlReply
-	23,  // 105: admin.v1.Admin.UnbanAccount:output_type -> admin.v1.AccountControlReply
-	23,  // 106: admin.v1.Admin.KickAccount:output_type -> admin.v1.AccountControlReply
-	23,  // 107: admin.v1.Admin.MuteAccount:output_type -> admin.v1.AccountControlReply
-	25,  // 108: admin.v1.Admin.UnlockLogin:output_type -> admin.v1.UnlockLoginReply
-	28,  // 109: admin.v1.Admin.ListAuditLogs:output_type -> admin.v1.ListAuditLogsReply
-	32,  // 110: admin.v1.Admin.ExportAuditLogs:output_type -> admin.v1.AdminAuditLogsChunk
-	30,  // 111: admin.v1.Admin.RecordAudit:output_type -> admin.v1.RecordAuditReply
-	35,  // 112: admin.v1.Admin.AdminLogin:output_type -> admin.v1.AdminLoginReply
-	37,  // 113: admin.v1.Admin.AdminLogout:output_type -> admin.v1.AdminLogoutReply
-	33,  // 114: admin.v1.Admin.GetAdminMe:output_type -> admin.v1.AdminProfile
-	33,  // 115: admin.v1.Admin.VerifyAdminSession:output_type -> admin.v1.AdminProfile
-	41,  // 116: admin.v1.Admin.ListAdmins:output_type -> admin.v1.ListAdminsReply
-	33,  // 117: admin.v1.Admin.CreateAdmin:output_type -> admin.v1.AdminProfile
-	33,  // 118: admin.v1.Admin.SetAdminStatus:output_type -> admin.v1.AdminProfile
-	33,  // 119: admin.v1.Admin.SetAdminRoles:output_type -> admin.v1.AdminProfile
-	46,  // 120: admin.v1.Admin.ResetAdminPassword:output_type -> admin.v1.AdminActionReply
-	49,  // 121: admin.v1.Admin.ListAdminRoles:output_type -> admin.v1.ListAdminRolesReply
-	52,  // 122: admin.v1.Admin.ListApprovals:output_type -> admin.v1.ListApprovalsReply
-	50,  // 123: admin.v1.Admin.GetApproval:output_type -> admin.v1.ApprovalInfo
-	50,  // 124: admin.v1.Admin.ApproveApproval:output_type -> admin.v1.ApprovalInfo
-	50,  // 125: admin.v1.Admin.RejectApproval:output_type -> admin.v1.ApprovalInfo
-	50,  // 126: admin.v1.Admin.CancelApproval:output_type -> admin.v1.ApprovalInfo
-	9,   // 127: admin.v1.Admin.GetShopOrder:output_type -> admin.v1.ShopOrderInfo
-	59,  // 128: admin.v1.Admin.CloseShopOrder:output_type -> admin.v1.AdminShopOrderActionReply
-	61,  // 129: admin.v1.Admin.RefundShopOrder:output_type -> admin.v1.AdminShopRefundResult
-	10,  // 130: admin.v1.Admin.GetPaymentOrder:output_type -> admin.v1.PaymentOrderInfo
-	64,  // 131: admin.v1.Admin.ClosePaymentOrder:output_type -> admin.v1.AdminPaymentOrderActionReply
-	66,  // 132: admin.v1.Admin.RefundPaymentOrder:output_type -> admin.v1.AdminPaymentRefundResult
-	69,  // 133: admin.v1.Admin.ListRefunds:output_type -> admin.v1.AdminListRefundsReply
-	72,  // 134: admin.v1.Admin.ListConfigs:output_type -> admin.v1.AdminListConfigsReply
-	70,  // 135: admin.v1.Admin.GetConfig:output_type -> admin.v1.AdminConfigEntry
-	75,  // 136: admin.v1.Admin.ListConfigVersions:output_type -> admin.v1.AdminListConfigVersionsReply
-	78,  // 137: admin.v1.Admin.PublishConfig:output_type -> admin.v1.AdminConfigPublishResult
-	78,  // 138: admin.v1.Admin.RollbackConfig:output_type -> admin.v1.AdminConfigPublishResult
-	101, // [101:139] is the sub-list for method output_type
-	63,  // [63:101] is the sub-list for method input_type
+	31,  // 74: admin.v1.Admin.AuthorizeAdmin:input_type -> admin.v1.AuthorizeAdminRequest
+	36,  // 75: admin.v1.Admin.AdminLogin:input_type -> admin.v1.AdminLoginRequest
+	38,  // 76: admin.v1.Admin.AdminLogout:input_type -> admin.v1.AdminLogoutRequest
+	40,  // 77: admin.v1.Admin.GetAdminMe:input_type -> admin.v1.GetAdminMeRequest
+	41,  // 78: admin.v1.Admin.VerifyAdminSession:input_type -> admin.v1.VerifyAdminSessionRequest
+	42,  // 79: admin.v1.Admin.ListAdmins:input_type -> admin.v1.ListAdminsRequest
+	44,  // 80: admin.v1.Admin.CreateAdmin:input_type -> admin.v1.CreateAdminRequest
+	45,  // 81: admin.v1.Admin.SetAdminStatus:input_type -> admin.v1.SetAdminStatusRequest
+	46,  // 82: admin.v1.Admin.SetAdminRoles:input_type -> admin.v1.SetAdminRolesRequest
+	47,  // 83: admin.v1.Admin.ResetAdminPassword:input_type -> admin.v1.ResetAdminPasswordRequest
+	50,  // 84: admin.v1.Admin.ListAdminRoles:input_type -> admin.v1.ListAdminRolesRequest
+	53,  // 85: admin.v1.Admin.ListApprovals:input_type -> admin.v1.ListApprovalsRequest
+	55,  // 86: admin.v1.Admin.GetApproval:input_type -> admin.v1.GetApprovalRequest
+	56,  // 87: admin.v1.Admin.ApproveApproval:input_type -> admin.v1.ApproveApprovalRequest
+	57,  // 88: admin.v1.Admin.RejectApproval:input_type -> admin.v1.RejectApprovalRequest
+	58,  // 89: admin.v1.Admin.CancelApproval:input_type -> admin.v1.CancelApprovalRequest
+	59,  // 90: admin.v1.Admin.GetShopOrder:input_type -> admin.v1.AdminGetShopOrderRequest
+	60,  // 91: admin.v1.Admin.CloseShopOrder:input_type -> admin.v1.AdminCloseShopOrderRequest
+	62,  // 92: admin.v1.Admin.RefundShopOrder:input_type -> admin.v1.AdminRefundShopOrderRequest
+	64,  // 93: admin.v1.Admin.GetPaymentOrder:input_type -> admin.v1.AdminGetPaymentOrderRequest
+	65,  // 94: admin.v1.Admin.ClosePaymentOrder:input_type -> admin.v1.AdminClosePaymentOrderRequest
+	67,  // 95: admin.v1.Admin.RefundPaymentOrder:input_type -> admin.v1.AdminRefundPaymentOrderRequest
+	70,  // 96: admin.v1.Admin.ListRefunds:input_type -> admin.v1.AdminListRefundsRequest
+	73,  // 97: admin.v1.Admin.ListConfigs:input_type -> admin.v1.AdminListConfigsRequest
+	75,  // 98: admin.v1.Admin.GetConfig:input_type -> admin.v1.AdminGetConfigRequest
+	76,  // 99: admin.v1.Admin.ListConfigVersions:input_type -> admin.v1.AdminListConfigVersionsRequest
+	78,  // 100: admin.v1.Admin.PublishConfig:input_type -> admin.v1.AdminPublishConfigRequest
+	79,  // 101: admin.v1.Admin.RollbackConfig:input_type -> admin.v1.AdminRollbackConfigRequest
+	13,  // 102: admin.v1.Admin.GetPlayerOverview:output_type -> admin.v1.PlayerOverviewReply
+	16,  // 103: admin.v1.Admin.GrantReward:output_type -> admin.v1.GrantRewardReply
+	18,  // 104: admin.v1.Admin.SendMail:output_type -> admin.v1.SendPlayerMailReply
+	23,  // 105: admin.v1.Admin.BanAccount:output_type -> admin.v1.AccountControlReply
+	23,  // 106: admin.v1.Admin.UnbanAccount:output_type -> admin.v1.AccountControlReply
+	23,  // 107: admin.v1.Admin.KickAccount:output_type -> admin.v1.AccountControlReply
+	23,  // 108: admin.v1.Admin.MuteAccount:output_type -> admin.v1.AccountControlReply
+	25,  // 109: admin.v1.Admin.UnlockLogin:output_type -> admin.v1.UnlockLoginReply
+	28,  // 110: admin.v1.Admin.ListAuditLogs:output_type -> admin.v1.ListAuditLogsReply
+	34,  // 111: admin.v1.Admin.ExportAuditLogs:output_type -> admin.v1.AdminAuditLogsChunk
+	30,  // 112: admin.v1.Admin.RecordAudit:output_type -> admin.v1.RecordAuditReply
+	32,  // 113: admin.v1.Admin.AuthorizeAdmin:output_type -> admin.v1.AuthorizeAdminReply
+	37,  // 114: admin.v1.Admin.AdminLogin:output_type -> admin.v1.AdminLoginReply
+	39,  // 115: admin.v1.Admin.AdminLogout:output_type -> admin.v1.AdminLogoutReply
+	35,  // 116: admin.v1.Admin.GetAdminMe:output_type -> admin.v1.AdminProfile
+	35,  // 117: admin.v1.Admin.VerifyAdminSession:output_type -> admin.v1.AdminProfile
+	43,  // 118: admin.v1.Admin.ListAdmins:output_type -> admin.v1.ListAdminsReply
+	35,  // 119: admin.v1.Admin.CreateAdmin:output_type -> admin.v1.AdminProfile
+	35,  // 120: admin.v1.Admin.SetAdminStatus:output_type -> admin.v1.AdminProfile
+	35,  // 121: admin.v1.Admin.SetAdminRoles:output_type -> admin.v1.AdminProfile
+	48,  // 122: admin.v1.Admin.ResetAdminPassword:output_type -> admin.v1.AdminActionReply
+	51,  // 123: admin.v1.Admin.ListAdminRoles:output_type -> admin.v1.ListAdminRolesReply
+	54,  // 124: admin.v1.Admin.ListApprovals:output_type -> admin.v1.ListApprovalsReply
+	52,  // 125: admin.v1.Admin.GetApproval:output_type -> admin.v1.ApprovalInfo
+	52,  // 126: admin.v1.Admin.ApproveApproval:output_type -> admin.v1.ApprovalInfo
+	52,  // 127: admin.v1.Admin.RejectApproval:output_type -> admin.v1.ApprovalInfo
+	52,  // 128: admin.v1.Admin.CancelApproval:output_type -> admin.v1.ApprovalInfo
+	9,   // 129: admin.v1.Admin.GetShopOrder:output_type -> admin.v1.ShopOrderInfo
+	61,  // 130: admin.v1.Admin.CloseShopOrder:output_type -> admin.v1.AdminShopOrderActionReply
+	63,  // 131: admin.v1.Admin.RefundShopOrder:output_type -> admin.v1.AdminShopRefundResult
+	10,  // 132: admin.v1.Admin.GetPaymentOrder:output_type -> admin.v1.PaymentOrderInfo
+	66,  // 133: admin.v1.Admin.ClosePaymentOrder:output_type -> admin.v1.AdminPaymentOrderActionReply
+	68,  // 134: admin.v1.Admin.RefundPaymentOrder:output_type -> admin.v1.AdminPaymentRefundResult
+	71,  // 135: admin.v1.Admin.ListRefunds:output_type -> admin.v1.AdminListRefundsReply
+	74,  // 136: admin.v1.Admin.ListConfigs:output_type -> admin.v1.AdminListConfigsReply
+	72,  // 137: admin.v1.Admin.GetConfig:output_type -> admin.v1.AdminConfigEntry
+	77,  // 138: admin.v1.Admin.ListConfigVersions:output_type -> admin.v1.AdminListConfigVersionsReply
+	80,  // 139: admin.v1.Admin.PublishConfig:output_type -> admin.v1.AdminConfigPublishResult
+	80,  // 140: admin.v1.Admin.RollbackConfig:output_type -> admin.v1.AdminConfigPublishResult
+	102, // [102:141] is the sub-list for method output_type
+	63,  // [63:102] is the sub-list for method input_type
 	63,  // [63:63] is the sub-list for extension type_name
 	63,  // [63:63] is the sub-list for extension extendee
 	0,   // [0:63] is the sub-list for field type_name
@@ -6926,7 +7044,7 @@ func file_admin_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_admin_v1_admin_proto_rawDesc), len(file_admin_v1_admin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   79,
+			NumMessages:   81,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

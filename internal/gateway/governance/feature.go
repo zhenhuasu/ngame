@@ -181,3 +181,35 @@ func (g *Governor) storeFeatureFlags(flags []flagData, now time.Time) {
 	g.flagCache = &flagCacheEntry{flags: flags, expires: now.Add(g.featureFlagCacheTTL())}
 	g.flagMu.Unlock()
 }
+
+// FeatureEnabled 判断指定功能开关对当前玩家是否开启。
+//
+// 与 VisibleFeatureFlags 使用同一套 enabled/Region/白名单/百分比规则；
+// 配置缺失、开关不存在或 config 异常时一律返回 false（默认关闭），
+// 确保未配置或配置故障时社交功能不会被误放量。
+func (g *Governor) FeatureEnabled(ctx context.Context, name, region string, playerID int64) bool {
+	if g == nil || g.config == nil || name == "" {
+		return false
+	}
+	flags, err := g.loadFeatureFlags(ctx)
+	if err != nil {
+		metrics.FeatureFlagChecksTotal.WithLabelValues("degraded").Inc()
+		if g.logger != nil {
+			g.logger.Warn("load feature flags failed, feature closed",
+				zap.String("flag", name), zap.Error(err))
+		}
+		return false
+	}
+	for _, flag := range flags {
+		if flag.Name != name {
+			continue
+		}
+		if flagVisible(flag, region, playerID) {
+			metrics.FeatureFlagChecksTotal.WithLabelValues("enabled").Inc()
+			return true
+		}
+		metrics.FeatureFlagChecksTotal.WithLabelValues("disabled").Inc()
+		return false
+	}
+	return false
+}

@@ -1,0 +1,74 @@
+# social 服务本地配置：好友/体力互赠、公会、助战、聊天短轮询与 Boss。
+env: local
+service: social
+grpc_addr: ":9112"
+etcd:
+  endpoints:
+    - "${ETCD_ENDPOINT:-127.0.0.1:2379}"
+  ttl: 10
+mysql:
+  dsn: "${MYSQL_DSN:-root:root@tcp(127.0.0.1:3306)/ngame?charset=utf8mb4&parseTime=True&loc=Local}"
+  # 社交业务表统一在 global keyspace；本地未单独配置时回退主库 dsn。
+  global_dsn: "${MYSQL_GLOBAL_DSN:-}"
+  max_open: 50
+  max_idle: 10
+  max_lifetime: 3600
+  auto_migrate: true
+redis:
+  addr: "${REDIS_ADDR:-127.0.0.1:6379}"
+  password: "${REDIS_PASSWORD:-}"
+  db: 0
+nats:
+  url: "${NATS_URL:-nats://127.0.0.1:4222}"
+  stream: "GAME"
+log:
+  level: "info"
+  development: true
+metrics:
+  addr: ":9214"
+tracing:
+  enabled: ${TRACING_ENABLED:-false}
+  endpoint: "${OTLP_ENDPOINT:-127.0.0.1:4317}"
+  sample_ratio: 1.0
+  insecure: true
+circuitbreaker:
+  enabled: true
+  max_requests: 5
+  interval_seconds: 30
+  timeout_seconds: 10
+  failure_ratio: 0.5
+  min_requests: 10
+
+social:
+  friend_max_count: 200
+  friend_request_daily_limit: 50
+  friend_gift_amount: 5
+  friend_gift_daily_send_limit: 10
+  friend_gift_daily_receive_limit: 20
+  guild_max_members: 50
+  guild_donate_gold: 1000
+  guild_donate_exp: 100
+  guild_donate_contribution: 100
+  guild_exp_per_level: 1000
+  chat_max_length: 200
+  chat_rate_limit_per_minute: 20
+  chat_recent_cache_size: 200
+  chat_retention_days: 30
+  chat_sensitive_words:
+    - "管理员"
+    - "官方"
+    - "客服"
+    - "外挂"
+    - "作弊"
+    - "代充"
+    - "刷钻"
+    - "赌博"
+    - "色情"
+    - "admin"
+    - "fuck"
+    - "shit"
+    - "bitch"
+  assist_default_daily_limit: 3
+  boss_settle_interval_seconds: 5
+  boss_challenge_daily_limit: 10
+  boss_rank_size: 50

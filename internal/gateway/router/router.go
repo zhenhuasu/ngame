@@ -141,6 +141,17 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	}
 	r.Use(gov.Middleware())
 
+	// requireFlag 校验社交等功能开关（按 Region/白名单/百分比灰度，默认关闭）。
+	requireFlag := func(flag string) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			if gov.FeatureEnabled(c.Request.Context(), flag, httpx.Region(c), httpx.PlayerID(c)) {
+				c.Next()
+				return
+			}
+			httpx.Abort(c, http.StatusForbidden, errcode.Forbidden, "feature disabled: "+flag)
+		}
+	}
+
 	r.GET("/healthz", func(c *gin.Context) {
 		httpx.OK(c, gin.H{"status": "ok"})
 	})
@@ -227,6 +238,14 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 		admin.GET("/configs/:config_type/:config_key/versions", requirePerm("config:read"), h.ListAdminConfigVersions)
 		admin.POST("/configs/:config_type/:config_key/publish", requirePerm("config:write"), h.PublishAdminConfig)
 		admin.POST("/configs/:config_type/:config_key/rollback", requirePerm("config:write"), h.RollbackAdminConfig)
+		// 阶段三批次 D：社交治理（Boss 管理、聊天删除/举报处理、系统消息）
+		admin.GET("/social/bosses", requirePerm("social:read"), h.AdminListBosses)
+		admin.POST("/social/bosses", requirePerm("social:write"), h.AdminCreateBoss)
+		admin.POST("/social/bosses/:boss_id/settle", requirePerm("social:write"), h.AdminSettleBoss)
+		admin.POST("/social/system-messages", requirePerm("social:write"), h.AdminSendSystemMessage)
+		admin.DELETE("/social/chat/messages/:message_id", requirePerm("social:write"), h.AdminDeleteChatMessage)
+		admin.GET("/social/chat/reports", requirePerm("social:read"), h.AdminListChatReports)
+		admin.POST("/social/chat/reports/:report_id/resolve", requirePerm("social:write"), h.AdminResolveChatReport)
 	}
 
 	// 需要登录的接口：启用会话版本校验时在 JWT 解析后比对账号当前版本/封禁状态
@@ -285,6 +304,46 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	sec.POST("/achievements/:id/claim", h.ClaimAchievement)
 	sec.GET("/player/guide", h.GetGuide)
 	sec.POST("/player/guide", h.AdvanceGuide)
+
+	// 阶段三批次 D：社交（好友/体力互赠、公会、聊天短轮询、Boss），按功能开关灰度。
+	friends := sec.Group("/friends", requireFlag("social.friend"))
+	friends.POST("/requests", h.SendFriendRequest)
+	friends.GET("/requests", h.ListFriendRequests)
+	friends.POST("/requests/:request_id/respond", h.RespondFriendRequest)
+	friends.GET("", h.ListFriends)
+	friends.DELETE("/:friend_id", h.DeleteFriend)
+	friends.POST("/block", h.BlockPlayer)
+	friends.POST("/unblock", h.UnblockPlayer)
+	friends.GET("/blacklist", h.ListBlacklist)
+	friends.POST("/gifts", h.SendStaminaGift)
+	friends.GET("/gifts", h.ListStaminaGifts)
+	friends.POST("/gifts/claim", h.ClaimStaminaGifts)
+
+	guilds := sec.Group("/guilds", requireFlag("social.guild"))
+	guilds.POST("", h.CreateGuild)
+	guilds.GET("", h.ListGuilds)
+	guilds.GET("/my", h.GetMyGuild)
+	guilds.POST("/:guild_id/apply", h.ApplyGuild)
+	guilds.GET("/applications", h.ListGuildApplications)
+	guilds.POST("/applications/:application_id/respond", h.RespondGuildApplication)
+	guilds.POST("/leave", h.LeaveGuild)
+	guilds.POST("/kick", h.KickGuildMember)
+	guilds.POST("/members/role", h.SetGuildMemberRole)
+	guilds.POST("/transfer", h.TransferGuildLeader)
+	guilds.PATCH("", h.UpdateGuild)
+	guilds.POST("/disband", h.DisbandGuild)
+	guilds.POST("/donate", h.DonateGuild)
+
+	chat := sec.Group("/chat", requireFlag("social.chat"))
+	chat.POST("/messages", h.SendChatMessage)
+	chat.GET("/messages", h.ListChatMessages)
+	chat.POST("/messages/:message_id/report", h.ReportChatMessage)
+
+	bosses := sec.Group("/bosses", requireFlag("social.boss"))
+	bosses.GET("", h.ListBosses)
+	bosses.GET("/:boss_id", h.GetBoss)
+	bosses.GET("/:boss_id/rank", h.ListBossRank)
+	bosses.POST("/:boss_id/challenge", h.StartBossChallenge)
 
 	return r
 }

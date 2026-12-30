@@ -79,6 +79,9 @@ type BattleSettled struct {
 	Killed   int32 `json:"killed"`
 	// Mode 为关卡模式（normal/endless/challenge），便于后续模式类任务扩展。
 	Mode string `json:"mode,omitempty"`
+	// BossID/ChallengeID 仅在 Boss 挑战战斗结算时携带，供 social 换算伤害并幂等累计。
+	BossID      string `json:"boss_id,omitempty"`
+	ChallengeID string `json:"challenge_id,omitempty"`
 }
 
 // BattleRecorded 是战斗记录留痕事件，由 analytics 服务消费写入 ClickHouse。

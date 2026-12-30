@@ -39,6 +39,9 @@ const (
 	permConfigWrite    = "config:write"
 	permOpsRead        = "ops:read"
 	permOpsWrite       = "ops:write"
+	// 社交治理权限：查看社交列表/举报/Boss 与执行删除、系统广播、Boss 创建结算等写操作。
+	permSocialRead  = "social:read"
+	permSocialWrite = "social:write"
 )
 
 // builtinAdminRoles 定义内置角色与权限点。
@@ -61,23 +64,27 @@ var builtinRolePermissions = map[string][]string{
 		permAuditRead, permAuditExport, permApprovalRead, permApprovalReview,
 		permOrderRead, permOrderClose, permOrderRefund,
 		permConfigRead, permConfigWrite, permOpsRead, permOpsWrite,
+		permSocialRead, permSocialWrite,
 	},
 	"operator": {
 		permPlayerRead, permPlayerReward, permPlayerMail, permPlayerAccount,
 		permAuditRead, permApprovalRead,
 		permOrderRead, permOrderClose, permOrderRefund,
 		permConfigRead, permConfigWrite, permOpsRead,
+		permSocialRead, permSocialWrite,
 	},
 	"reviewer": {
 		permPlayerRead, permAuditRead, permAuditExport, permApprovalRead, permApprovalReview,
-		permOrderRead, permConfigRead,
+		permOrderRead, permConfigRead, permSocialRead,
 	},
 	"support": {
 		permPlayerRead, permAuditRead, permApprovalRead,
 		permOrderRead, permOrderClose, permConfigRead, permOpsRead,
+		permSocialRead,
 	},
 	"ops": {
 		permPlayerRead, permAuditRead, permOpsRead, permOpsWrite,
+		permSocialRead,
 	},
 }
 
@@ -645,4 +652,27 @@ func (s *Service) ListAdminRoles(ctx context.Context, req *adminv1.ListAdminRole
 		})
 	}
 	return reply, nil
+}
+
+// AuthorizeAdmin 供其他内部服务对透传的 operator_id 做权限点二次校验。
+//
+// operator_id<=0 代表静态 break-glass token 或内部调用，按既有约定放行；
+// 会话管理员则复用人后台 authorizeMeta 校验账号状态、身份一致与角色权限，
+// 权限不足返回 ok=false（而非 gRPC 错误），让调用方统一映射为 PermissionDenied。
+func (s *Service) AuthorizeAdmin(ctx context.Context, req *adminv1.AuthorizeAdminRequest) (*adminv1.AuthorizeAdminReply, error) {
+	if req.GetOperatorId() <= 0 {
+		return &adminv1.AuthorizeAdminReply{Ok: true}, nil
+	}
+	perm := strings.TrimSpace(req.GetPermission())
+	if perm == "" {
+		return nil, status.Error(codes.InvalidArgument, "permission required")
+	}
+	meta := &adminv1.AuditMeta{OperatorId: req.GetOperatorId(), Operator: req.GetOperator()}
+	if err := s.authorizeMeta(ctx, meta, perm); err != nil {
+		if status.Code(err) == codes.PermissionDenied {
+			return &adminv1.AuthorizeAdminReply{Ok: false}, nil
+		}
+		return nil, err
+	}
+	return &adminv1.AuthorizeAdminReply{Ok: true}, nil
 }

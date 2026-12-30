@@ -305,6 +305,39 @@ services:
       payment:
         condition: service_started
 
+  # social 社交服务：好友/体力互赠、公会、助战、聊天短轮询与 Boss；
+  # 业务表统一在 global keyspace，体力/金币发放复用 wallet 幂等账本。
+  social:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: social
+    command: ["-config", "/configs/local/social.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      nats:
+        condition: service_started
+      wallet:
+        condition: service_started
+      config:
+        condition: service_started
+      battle:
+        condition: service_started
+      player:
+        condition: service_started
+      account:
+        condition: service_started
+      admin:
+        condition: service_started
+      inventory:
+        condition: service_started
+
   # wallet 是金币强一致账本；必须与 MySQL 同 Region 部署，保证单分片事务提交
   wallet:
     build:
@@ -341,6 +374,7 @@ services:
       - payment
       - wallet
       - shop
+      - social
 
   # analytics 消费战斗记录/风控事件写入 ClickHouse；本地默认 ClickHouse 关闭
   analytics:

@@ -228,6 +228,39 @@ type ShopConfig struct {
 	LimitCacheSeconds     int `yaml:"limit_cache_seconds"`         // 剩余限购本地缓存秒数，默认 2s
 }
 
+// SocialConfig 控制好友互赠、公会捐献、聊天、助战与 Boss 等社交策略。
+//
+// 社交为非核心链路，所有限额与词表都放在服务端配置，避免客户端伪造数量；
+// 未配置时由 social 服务填充安全默认值，生产可通过配置调整而无需发版。
+type SocialConfig struct {
+	// 好友与体力互赠。
+	FriendMaxCount              int   `yaml:"friend_max_count"`
+	FriendRequestDailyLimit     int   `yaml:"friend_request_daily_limit"`
+	FriendGiftAmount            int64 `yaml:"friend_gift_amount"`
+	FriendGiftDailySendLimit    int   `yaml:"friend_gift_daily_send_limit"`
+	FriendGiftDailyReceiveLimit int   `yaml:"friend_gift_daily_receive_limit"`
+
+	// 公会。
+	GuildMaxMembers         int   `yaml:"guild_max_members"`
+	GuildDonateGold         int64 `yaml:"guild_donate_gold"`
+	GuildDonateExp          int64 `yaml:"guild_donate_exp"`
+	GuildDonateContribution int64 `yaml:"guild_donate_contribution"`
+	GuildExpPerLevel        int64 `yaml:"guild_exp_per_level"`
+
+	// 聊天短轮询与治理。
+	ChatMaxLength          int      `yaml:"chat_max_length"`
+	ChatRateLimitPerMinute int      `yaml:"chat_rate_limit_per_minute"`
+	ChatRecentCacheSize    int      `yaml:"chat_recent_cache_size"`
+	ChatRetentionDays      int      `yaml:"chat_retention_days"`
+	ChatSensitiveWords     []string `yaml:"chat_sensitive_words"`
+
+	// 助战与 Boss。
+	AssistDefaultDailyLimit   int `yaml:"assist_default_daily_limit"`
+	BossSettleIntervalSeconds int `yaml:"boss_settle_interval_seconds"`
+	BossChallengeDailyLimit   int `yaml:"boss_challenge_daily_limit"`
+	BossRankSize              int `yaml:"boss_rank_size"`
+}
+
 // PresenceConfig 控制在线心跳与统计聚合。
 //
 // 在线状态落在 Redis 分片 ZSET，聚合任务周期性生成快照；
@@ -378,6 +411,7 @@ type Config struct {
 	Reconcile         ReconcileConfig         `yaml:"reconcile"`
 	Presence          PresenceConfig          `yaml:"presence"`
 	Shop              ShopConfig              `yaml:"shop"`
+	Social            SocialConfig            `yaml:"social"`
 	Rank              RankConfig              `yaml:"rank"`
 	Admin             AdminConfig             `yaml:"admin"`
 	AccountSecurity   AccountSecurityConfig   `yaml:"account_security"`

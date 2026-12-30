@@ -66,14 +66,16 @@ func (x *GetProfileRequest) GetPlayerId() int64 {
 }
 
 type PlayerProfile struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerId      int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	Nickname      string                 `protobuf:"bytes,2,opt,name=nickname,proto3" json:"nickname,omitempty"`
-	Level         int32                  `protobuf:"varint,3,opt,name=level,proto3" json:"level,omitempty"`
-	Exp           int64                  `protobuf:"varint,4,opt,name=exp,proto3" json:"exp,omitempty"`
-	Gold          int64                  `protobuf:"varint,5,opt,name=gold,proto3" json:"gold,omitempty"`
-	Diamond       int64                  `protobuf:"varint,6,opt,name=diamond,proto3" json:"diamond,omitempty"`
-	Avatar        string                 `protobuf:"bytes,7,opt,name=avatar,proto3" json:"avatar,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	Nickname string                 `protobuf:"bytes,2,opt,name=nickname,proto3" json:"nickname,omitempty"`
+	Level    int32                  `protobuf:"varint,3,opt,name=level,proto3" json:"level,omitempty"`
+	Exp      int64                  `protobuf:"varint,4,opt,name=exp,proto3" json:"exp,omitempty"`
+	Gold     int64                  `protobuf:"varint,5,opt,name=gold,proto3" json:"gold,omitempty"`
+	Diamond  int64                  `protobuf:"varint,6,opt,name=diamond,proto3" json:"diamond,omitempty"`
+	Avatar   string                 `protobuf:"bytes,7,opt,name=avatar,proto3" json:"avatar,omitempty"`
+	// stamina 为体力余额，权威值在 wallet stamina 账本，读取失败时回退 0。
+	Stamina       int64 `protobuf:"varint,8,opt,name=stamina,proto3" json:"stamina,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -155,6 +157,13 @@ func (x *PlayerProfile) GetAvatar() string {
 		return x.Avatar
 	}
 	return ""
+}
+
+func (x *PlayerProfile) GetStamina() int64 {
+	if x != nil {
+		return x.Stamina
+	}
+	return 0
 }
 
 type AddRewardRequest struct {
@@ -2251,7 +2260,7 @@ const file_player_v1_player_proto_rawDesc = "" +
 	"\n" +
 	"\x16player/v1/player.proto\x12\tplayer.v1\"0\n" +
 	"\x11GetProfileRequest\x12\x1b\n" +
-	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\xb6\x01\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\"\xd0\x01\n" +
 	"\rPlayerProfile\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x1a\n" +
 	"\bnickname\x18\x02 \x01(\tR\bnickname\x12\x14\n" +
@@ -2259,7 +2268,8 @@ const file_player_v1_player_proto_rawDesc = "" +
 	"\x03exp\x18\x04 \x01(\x03R\x03exp\x12\x12\n" +
 	"\x04gold\x18\x05 \x01(\x03R\x04gold\x12\x18\n" +
 	"\adiamond\x18\x06 \x01(\x03R\adiamond\x12\x16\n" +
-	"\x06avatar\x18\a \x01(\tR\x06avatar\"\x86\x01\n" +
+	"\x06avatar\x18\a \x01(\tR\x06avatar\x12\x18\n" +
+	"\astamina\x18\b \x01(\x03R\astamina\"\x86\x01\n" +
 	"\x10AddRewardRequest\x12\x1b\n" +
 	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12\x12\n" +
 	"\x04gold\x18\x02 \x01(\x03R\x04gold\x12\x18\n" +

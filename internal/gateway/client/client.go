@@ -16,6 +16,7 @@ import (
 	presencev1 "ngame/api/gen/go/presence/v1"
 	rankv1 "ngame/api/gen/go/rank/v1"
 	shopv1 "ngame/api/gen/go/shop/v1"
+	socialv1 "ngame/api/gen/go/social/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/pkg/circuitbreaker"
 	"ngame/pkg/grpcx"
@@ -36,6 +37,7 @@ type Clients struct {
 	Payment   paymentv1.PaymentClient
 	Wallet    walletv1.WalletClient
 	Shop      shopv1.ShopClient
+	Social    socialv1.SocialClient
 
 	conns []*grpc.ClientConn
 }
@@ -111,6 +113,10 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 	if err != nil {
 		return nil, err
 	}
+	socialConn, err := mustDial("social")
+	if err != nil {
+		return nil, err
+	}
 
 	return &Clients{
 		Account:   accountv1.NewAccountClient(accConn),
@@ -125,6 +131,7 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 		Payment:   paymentv1.NewPaymentClient(payConn),
 		Wallet:    walletv1.NewWalletClient(walletConn),
 		Shop:      shopv1.NewShopClient(shopConn),
+		Social:    socialv1.NewSocialClient(socialConn),
 		conns:     conns,
 	}, nil
 }

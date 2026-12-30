@@ -15,6 +15,7 @@ import (
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
+	socialv1 "ngame/api/gen/go/social/v1"
 	"ngame/internal/battle/repo"
 	"ngame/internal/battle/service"
 	"ngame/internal/battle/state"
@@ -79,6 +80,11 @@ func main() {
 	if err != nil {
 		logger.Fatal("dial inventory", zap.Error(err))
 	}
+	// social 为可选依赖：未部署或不可用时 Start 按无助战加成降级，不阻断战斗主流程。
+	socialConn, socialErr := node.Dial("social")
+	if socialErr != nil {
+		logger.Warn("dial social failed, assist disabled", zap.Error(socialErr))
+	}
 
 	mq, err := broker.Open(ctx, cfg, logger)
 	if err != nil {
@@ -91,6 +97,9 @@ func main() {
 		inventoryv1.NewInventoryClient(inventoryConn),
 		mq, outboxStore,
 		idgen.NewSnowflake(idgen.NodeFromHost(3)), cfg.Battle, logger)
+	if socialErr == nil {
+		svc.SetSocialClient(socialv1.NewSocialClient(socialConn))
+	}
 
 	// 后台 relay：轮询 outbox 并投递到配置的 broker（本地 NATS / 生产 Kafka），
 	// 多副本间通过 SKIP LOCKED 抢占。

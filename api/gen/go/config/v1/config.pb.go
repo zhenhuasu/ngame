@@ -1937,6 +1937,118 @@ func (x *ListFeatureFlagsReply) GetFlags() []*FeatureFlagInfo {
 	return nil
 }
 
+type GetAssistConfigRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAssistConfigRequest) Reset() {
+	*x = GetAssistConfigRequest{}
+	mi := &file_config_v1_config_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAssistConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAssistConfigRequest) ProtoMessage() {}
+
+func (x *GetAssistConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAssistConfigRequest.ProtoReflect.Descriptor instead.
+func (*GetAssistConfigRequest) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{32}
+}
+
+type AssistConfigInfo struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Enabled         bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	AllowedStageIds []int32                `protobuf:"varint,2,rep,packed,name=allowed_stage_ids,json=allowedStageIds,proto3" json:"allowed_stage_ids,omitempty"`
+	AllowedTowerIds []int32                `protobuf:"varint,3,rep,packed,name=allowed_tower_ids,json=allowedTowerIds,proto3" json:"allowed_tower_ids,omitempty"`
+	MaxTowerLevel   int32                  `protobuf:"varint,4,opt,name=max_tower_level,json=maxTowerLevel,proto3" json:"max_tower_level,omitempty"`
+	DailyLimit      int32                  `protobuf:"varint,5,opt,name=daily_limit,json=dailyLimit,proto3" json:"daily_limit,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *AssistConfigInfo) Reset() {
+	*x = AssistConfigInfo{}
+	mi := &file_config_v1_config_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssistConfigInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssistConfigInfo) ProtoMessage() {}
+
+func (x *AssistConfigInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_config_v1_config_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssistConfigInfo.ProtoReflect.Descriptor instead.
+func (*AssistConfigInfo) Descriptor() ([]byte, []int) {
+	return file_config_v1_config_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *AssistConfigInfo) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *AssistConfigInfo) GetAllowedStageIds() []int32 {
+	if x != nil {
+		return x.AllowedStageIds
+	}
+	return nil
+}
+
+func (x *AssistConfigInfo) GetAllowedTowerIds() []int32 {
+	if x != nil {
+		return x.AllowedTowerIds
+	}
+	return nil
+}
+
+func (x *AssistConfigInfo) GetMaxTowerLevel() int32 {
+	if x != nil {
+		return x.MaxTowerLevel
+	}
+	return 0
+}
+
+func (x *AssistConfigInfo) GetDailyLimit() int32 {
+	if x != nil {
+		return x.DailyLimit
+	}
+	return 0
+}
+
 var File_config_v1_config_proto protoreflect.FileDescriptor
 
 const file_config_v1_config_proto_rawDesc = "" +
@@ -2091,7 +2203,15 @@ const file_config_v1_config_proto_rawDesc = "" +
 	"percentage\x12 \n" +
 	"\vdescription\x18\x06 \x01(\tR\vdescription\"I\n" +
 	"\x15ListFeatureFlagsReply\x120\n" +
-	"\x05flags\x18\x01 \x03(\v2\x1a.config.v1.FeatureFlagInfoR\x05flags2\x8b\b\n" +
+	"\x05flags\x18\x01 \x03(\v2\x1a.config.v1.FeatureFlagInfoR\x05flags\"\x18\n" +
+	"\x16GetAssistConfigRequest\"\xcd\x01\n" +
+	"\x10AssistConfigInfo\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12*\n" +
+	"\x11allowed_stage_ids\x18\x02 \x03(\x05R\x0fallowedStageIds\x12*\n" +
+	"\x11allowed_tower_ids\x18\x03 \x03(\x05R\x0fallowedTowerIds\x12&\n" +
+	"\x0fmax_tower_level\x18\x04 \x01(\x05R\rmaxTowerLevel\x12\x1f\n" +
+	"\vdaily_limit\x18\x05 \x01(\x05R\n" +
+	"dailyLimit2\xde\b\n" +
 	"\x06Config\x12=\n" +
 	"\bGetStage\x12\x1a.config.v1.GetStageRequest\x1a\x15.config.v1.StageReply\x12C\n" +
 	"\n" +
@@ -2108,7 +2228,8 @@ const file_config_v1_config_proto_rawDesc = "" +
 	"\x10ListAchievements\x12\".config.v1.ListAchievementsRequest\x1a .config.v1.ListAchievementsReply\x12R\n" +
 	"\x0eGetGuideConfig\x12 .config.v1.GetGuideConfigRequest\x1a\x1e.config.v1.GetGuideConfigReply\x12T\n" +
 	"\x10GetClientVersion\x12\".config.v1.GetClientVersionRequest\x1a\x1c.config.v1.ClientVersionInfo\x12X\n" +
-	"\x10ListFeatureFlags\x12\".config.v1.ListFeatureFlagsRequest\x1a .config.v1.ListFeatureFlagsReplyB%Z#ngame/api/gen/go/config/v1;configv1b\x06proto3"
+	"\x10ListFeatureFlags\x12\".config.v1.ListFeatureFlagsRequest\x1a .config.v1.ListFeatureFlagsReply\x12Q\n" +
+	"\x0fGetAssistConfig\x12!.config.v1.GetAssistConfigRequest\x1a\x1b.config.v1.AssistConfigInfoB%Z#ngame/api/gen/go/config/v1;configv1b\x06proto3"
 
 var (
 	file_config_v1_config_proto_rawDescOnce sync.Once
@@ -2122,7 +2243,7 @@ func file_config_v1_config_proto_rawDescGZIP() []byte {
 	return file_config_v1_config_proto_rawDescData
 }
 
-var file_config_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_config_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_config_v1_config_proto_goTypes = []any{
 	(*GetStageRequest)(nil),         // 0: config.v1.GetStageRequest
 	(*StageReply)(nil),              // 1: config.v1.StageReply
@@ -2156,6 +2277,8 @@ var file_config_v1_config_proto_goTypes = []any{
 	(*ListFeatureFlagsRequest)(nil), // 29: config.v1.ListFeatureFlagsRequest
 	(*FeatureFlagInfo)(nil),         // 30: config.v1.FeatureFlagInfo
 	(*ListFeatureFlagsReply)(nil),   // 31: config.v1.ListFeatureFlagsReply
+	(*GetAssistConfigRequest)(nil),  // 32: config.v1.GetAssistConfigRequest
+	(*AssistConfigInfo)(nil),        // 33: config.v1.AssistConfigInfo
 }
 var file_config_v1_config_proto_depIdxs = []int32{
 	5,  // 0: config.v1.ListStagesReply.stages:type_name -> config.v1.StageInfo
@@ -2178,21 +2301,23 @@ var file_config_v1_config_proto_depIdxs = []int32{
 	25, // 17: config.v1.Config.GetGuideConfig:input_type -> config.v1.GetGuideConfigRequest
 	27, // 18: config.v1.Config.GetClientVersion:input_type -> config.v1.GetClientVersionRequest
 	29, // 19: config.v1.Config.ListFeatureFlags:input_type -> config.v1.ListFeatureFlagsRequest
-	1,  // 20: config.v1.Config.GetStage:output_type -> config.v1.StageReply
-	3,  // 21: config.v1.Config.GetVersion:output_type -> config.v1.VersionReply
-	6,  // 22: config.v1.Config.ListStages:output_type -> config.v1.ListStagesReply
-	5,  // 23: config.v1.Config.GetStageMeta:output_type -> config.v1.StageInfo
-	10, // 24: config.v1.Config.GetTowerLevels:output_type -> config.v1.GetTowerLevelsReply
-	13, // 25: config.v1.Config.GetShopProducts:output_type -> config.v1.GetShopProductsReply
-	14, // 26: config.v1.Config.GetItemConfig:output_type -> config.v1.ItemConfigInfo
-	17, // 27: config.v1.Config.GetSigninConfig:output_type -> config.v1.SigninConfigInfo
-	20, // 28: config.v1.Config.ListQuests:output_type -> config.v1.ListQuestsReply
-	23, // 29: config.v1.Config.ListAchievements:output_type -> config.v1.ListAchievementsReply
-	26, // 30: config.v1.Config.GetGuideConfig:output_type -> config.v1.GetGuideConfigReply
-	28, // 31: config.v1.Config.GetClientVersion:output_type -> config.v1.ClientVersionInfo
-	31, // 32: config.v1.Config.ListFeatureFlags:output_type -> config.v1.ListFeatureFlagsReply
-	20, // [20:33] is the sub-list for method output_type
-	7,  // [7:20] is the sub-list for method input_type
+	32, // 20: config.v1.Config.GetAssistConfig:input_type -> config.v1.GetAssistConfigRequest
+	1,  // 21: config.v1.Config.GetStage:output_type -> config.v1.StageReply
+	3,  // 22: config.v1.Config.GetVersion:output_type -> config.v1.VersionReply
+	6,  // 23: config.v1.Config.ListStages:output_type -> config.v1.ListStagesReply
+	5,  // 24: config.v1.Config.GetStageMeta:output_type -> config.v1.StageInfo
+	10, // 25: config.v1.Config.GetTowerLevels:output_type -> config.v1.GetTowerLevelsReply
+	13, // 26: config.v1.Config.GetShopProducts:output_type -> config.v1.GetShopProductsReply
+	14, // 27: config.v1.Config.GetItemConfig:output_type -> config.v1.ItemConfigInfo
+	17, // 28: config.v1.Config.GetSigninConfig:output_type -> config.v1.SigninConfigInfo
+	20, // 29: config.v1.Config.ListQuests:output_type -> config.v1.ListQuestsReply
+	23, // 30: config.v1.Config.ListAchievements:output_type -> config.v1.ListAchievementsReply
+	26, // 31: config.v1.Config.GetGuideConfig:output_type -> config.v1.GetGuideConfigReply
+	28, // 32: config.v1.Config.GetClientVersion:output_type -> config.v1.ClientVersionInfo
+	31, // 33: config.v1.Config.ListFeatureFlags:output_type -> config.v1.ListFeatureFlagsReply
+	33, // 34: config.v1.Config.GetAssistConfig:output_type -> config.v1.AssistConfigInfo
+	21, // [21:35] is the sub-list for method output_type
+	7,  // [7:21] is the sub-list for method input_type
 	7,  // [7:7] is the sub-list for extension type_name
 	7,  // [7:7] is the sub-list for extension extendee
 	0,  // [0:7] is the sub-list for field type_name
@@ -2209,7 +2334,7 @@ func file_config_v1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_config_v1_config_proto_rawDesc), len(file_config_v1_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   32,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

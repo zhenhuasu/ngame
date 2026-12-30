@@ -23,6 +23,8 @@ service Admin {
   rpc ExportAuditLogs(AdminExportAuditLogsRequest) returns (stream AdminAuditLogsChunk);
   // RecordAudit 供网关既有管理端写操作补充落库审计；审计写入失败不改变业务结果。
   rpc RecordAudit(RecordAuditRequest) returns (RecordAuditReply);
+  // AuthorizeAdmin 供其他服务对透传的 operator_id 做权限点二次校验，防止绕过网关直调内部 gRPC。
+  rpc AuthorizeAdmin(AuthorizeAdminRequest) returns (AuthorizeAdminReply);
 
   // 管理员账号与 RBAC。
   rpc AdminLogin(AdminLoginRequest) returns (AdminLoginReply);
@@ -340,6 +342,16 @@ message RecordAuditRequest {
 
 message RecordAuditReply {
   int64 id = 1;
+}
+
+message AuthorizeAdminRequest {
+  int64 operator_id = 1;
+  string operator = 2;
+  string permission = 3;
+}
+
+message AuthorizeAdminReply {
+  bool ok = 1;
 }
 
 // ===== 审计导出 =====

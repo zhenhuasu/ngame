@@ -47,6 +47,8 @@ type Service struct {
 	// 阶段三批次 C：版本强更与功能开关配置，按平台/开关名从 config_version 最新版本加载。
 	clientVersions map[string]*configv1.ClientVersionInfo
 	featureFlags   []*configv1.FeatureFlagInfo
+	// assistCfg 是助战玩法配置，未发布时默认关闭，避免运营未配置就放量。
+	assistCfg *configv1.AssistConfigInfo
 }
 
 type cachedStage struct {
@@ -122,6 +124,10 @@ func (s *Service) Load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	assistCfg, err := s.loadAssistConfig(ctx)
+	if err != nil {
+		return err
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -173,6 +179,7 @@ func (s *Service) Load(ctx context.Context) error {
 	}
 	s.clientVersions = clientVersions
 	s.featureFlags = featureFlags
+	s.assistCfg = assistCfg
 	s.logger.Info("config loaded",
 		zap.Int("stages", len(rows)),
 		zap.Int("versions", len(versions)),

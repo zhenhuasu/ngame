@@ -47,6 +47,8 @@ message PlayerProfile {
   int64 gold = 5;
   int64 diamond = 6;
   string avatar = 7;
+  // stamina 为体力余额，权威值在 wallet stamina 账本，读取失败时回退 0。
+  int64 stamina = 8;
 }
 
 message AddRewardRequest {

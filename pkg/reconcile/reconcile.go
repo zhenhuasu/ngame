@@ -22,6 +22,7 @@ import (
 const (
 	CheckWalletBalance  = "wallet_balance_vs_ledger"
 	CheckDiamondBalance = "diamond_balance_vs_ledger"
+	CheckStaminaBalance = "stamina_balance_vs_ledger"
 	CheckPaymentGold    = "payment_delivered_missing_gold"
 	CheckMailGold       = "mail_gold_missing_ledger"
 	CheckShopDelivered  = "shop_delivered_missing_charge"
@@ -91,6 +92,7 @@ func (r *Runner) Run(ctx context.Context) ([]Result, error) {
 	}{
 		{CheckWalletBalance, r.checkWalletBalance},
 		{CheckDiamondBalance, r.checkDiamondBalance},
+		{CheckStaminaBalance, r.checkStaminaBalance},
 		{CheckPaymentGold, r.checkPaymentGold},
 		{CheckMailGold, r.checkMailGold},
 		{CheckShopDelivered, r.checkShopDelivered},
@@ -179,6 +181,41 @@ WHERE a.balance <> l.balance_after`
 			Check:    CheckDiamondBalance,
 			PlayerID: row.PlayerID,
 			Detail:   fmt.Sprintf("diamond account.balance=%d ledger.balance_after=%d", row.Balance, row.BalanceAfter),
+		})
+	}
+	return res, nil
+}
+
+// checkStaminaBalance 比较体力账户余额与最新流水 balance_after。
+// 体力独立账本后同样存在并发写入/异常中断风险，必须与金币/钻石一样纳入只读对账。
+func (r *Runner) checkStaminaBalance(ctx context.Context) (Result, error) {
+	db := r.db.WithContext(ctx).Clauses(dbresolver.Write)
+	const from = `FROM stamina_account a
+JOIN stamina_ledger l ON l.id = (
+    SELECT l2.id FROM stamina_ledger l2 WHERE l2.player_id = a.player_id ORDER BY l2.id DESC LIMIT 1
+)
+WHERE a.balance <> l.balance_after`
+	var res Result
+	if err := db.Raw("SELECT COUNT(*) " + from).Scan(&res.Count).Error; err != nil {
+		return res, err
+	}
+	if res.Count == 0 {
+		return res, nil
+	}
+	var rows []struct {
+		PlayerID     int64
+		Balance      int64
+		BalanceAfter int64
+	}
+	if err := db.Raw("SELECT a.player_id, a.balance, l.balance_after "+from+" ORDER BY a.player_id LIMIT ?", r.sampleLimit).
+		Scan(&rows).Error; err != nil {
+		return res, err
+	}
+	for _, row := range rows {
+		res.Samples = append(res.Samples, Mismatch{
+			Check:    CheckStaminaBalance,
+			PlayerID: row.PlayerID,
+			Detail:   fmt.Sprintf("stamina account.balance=%d ledger.balance_after=%d", row.Balance, row.BalanceAfter),
 		})
 	}
 	return res, nil

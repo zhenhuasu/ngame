@@ -308,3 +308,68 @@ groups:
         annotations:
           summary: "功能开关配置不可用默认关闭"
           description: "网关读取功能开关配置失败并返回默认关闭，请检查 config 服务、Redis 缓存与网关日志。"
+
+  - name: ngame-social
+    rules:
+      - alert: NgameSocialDependencyDegraded
+        expr: sum by (dependency) (rate(social_dependency_degraded_total[5m])) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "社交服务依赖降级"
+          description: "dependency={{ $labels.dependency }} 异常触发社交降级（列表为空/无助战加成/延迟重试），不影响登录、战斗与支付主链路，但需检查对应下游。"
+
+      - alert: NgameSocialBossSettleFailures
+        expr: sum by (result) (rate(social_boss_settle_total{result="failed"}[5m])) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Boss 结算持续失败"
+          description: "Boss 结算失败并保留重试（result={{ $labels.result }}），请检查 social 的 MySQL/Redis 与 wallet/player/inventory 依赖。"
+
+      - alert: NgameSocialBossRewardFailures
+        expr: sum by (result) (rate(social_boss_reward_total{result="failed"}[5m])) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Boss 奖励发放持续失败"
+          description: "Boss 奖励发放失败（result={{ $labels.result }}），后台任务会按稳定 biz_id 重试，请检查 wallet/player/inventory 依赖与奖励配置。"
+
+      - alert: NgameSocialChatRejectedSpike
+        expr: sum by (reason) (rate(social_chat_rejected_total[5m])) > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "聊天消息被拒速率异常"
+          description: "reason={{ $labels.reason }} 拒绝超过 50/s，可能存在刷屏、敏感词攻击或客户端异常重试。"
+
+      - alert: NgameSocialFriendGiftFailures
+        expr: rate(social_friend_gifts_total{result=~"failed|rejected"}[5m]) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "好友体力赠礼失败/拒绝速率异常"
+          description: "result={{ $labels.result }} 持续升高，请检查每日配额、好友关系与 wallet 账本服务。"
+
+      - alert: NgameSocialGuildActionFailures
+        expr: rate(social_guild_actions_total{result=~"failed|rejected"}[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "公会操作失败/拒绝速率异常"
+          description: "action={{ $labels.action }} result={{ $labels.result }} 持续升高，请检查公会成员上限、捐献 wallet 扣款与请求合法性。"
+
+      - alert: NgameSocialAssistFailures
+        expr: rate(social_assist_resolve_total{result=~"failed|rejected"}[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "助战解析失败/拒绝速率异常"
+          description: "result={{ $labels.result }} 持续升高，请检查助战配置、好友/公会关系与每日次数限制。"
