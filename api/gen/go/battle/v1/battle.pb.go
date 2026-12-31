@@ -99,6 +99,92 @@ func (x *StartRequest) GetChallengeId() string {
 	return ""
 }
 
+// StartArenaRequest 是竞技场挑战开局请求：配置与 seed 由 arena 服务生成并锁定，
+// 有效配置包含防守方版本化阵容快照，battle 结算时强制完整重放并发布专用事件。
+type StartArenaRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId         int64                  `protobuf:"varint,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	ArenaChallengeId int64                  `protobuf:"varint,2,opt,name=arena_challenge_id,json=arenaChallengeId,proto3" json:"arena_challenge_id,omitempty"`
+	DefenderId       int64                  `protobuf:"varint,3,opt,name=defender_id,json=defenderId,proto3" json:"defender_id,omitempty"`
+	Seed             uint64                 `protobuf:"varint,4,opt,name=seed,proto3" json:"seed,omitempty"`
+	ConfigVersion    int32                  `protobuf:"varint,5,opt,name=config_version,json=configVersion,proto3" json:"config_version,omitempty"`
+	ConfigJson       string                 `protobuf:"bytes,6,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *StartArenaRequest) Reset() {
+	*x = StartArenaRequest{}
+	mi := &file_battle_v1_battle_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartArenaRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartArenaRequest) ProtoMessage() {}
+
+func (x *StartArenaRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_battle_v1_battle_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartArenaRequest.ProtoReflect.Descriptor instead.
+func (*StartArenaRequest) Descriptor() ([]byte, []int) {
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *StartArenaRequest) GetPlayerId() int64 {
+	if x != nil {
+		return x.PlayerId
+	}
+	return 0
+}
+
+func (x *StartArenaRequest) GetArenaChallengeId() int64 {
+	if x != nil {
+		return x.ArenaChallengeId
+	}
+	return 0
+}
+
+func (x *StartArenaRequest) GetDefenderId() int64 {
+	if x != nil {
+		return x.DefenderId
+	}
+	return 0
+}
+
+func (x *StartArenaRequest) GetSeed() uint64 {
+	if x != nil {
+		return x.Seed
+	}
+	return 0
+}
+
+func (x *StartArenaRequest) GetConfigVersion() int32 {
+	if x != nil {
+		return x.ConfigVersion
+	}
+	return 0
+}
+
+func (x *StartArenaRequest) GetConfigJson() string {
+	if x != nil {
+		return x.ConfigJson
+	}
+	return ""
+}
+
 type StartReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	BattleId      string                 `protobuf:"bytes,1,opt,name=battle_id,json=battleId,proto3" json:"battle_id,omitempty"`
@@ -113,7 +199,7 @@ type StartReply struct {
 
 func (x *StartReply) Reset() {
 	*x = StartReply{}
-	mi := &file_battle_v1_battle_proto_msgTypes[1]
+	mi := &file_battle_v1_battle_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -125,7 +211,7 @@ func (x *StartReply) String() string {
 func (*StartReply) ProtoMessage() {}
 
 func (x *StartReply) ProtoReflect() protoreflect.Message {
-	mi := &file_battle_v1_battle_proto_msgTypes[1]
+	mi := &file_battle_v1_battle_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -138,7 +224,7 @@ func (x *StartReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartReply.ProtoReflect.Descriptor instead.
 func (*StartReply) Descriptor() ([]byte, []int) {
-	return file_battle_v1_battle_proto_rawDescGZIP(), []int{1}
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *StartReply) GetBattleId() string {
@@ -192,7 +278,7 @@ type Action struct {
 
 func (x *Action) Reset() {
 	*x = Action{}
-	mi := &file_battle_v1_battle_proto_msgTypes[2]
+	mi := &file_battle_v1_battle_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -204,7 +290,7 @@ func (x *Action) String() string {
 func (*Action) ProtoMessage() {}
 
 func (x *Action) ProtoReflect() protoreflect.Message {
-	mi := &file_battle_v1_battle_proto_msgTypes[2]
+	mi := &file_battle_v1_battle_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -217,7 +303,7 @@ func (x *Action) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Action.ProtoReflect.Descriptor instead.
 func (*Action) Descriptor() ([]byte, []int) {
-	return file_battle_v1_battle_proto_rawDescGZIP(), []int{2}
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Action) GetTick() int32 {
@@ -264,21 +350,24 @@ func (x *Action) GetTargetY() int64 {
 
 // Result 是客户端声称的结算结果，与 engine.Result 字段一一对应。
 type Result struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Won           bool                   `protobuf:"varint,1,opt,name=won,proto3" json:"won,omitempty"`
-	Stars         int32                  `protobuf:"varint,2,opt,name=stars,proto3" json:"stars,omitempty"`
-	Killed        int32                  `protobuf:"varint,3,opt,name=killed,proto3" json:"killed,omitempty"`
-	Leaked        int32                  `protobuf:"varint,4,opt,name=leaked,proto3" json:"leaked,omitempty"`
-	BaseHp        int64                  `protobuf:"varint,5,opt,name=base_hp,json=baseHp,proto3" json:"base_hp,omitempty"`
-	Ticks         int32                  `protobuf:"varint,6,opt,name=ticks,proto3" json:"ticks,omitempty"`
-	Gold          int64                  `protobuf:"varint,7,opt,name=gold,proto3" json:"gold,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Won    bool                   `protobuf:"varint,1,opt,name=won,proto3" json:"won,omitempty"`
+	Stars  int32                  `protobuf:"varint,2,opt,name=stars,proto3" json:"stars,omitempty"`
+	Killed int32                  `protobuf:"varint,3,opt,name=killed,proto3" json:"killed,omitempty"`
+	Leaked int32                  `protobuf:"varint,4,opt,name=leaked,proto3" json:"leaked,omitempty"`
+	BaseHp int64                  `protobuf:"varint,5,opt,name=base_hp,json=baseHp,proto3" json:"base_hp,omitempty"`
+	Ticks  int32                  `protobuf:"varint,6,opt,name=ticks,proto3" json:"ticks,omitempty"`
+	Gold   int64                  `protobuf:"varint,7,opt,name=gold,proto3" json:"gold,omitempty"`
+	// 竞技场统计字段；普通战斗保持 0。
+	DestroyedTowers int32 `protobuf:"varint,8,opt,name=destroyed_towers,json=destroyedTowers,proto3" json:"destroyed_towers,omitempty"`
+	DefenseBaseHp   int64 `protobuf:"varint,9,opt,name=defense_base_hp,json=defenseBaseHp,proto3" json:"defense_base_hp,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Result) Reset() {
 	*x = Result{}
-	mi := &file_battle_v1_battle_proto_msgTypes[3]
+	mi := &file_battle_v1_battle_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -290,7 +379,7 @@ func (x *Result) String() string {
 func (*Result) ProtoMessage() {}
 
 func (x *Result) ProtoReflect() protoreflect.Message {
-	mi := &file_battle_v1_battle_proto_msgTypes[3]
+	mi := &file_battle_v1_battle_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -303,7 +392,7 @@ func (x *Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Result.ProtoReflect.Descriptor instead.
 func (*Result) Descriptor() ([]byte, []int) {
-	return file_battle_v1_battle_proto_rawDescGZIP(), []int{3}
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Result) GetWon() bool {
@@ -355,6 +444,20 @@ func (x *Result) GetGold() int64 {
 	return 0
 }
 
+func (x *Result) GetDestroyedTowers() int32 {
+	if x != nil {
+		return x.DestroyedTowers
+	}
+	return 0
+}
+
+func (x *Result) GetDefenseBaseHp() int64 {
+	if x != nil {
+		return x.DefenseBaseHp
+	}
+	return 0
+}
+
 type SettleRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	BattleId      string                 `protobuf:"bytes,1,opt,name=battle_id,json=battleId,proto3" json:"battle_id,omitempty"`
@@ -367,7 +470,7 @@ type SettleRequest struct {
 
 func (x *SettleRequest) Reset() {
 	*x = SettleRequest{}
-	mi := &file_battle_v1_battle_proto_msgTypes[4]
+	mi := &file_battle_v1_battle_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -379,7 +482,7 @@ func (x *SettleRequest) String() string {
 func (*SettleRequest) ProtoMessage() {}
 
 func (x *SettleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_battle_v1_battle_proto_msgTypes[4]
+	mi := &file_battle_v1_battle_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -392,7 +495,7 @@ func (x *SettleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettleRequest.ProtoReflect.Descriptor instead.
 func (*SettleRequest) Descriptor() ([]byte, []int) {
-	return file_battle_v1_battle_proto_rawDescGZIP(), []int{4}
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SettleRequest) GetBattleId() string {
@@ -424,17 +527,21 @@ func (x *SettleRequest) GetClaimedResult() *Result {
 }
 
 type SettleReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Verified      bool                   `protobuf:"varint,1,opt,name=verified,proto3" json:"verified,omitempty"`
-	Stars         int32                  `protobuf:"varint,2,opt,name=stars,proto3" json:"stars,omitempty"`
-	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Verified bool                   `protobuf:"varint,1,opt,name=verified,proto3" json:"verified,omitempty"`
+	Stars    int32                  `protobuf:"varint,2,opt,name=stars,proto3" json:"stars,omitempty"`
+	Reason   string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// 竞技场结算返回给客户端展示的结果摘要；普通战斗保持零值。
+	DestroyedTowers int32 `protobuf:"varint,4,opt,name=destroyed_towers,json=destroyedTowers,proto3" json:"destroyed_towers,omitempty"`
+	DefenseBaseHp   int64 `protobuf:"varint,5,opt,name=defense_base_hp,json=defenseBaseHp,proto3" json:"defense_base_hp,omitempty"`
+	Won             bool  `protobuf:"varint,6,opt,name=won,proto3" json:"won,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SettleReply) Reset() {
 	*x = SettleReply{}
-	mi := &file_battle_v1_battle_proto_msgTypes[5]
+	mi := &file_battle_v1_battle_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -446,7 +553,7 @@ func (x *SettleReply) String() string {
 func (*SettleReply) ProtoMessage() {}
 
 func (x *SettleReply) ProtoReflect() protoreflect.Message {
-	mi := &file_battle_v1_battle_proto_msgTypes[5]
+	mi := &file_battle_v1_battle_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -459,7 +566,7 @@ func (x *SettleReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettleReply.ProtoReflect.Descriptor instead.
 func (*SettleReply) Descriptor() ([]byte, []int) {
-	return file_battle_v1_battle_proto_rawDescGZIP(), []int{5}
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SettleReply) GetVerified() bool {
@@ -483,6 +590,27 @@ func (x *SettleReply) GetReason() string {
 	return ""
 }
 
+func (x *SettleReply) GetDestroyedTowers() int32 {
+	if x != nil {
+		return x.DestroyedTowers
+	}
+	return 0
+}
+
+func (x *SettleReply) GetDefenseBaseHp() int64 {
+	if x != nil {
+		return x.DefenseBaseHp
+	}
+	return 0
+}
+
+func (x *SettleReply) GetWon() bool {
+	if x != nil {
+		return x.Won
+	}
+	return false
+}
+
 type GetBattleRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	BattleId      string                 `protobuf:"bytes,1,opt,name=battle_id,json=battleId,proto3" json:"battle_id,omitempty"`
@@ -492,7 +620,7 @@ type GetBattleRequest struct {
 
 func (x *GetBattleRequest) Reset() {
 	*x = GetBattleRequest{}
-	mi := &file_battle_v1_battle_proto_msgTypes[6]
+	mi := &file_battle_v1_battle_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -504,7 +632,7 @@ func (x *GetBattleRequest) String() string {
 func (*GetBattleRequest) ProtoMessage() {}
 
 func (x *GetBattleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_battle_v1_battle_proto_msgTypes[6]
+	mi := &file_battle_v1_battle_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -517,7 +645,7 @@ func (x *GetBattleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBattleRequest.ProtoReflect.Descriptor instead.
 func (*GetBattleRequest) Descriptor() ([]byte, []int) {
-	return file_battle_v1_battle_proto_rawDescGZIP(), []int{6}
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetBattleRequest) GetBattleId() string {
@@ -536,7 +664,7 @@ type GetBattleReply struct {
 
 func (x *GetBattleReply) Reset() {
 	*x = GetBattleReply{}
-	mi := &file_battle_v1_battle_proto_msgTypes[7]
+	mi := &file_battle_v1_battle_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -548,7 +676,7 @@ func (x *GetBattleReply) String() string {
 func (*GetBattleReply) ProtoMessage() {}
 
 func (x *GetBattleReply) ProtoReflect() protoreflect.Message {
-	mi := &file_battle_v1_battle_proto_msgTypes[7]
+	mi := &file_battle_v1_battle_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -561,7 +689,7 @@ func (x *GetBattleReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBattleReply.ProtoReflect.Descriptor instead.
 func (*GetBattleReply) Descriptor() ([]byte, []int) {
-	return file_battle_v1_battle_proto_rawDescGZIP(), []int{7}
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetBattleReply) GetStatus() string {
@@ -581,7 +709,7 @@ type ListRiskEventsRequest struct {
 
 func (x *ListRiskEventsRequest) Reset() {
 	*x = ListRiskEventsRequest{}
-	mi := &file_battle_v1_battle_proto_msgTypes[8]
+	mi := &file_battle_v1_battle_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -593,7 +721,7 @@ func (x *ListRiskEventsRequest) String() string {
 func (*ListRiskEventsRequest) ProtoMessage() {}
 
 func (x *ListRiskEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_battle_v1_battle_proto_msgTypes[8]
+	mi := &file_battle_v1_battle_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -606,7 +734,7 @@ func (x *ListRiskEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRiskEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListRiskEventsRequest) Descriptor() ([]byte, []int) {
-	return file_battle_v1_battle_proto_rawDescGZIP(), []int{8}
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListRiskEventsRequest) GetPlayerId() int64 {
@@ -638,7 +766,7 @@ type RiskEventInfo struct {
 
 func (x *RiskEventInfo) Reset() {
 	*x = RiskEventInfo{}
-	mi := &file_battle_v1_battle_proto_msgTypes[9]
+	mi := &file_battle_v1_battle_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -650,7 +778,7 @@ func (x *RiskEventInfo) String() string {
 func (*RiskEventInfo) ProtoMessage() {}
 
 func (x *RiskEventInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_battle_v1_battle_proto_msgTypes[9]
+	mi := &file_battle_v1_battle_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -663,7 +791,7 @@ func (x *RiskEventInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RiskEventInfo.ProtoReflect.Descriptor instead.
 func (*RiskEventInfo) Descriptor() ([]byte, []int) {
-	return file_battle_v1_battle_proto_rawDescGZIP(), []int{9}
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RiskEventInfo) GetId() int64 {
@@ -724,7 +852,7 @@ type ListRiskEventsReply struct {
 
 func (x *ListRiskEventsReply) Reset() {
 	*x = ListRiskEventsReply{}
-	mi := &file_battle_v1_battle_proto_msgTypes[10]
+	mi := &file_battle_v1_battle_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -736,7 +864,7 @@ func (x *ListRiskEventsReply) String() string {
 func (*ListRiskEventsReply) ProtoMessage() {}
 
 func (x *ListRiskEventsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_battle_v1_battle_proto_msgTypes[10]
+	mi := &file_battle_v1_battle_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -749,7 +877,7 @@ func (x *ListRiskEventsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRiskEventsReply.ProtoReflect.Descriptor instead.
 func (*ListRiskEventsReply) Descriptor() ([]byte, []int) {
-	return file_battle_v1_battle_proto_rawDescGZIP(), []int{10}
+	return file_battle_v1_battle_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListRiskEventsReply) GetEvents() []*RiskEventInfo {
@@ -769,7 +897,16 @@ const file_battle_v1_battle_proto_rawDesc = "" +
 	"\bstage_id\x18\x02 \x01(\x05R\astageId\x12(\n" +
 	"\x10assist_player_id\x18\x03 \x01(\x03R\x0eassistPlayerId\x12\x17\n" +
 	"\aboss_id\x18\x04 \x01(\tR\x06bossId\x12!\n" +
-	"\fchallenge_id\x18\x05 \x01(\tR\vchallengeId\"\xac\x01\n" +
+	"\fchallenge_id\x18\x05 \x01(\tR\vchallengeId\"\xdb\x01\n" +
+	"\x11StartArenaRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\x03R\bplayerId\x12,\n" +
+	"\x12arena_challenge_id\x18\x02 \x01(\x03R\x10arenaChallengeId\x12\x1f\n" +
+	"\vdefender_id\x18\x03 \x01(\x03R\n" +
+	"defenderId\x12\x12\n" +
+	"\x04seed\x18\x04 \x01(\x04R\x04seed\x12%\n" +
+	"\x0econfig_version\x18\x05 \x01(\x05R\rconfigVersion\x12\x1f\n" +
+	"\vconfig_json\x18\x06 \x01(\tR\n" +
+	"configJson\"\xac\x01\n" +
 	"\n" +
 	"StartReply\x12\x1b\n" +
 	"\tbattle_id\x18\x01 \x01(\tR\bbattleId\x12\x12\n" +
@@ -784,7 +921,7 @@ const file_battle_v1_battle_proto_rawDesc = "" +
 	"\aslot_id\x18\x03 \x01(\x05R\x06slotId\x12\x14\n" +
 	"\x05param\x18\x04 \x01(\x05R\x05param\x12\x19\n" +
 	"\btarget_x\x18\x05 \x01(\x03R\atargetX\x12\x19\n" +
-	"\btarget_y\x18\x06 \x01(\x03R\atargetY\"\xa3\x01\n" +
+	"\btarget_y\x18\x06 \x01(\x03R\atargetY\"\xf6\x01\n" +
 	"\x06Result\x12\x10\n" +
 	"\x03won\x18\x01 \x01(\bR\x03won\x12\x14\n" +
 	"\x05stars\x18\x02 \x01(\x05R\x05stars\x12\x16\n" +
@@ -792,16 +929,21 @@ const file_battle_v1_battle_proto_rawDesc = "" +
 	"\x06leaked\x18\x04 \x01(\x05R\x06leaked\x12\x17\n" +
 	"\abase_hp\x18\x05 \x01(\x03R\x06baseHp\x12\x14\n" +
 	"\x05ticks\x18\x06 \x01(\x05R\x05ticks\x12\x12\n" +
-	"\x04gold\x18\a \x01(\x03R\x04gold\"\xb0\x01\n" +
+	"\x04gold\x18\a \x01(\x03R\x04gold\x12)\n" +
+	"\x10destroyed_towers\x18\b \x01(\x05R\x0fdestroyedTowers\x12&\n" +
+	"\x0fdefense_base_hp\x18\t \x01(\x03R\rdefenseBaseHp\"\xb0\x01\n" +
 	"\rSettleRequest\x12\x1b\n" +
 	"\tbattle_id\x18\x01 \x01(\tR\bbattleId\x12\x1b\n" +
 	"\tplayer_id\x18\x02 \x01(\x03R\bplayerId\x12+\n" +
 	"\aactions\x18\x03 \x03(\v2\x11.battle.v1.ActionR\aactions\x128\n" +
-	"\x0eclaimed_result\x18\x04 \x01(\v2\x11.battle.v1.ResultR\rclaimedResult\"W\n" +
+	"\x0eclaimed_result\x18\x04 \x01(\v2\x11.battle.v1.ResultR\rclaimedResult\"\xbc\x01\n" +
 	"\vSettleReply\x12\x1a\n" +
 	"\bverified\x18\x01 \x01(\bR\bverified\x12\x14\n" +
 	"\x05stars\x18\x02 \x01(\x05R\x05stars\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"/\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12)\n" +
+	"\x10destroyed_towers\x18\x04 \x01(\x05R\x0fdestroyedTowers\x12&\n" +
+	"\x0fdefense_base_hp\x18\x05 \x01(\x03R\rdefenseBaseHp\x12\x10\n" +
+	"\x03won\x18\x06 \x01(\bR\x03won\"/\n" +
 	"\x10GetBattleRequest\x12\x1b\n" +
 	"\tbattle_id\x18\x01 \x01(\tR\bbattleId\"(\n" +
 	"\x0eGetBattleReply\x12\x16\n" +
@@ -820,9 +962,11 @@ const file_battle_v1_battle_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\a \x01(\x03R\tcreatedAt\"G\n" +
 	"\x13ListRiskEventsReply\x120\n" +
-	"\x06events\x18\x01 \x03(\v2\x18.battle.v1.RiskEventInfoR\x06events2\x96\x02\n" +
+	"\x06events\x18\x01 \x03(\v2\x18.battle.v1.RiskEventInfoR\x06events2\xd9\x02\n" +
 	"\x06Battle\x127\n" +
-	"\x05Start\x12\x17.battle.v1.StartRequest\x1a\x15.battle.v1.StartReply\x12:\n" +
+	"\x05Start\x12\x17.battle.v1.StartRequest\x1a\x15.battle.v1.StartReply\x12A\n" +
+	"\n" +
+	"StartArena\x12\x1c.battle.v1.StartArenaRequest\x1a\x15.battle.v1.StartReply\x12:\n" +
 	"\x06Settle\x12\x18.battle.v1.SettleRequest\x1a\x16.battle.v1.SettleReply\x12C\n" +
 	"\tGetBattle\x12\x1b.battle.v1.GetBattleRequest\x1a\x19.battle.v1.GetBattleReply\x12R\n" +
 	"\x0eListRiskEvents\x12 .battle.v1.ListRiskEventsRequest\x1a\x1e.battle.v1.ListRiskEventsReplyB%Z#ngame/api/gen/go/battle/v1;battlev1b\x06proto3"
@@ -839,34 +983,37 @@ func file_battle_v1_battle_proto_rawDescGZIP() []byte {
 	return file_battle_v1_battle_proto_rawDescData
 }
 
-var file_battle_v1_battle_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_battle_v1_battle_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_battle_v1_battle_proto_goTypes = []any{
 	(*StartRequest)(nil),          // 0: battle.v1.StartRequest
-	(*StartReply)(nil),            // 1: battle.v1.StartReply
-	(*Action)(nil),                // 2: battle.v1.Action
-	(*Result)(nil),                // 3: battle.v1.Result
-	(*SettleRequest)(nil),         // 4: battle.v1.SettleRequest
-	(*SettleReply)(nil),           // 5: battle.v1.SettleReply
-	(*GetBattleRequest)(nil),      // 6: battle.v1.GetBattleRequest
-	(*GetBattleReply)(nil),        // 7: battle.v1.GetBattleReply
-	(*ListRiskEventsRequest)(nil), // 8: battle.v1.ListRiskEventsRequest
-	(*RiskEventInfo)(nil),         // 9: battle.v1.RiskEventInfo
-	(*ListRiskEventsReply)(nil),   // 10: battle.v1.ListRiskEventsReply
+	(*StartArenaRequest)(nil),     // 1: battle.v1.StartArenaRequest
+	(*StartReply)(nil),            // 2: battle.v1.StartReply
+	(*Action)(nil),                // 3: battle.v1.Action
+	(*Result)(nil),                // 4: battle.v1.Result
+	(*SettleRequest)(nil),         // 5: battle.v1.SettleRequest
+	(*SettleReply)(nil),           // 6: battle.v1.SettleReply
+	(*GetBattleRequest)(nil),      // 7: battle.v1.GetBattleRequest
+	(*GetBattleReply)(nil),        // 8: battle.v1.GetBattleReply
+	(*ListRiskEventsRequest)(nil), // 9: battle.v1.ListRiskEventsRequest
+	(*RiskEventInfo)(nil),         // 10: battle.v1.RiskEventInfo
+	(*ListRiskEventsReply)(nil),   // 11: battle.v1.ListRiskEventsReply
 }
 var file_battle_v1_battle_proto_depIdxs = []int32{
-	2,  // 0: battle.v1.SettleRequest.actions:type_name -> battle.v1.Action
-	3,  // 1: battle.v1.SettleRequest.claimed_result:type_name -> battle.v1.Result
-	9,  // 2: battle.v1.ListRiskEventsReply.events:type_name -> battle.v1.RiskEventInfo
+	3,  // 0: battle.v1.SettleRequest.actions:type_name -> battle.v1.Action
+	4,  // 1: battle.v1.SettleRequest.claimed_result:type_name -> battle.v1.Result
+	10, // 2: battle.v1.ListRiskEventsReply.events:type_name -> battle.v1.RiskEventInfo
 	0,  // 3: battle.v1.Battle.Start:input_type -> battle.v1.StartRequest
-	4,  // 4: battle.v1.Battle.Settle:input_type -> battle.v1.SettleRequest
-	6,  // 5: battle.v1.Battle.GetBattle:input_type -> battle.v1.GetBattleRequest
-	8,  // 6: battle.v1.Battle.ListRiskEvents:input_type -> battle.v1.ListRiskEventsRequest
-	1,  // 7: battle.v1.Battle.Start:output_type -> battle.v1.StartReply
-	5,  // 8: battle.v1.Battle.Settle:output_type -> battle.v1.SettleReply
-	7,  // 9: battle.v1.Battle.GetBattle:output_type -> battle.v1.GetBattleReply
-	10, // 10: battle.v1.Battle.ListRiskEvents:output_type -> battle.v1.ListRiskEventsReply
-	7,  // [7:11] is the sub-list for method output_type
-	3,  // [3:7] is the sub-list for method input_type
+	1,  // 4: battle.v1.Battle.StartArena:input_type -> battle.v1.StartArenaRequest
+	5,  // 5: battle.v1.Battle.Settle:input_type -> battle.v1.SettleRequest
+	7,  // 6: battle.v1.Battle.GetBattle:input_type -> battle.v1.GetBattleRequest
+	9,  // 7: battle.v1.Battle.ListRiskEvents:input_type -> battle.v1.ListRiskEventsRequest
+	2,  // 8: battle.v1.Battle.Start:output_type -> battle.v1.StartReply
+	2,  // 9: battle.v1.Battle.StartArena:output_type -> battle.v1.StartReply
+	6,  // 10: battle.v1.Battle.Settle:output_type -> battle.v1.SettleReply
+	8,  // 11: battle.v1.Battle.GetBattle:output_type -> battle.v1.GetBattleReply
+	11, // 12: battle.v1.Battle.ListRiskEvents:output_type -> battle.v1.ListRiskEventsReply
+	8,  // [8:13] is the sub-list for method output_type
+	3,  // [3:8] is the sub-list for method input_type
 	3,  // [3:3] is the sub-list for extension type_name
 	3,  // [3:3] is the sub-list for extension extendee
 	0,  // [0:3] is the sub-list for field type_name
@@ -883,7 +1030,7 @@ func file_battle_v1_battle_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_battle_v1_battle_proto_rawDesc), len(file_battle_v1_battle_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

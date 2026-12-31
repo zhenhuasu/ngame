@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	Battle_Start_FullMethodName          = "/battle.v1.Battle/Start"
+	Battle_StartArena_FullMethodName     = "/battle.v1.Battle/StartArena"
 	Battle_Settle_FullMethodName         = "/battle.v1.Battle/Settle"
 	Battle_GetBattle_FullMethodName      = "/battle.v1.Battle/GetBattle"
 	Battle_ListRiskEvents_FullMethodName = "/battle.v1.Battle/ListRiskEvents"
@@ -32,6 +33,8 @@ const (
 // Battle 负责开局下发 seed/配置、战斗态管理与结算重放校验。
 type BattleClient interface {
 	Start(ctx context.Context, in *StartRequest, opts ...grpc.CallOption) (*StartReply, error)
+	// StartArena 由 arena 服务调用：锁定竞技场有效配置与 seed，不校验普通关卡解锁。
+	StartArena(ctx context.Context, in *StartArenaRequest, opts ...grpc.CallOption) (*StartReply, error)
 	Settle(ctx context.Context, in *SettleRequest, opts ...grpc.CallOption) (*SettleReply, error)
 	GetBattle(ctx context.Context, in *GetBattleRequest, opts ...grpc.CallOption) (*GetBattleReply, error)
 	// ListRiskEvents 供管理端查询风控事件（按玩家过滤，倒序）。
@@ -50,6 +53,16 @@ func (c *battleClient) Start(ctx context.Context, in *StartRequest, opts ...grpc
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(StartReply)
 	err := c.cc.Invoke(ctx, Battle_Start_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *battleClient) StartArena(ctx context.Context, in *StartArenaRequest, opts ...grpc.CallOption) (*StartReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartReply)
+	err := c.cc.Invoke(ctx, Battle_StartArena_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +106,8 @@ func (c *battleClient) ListRiskEvents(ctx context.Context, in *ListRiskEventsReq
 // Battle 负责开局下发 seed/配置、战斗态管理与结算重放校验。
 type BattleServer interface {
 	Start(context.Context, *StartRequest) (*StartReply, error)
+	// StartArena 由 arena 服务调用：锁定竞技场有效配置与 seed，不校验普通关卡解锁。
+	StartArena(context.Context, *StartArenaRequest) (*StartReply, error)
 	Settle(context.Context, *SettleRequest) (*SettleReply, error)
 	GetBattle(context.Context, *GetBattleRequest) (*GetBattleReply, error)
 	// ListRiskEvents 供管理端查询风控事件（按玩家过滤，倒序）。
@@ -109,6 +124,9 @@ type UnimplementedBattleServer struct{}
 
 func (UnimplementedBattleServer) Start(context.Context, *StartRequest) (*StartReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method Start not implemented")
+}
+func (UnimplementedBattleServer) StartArena(context.Context, *StartArenaRequest) (*StartReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method StartArena not implemented")
 }
 func (UnimplementedBattleServer) Settle(context.Context, *SettleRequest) (*SettleReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method Settle not implemented")
@@ -154,6 +172,24 @@ func _Battle_Start_Handler(srv interface{}, ctx context.Context, dec func(interf
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(BattleServer).Start(ctx, req.(*StartRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Battle_StartArena_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartArenaRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BattleServer).StartArena(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Battle_StartArena_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BattleServer).StartArena(ctx, req.(*StartArenaRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -222,6 +258,10 @@ var Battle_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Start",
 			Handler:    _Battle_Start_Handler,
+		},
+		{
+			MethodName: "StartArena",
+			Handler:    _Battle_StartArena_Handler,
 		},
 		{
 			MethodName: "Settle",

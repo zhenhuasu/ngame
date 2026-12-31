@@ -7,6 +7,7 @@ import (
 
 	accountv1 "ngame/api/gen/go/account/v1"
 	adminv1 "ngame/api/gen/go/admin/v1"
+	arenav1 "ngame/api/gen/go/arena/v1"
 	battlev1 "ngame/api/gen/go/battle/v1"
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
@@ -38,6 +39,7 @@ type Clients struct {
 	Wallet    walletv1.WalletClient
 	Shop      shopv1.ShopClient
 	Social    socialv1.SocialClient
+	Arena     arenav1.ArenaClient
 
 	conns []*grpc.ClientConn
 }
@@ -117,6 +119,10 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 	if err != nil {
 		return nil, err
 	}
+	arenaConn, err := mustDial("arena")
+	if err != nil {
+		return nil, err
+	}
 
 	return &Clients{
 		Account:   accountv1.NewAccountClient(accConn),
@@ -132,6 +138,7 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 		Wallet:    walletv1.NewWalletClient(walletConn),
 		Shop:      shopv1.NewShopClient(shopConn),
 		Social:    socialv1.NewSocialClient(socialConn),
+		Arena:     arenav1.NewArenaClient(arenaConn),
 		conns:     conns,
 	}, nil
 }

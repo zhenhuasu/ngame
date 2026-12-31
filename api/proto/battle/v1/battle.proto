@@ -7,6 +7,8 @@ option go_package = "ngame/api/gen/go/battle/v1;battlev1";
 // Battle 负责开局下发 seed/配置、战斗态管理与结算重放校验。
 service Battle {
   rpc Start(StartRequest) returns (StartReply);
+  // StartArena 由 arena 服务调用：锁定竞技场有效配置与 seed，不校验普通关卡解锁。
+  rpc StartArena(StartArenaRequest) returns (StartReply);
   rpc Settle(SettleRequest) returns (SettleReply);
   rpc GetBattle(GetBattleRequest) returns (GetBattleReply);
   // ListRiskEvents 供管理端查询风控事件（按玩家过滤，倒序）。
@@ -21,6 +23,17 @@ message StartRequest {
   // boss_id/challenge_id 仅在 Boss 挑战开局时携带，会随战斗态保存并在结算事件中回传。
   string boss_id = 4;
   string challenge_id = 5;
+}
+
+// StartArenaRequest 是竞技场挑战开局请求：配置与 seed 由 arena 服务生成并锁定，
+// 有效配置包含防守方版本化阵容快照，battle 结算时强制完整重放并发布专用事件。
+message StartArenaRequest {
+  int64 player_id = 1;
+  int64 arena_challenge_id = 2;
+  int64 defender_id = 3;
+  uint64 seed = 4;
+  int32 config_version = 5;
+  string config_json = 6;
 }
 
 message StartReply {
@@ -52,6 +65,9 @@ message Result {
   int64 base_hp = 5;
   int32 ticks = 6;
   int64 gold = 7;
+  // 竞技场统计字段；普通战斗保持 0。
+  int32 destroyed_towers = 8;
+  int64 defense_base_hp = 9;
 }
 
 message SettleRequest {
@@ -65,6 +81,10 @@ message SettleReply {
   bool verified = 1;
   int32 stars = 2;
   string reason = 3;
+  // 竞技场结算返回给客户端展示的结果摘要；普通战斗保持零值。
+  int32 destroyed_towers = 4;
+  int64 defense_base_hp = 5;
+  bool won = 6;
 }
 
 message GetBattleRequest {

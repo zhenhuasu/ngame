@@ -1,0 +1,257 @@
+syntax = "proto3";
+
+package arena.v1;
+
+option go_package = "ngame/api/gen/go/arena/v1;arenav1";
+
+// Arena 提供异步竞技场（真实阵容攻防）：防守阵容版本化快照、挑战开局、
+// 积分排行、战报查询与管理端赛季运营。
+//
+// 竞技场战斗由 battle 服务强制重放校验并通过 arena.challenge_settled 事件
+// 异步回传结果；arena 服务消费事件完成积分/战报/排行更新，保证幂等。
+service Arena {
+  // GetStatus 返回当前赛季、玩家积分排名、每日次数与当前防守。
+  rpc GetStatus(GetStatusRequest) returns (GetStatusReply);
+  // GetDefense 查询玩家当前赛季生效的防守阵容快照。
+  rpc GetDefense(GetDefenseRequest) returns (ArenaDefense);
+  // SaveDefense 保存新的防守阵容版本（塔等级以服务端库存为准）。
+  rpc SaveDefense(SaveDefenseRequest) returns (ArenaDefense);
+  // ListOpponents 按积分排名返回可挑战的对手及防守摘要。
+  rpc ListOpponents(ListOpponentsRequest) returns (ListOpponentsReply);
+  // StartChallenge 扣减每日次数并创建竞技场战斗（返回 seed 与有效配置）。
+  rpc StartChallenge(StartChallengeRequest) returns (StartChallengeReply);
+  // GetChallenge 查询单场挑战结果与回放摘要。
+  rpc GetChallenge(GetChallengeRequest) returns (ArenaChallenge);
+  // ListReports 查询玩家作为进攻方/防守方的战报列表。
+  rpc ListReports(ListReportsRequest) returns (ListReportsReply);
+  // GetRank 查询赛季积分排行榜与玩家自身排名。
+  rpc GetRank(GetRankRequest) returns (GetRankReply);
+
+  // 管理端赛季管理：写操作必须携带真实 operator_id 并二次校验权限、记录审计。
+  rpc AdminCreateSeason(AdminCreateSeasonRequest) returns (ArenaSeason);
+  rpc AdminUpdateSeasonStatus(AdminUpdateSeasonStatusRequest) returns (ArenaSeason);
+  rpc AdminSettleSeason(AdminSettleSeasonRequest) returns (AdminSettleSeasonReply);
+  rpc AdminListSeasons(AdminListSeasonsRequest) returns (AdminListSeasonsReply);
+}
+
+// ArenaSeason 是赛季配置，包含积分规则、每日次数与名次奖励规则。
+message ArenaSeason {
+  int64 season_id = 1;
+  string name = 2;
+  int64 start_at = 3;
+  int64 end_at = 4;
+  string status = 5;
+  int32 stage_id = 6;
+  int32 daily_challenges = 7;
+  int32 win_points = 8;
+  int32 lose_points = 9;
+  int32 defense_win_points = 10;
+  int32 defense_daily_cap = 11;
+  string reward_rules_json = 12;
+  int32 top_n = 13;
+  int64 settled_at = 14;
+}
+
+// DefenseTower 是防守阵容中的一座塔：塔等级由服务端按库存真实数据填充。
+message DefenseTower {
+  int32 slot_id = 1;
+  int32 tower_id = 2;
+  int32 level = 3;
+}
+
+// ArenaDefense 是某赛季下版本化的防守阵容快照。
+message ArenaDefense {
+  int64 player_id = 1;
+  int64 season_id = 2;
+  int32 version = 3;
+  int32 stage_id = 4;
+  repeated DefenseTower towers = 5;
+  repeated int32 skill_ids = 6;
+  int64 updated_at = 7;
+}
+
+// RatingInfo 是玩家在赛季中的积分与胜负统计。
+message RatingInfo {
+  int64 player_id = 1;
+  int64 season_id = 2;
+  int32 rating = 3;
+  int32 wins = 4;
+  int32 losses = 5;
+  int32 defense_wins = 6;
+  int32 defense_losses = 7;
+  int32 rank = 8;
+}
+
+message GetStatusRequest {
+  int64 player_id = 1;
+  // season_id=0 表示当前生效赛季。
+  int64 season_id = 2;
+}
+
+message GetStatusReply {
+  ArenaSeason season = 1;
+  RatingInfo rating = 2;
+  int32 challenges_used = 3;
+  int32 challenges_left = 4;
+  ArenaDefense defense = 5;
+}
+
+message GetDefenseRequest {
+  int64 player_id = 1;
+  int64 season_id = 2;
+}
+
+message SaveDefenseRequest {
+  int64 player_id = 1;
+  int64 season_id = 2;
+  int32 stage_id = 3;
+  repeated DefenseTower towers = 4;
+  repeated int32 skill_ids = 5;
+}
+
+message OpponentInfo {
+  int64 player_id = 1;
+  string nickname = 2;
+  int32 rating = 3;
+  int32 rank = 4;
+  int32 defense_version = 5;
+  int32 stage_id = 6;
+  repeated DefenseTower towers = 7;
+  repeated int32 skill_ids = 8;
+}
+
+message ListOpponentsRequest {
+  int64 player_id = 1;
+  int64 season_id = 2;
+  int32 limit = 3;
+}
+
+message ListOpponentsReply {
+  int64 season_id = 1;
+  repeated OpponentInfo opponents = 2;
+}
+
+message StartChallengeRequest {
+  int64 player_id = 1;
+  int64 opponent_id = 2;
+  int64 season_id = 3;
+}
+
+message ArenaChallenge {
+  int64 challenge_id = 1;
+  int64 season_id = 2;
+  int64 attacker_id = 3;
+  int64 defender_id = 4;
+  int32 defense_version = 5;
+  int32 stage_id = 6;
+  // status: pending / settled / expired / failed
+  string status = 7;
+  bool attacker_won = 8;
+  uint64 seed = 9;
+  string battle_id = 10;
+  int32 destroyed_towers = 11;
+  int64 defense_base_hp = 12;
+  int32 attacker_rating_delta = 13;
+  int32 defender_rating_delta = 14;
+  string summary = 15;
+  int64 created_at = 16;
+  int64 settled_at = 17;
+}
+
+message StartChallengeReply {
+  int64 challenge_id = 1;
+  string battle_id = 2;
+  uint64 seed = 3;
+  string config_json = 4;
+  int32 config_version = 5;
+  int32 engine_version = 6;
+  ArenaChallenge challenge = 7;
+}
+
+message GetChallengeRequest {
+  int64 player_id = 1;
+  int64 challenge_id = 2;
+}
+
+message ListReportsRequest {
+  int64 player_id = 1;
+  int64 season_id = 2;
+  // role: attacker / defender / 空表示两者都返回
+  string role = 3;
+  int32 limit = 4;
+}
+
+message ListReportsReply {
+  repeated ArenaChallenge reports = 1;
+}
+
+message RankEntry {
+  int64 player_id = 1;
+  int32 rating = 2;
+  int32 rank = 3;
+  int32 wins = 4;
+  int32 losses = 5;
+}
+
+message GetRankRequest {
+  int64 season_id = 1;
+  int32 limit = 2;
+  int64 player_id = 3;
+}
+
+message GetRankReply {
+  int64 season_id = 1;
+  repeated RankEntry entries = 2;
+  int32 self_rank = 3;
+  int32 self_rating = 4;
+}
+
+message AdminCreateSeasonRequest {
+  int64 season_id = 1;
+  string name = 2;
+  int64 start_at = 3;
+  int64 end_at = 4;
+  int32 stage_id = 5;
+  int32 daily_challenges = 6;
+  int32 win_points = 7;
+  int32 lose_points = 8;
+  int32 defense_win_points = 9;
+  int32 defense_daily_cap = 10;
+  string reward_rules_json = 11;
+  int32 top_n = 12;
+  string operator = 13;
+  int64 operator_id = 14;
+  string request_id = 15;
+}
+
+message AdminUpdateSeasonStatusRequest {
+  int64 season_id = 1;
+  string status = 2;
+  string operator = 3;
+  int64 operator_id = 4;
+  string request_id = 5;
+}
+
+message AdminSettleSeasonRequest {
+  int64 season_id = 1;
+  string operator = 2;
+  int64 operator_id = 3;
+  string request_id = 4;
+}
+
+message AdminSettleSeasonReply {
+  bool ok = 1;
+  int32 rewarded = 2;
+  int32 snapshot_rows = 3;
+  string reason = 4;
+}
+
+message AdminListSeasonsRequest {
+  bool active_only = 1;
+  string operator = 2;
+  int64 operator_id = 3;
+}
+
+message AdminListSeasonsReply {
+  repeated ArenaSeason seasons = 1;
+}

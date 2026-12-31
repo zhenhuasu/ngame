@@ -272,7 +272,15 @@
         "boss_damage": {},
         "boss_challenge": {},
         "boss_reward": {},
-        "assist_usage": {}
+        "assist_usage": {},
+        "arena_season": {},
+        "arena_defense": {},
+        "arena_challenge": {},
+        "arena_daily_counter": {},
+        "arena_player_rating": {},
+        "arena_rating_log": {},
+        "arena_season_reward": {},
+        "arena_season_snapshot": {}
       }
     }
   }

@@ -10,6 +10,7 @@ import (
 
 	accountv1 "ngame/api/gen/go/account/v1"
 	adminv1 "ngame/api/gen/go/admin/v1"
+	arenav1 "ngame/api/gen/go/arena/v1"
 	battlev1 "ngame/api/gen/go/battle/v1"
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
@@ -44,6 +45,7 @@ type Handlers struct {
 	Wallet    walletv1.WalletClient
 	Shop      shopv1.ShopClient
 	Social    socialv1.SocialClient
+	Arena     arenav1.ArenaClient
 	Risk      config.RiskConfig
 	// Session 为可选的会话版本校验器；启用时登出后需清理其本地/Redis 缓存。
 	Session *session.Validator
@@ -69,6 +71,7 @@ func New(c *client.Clients, riskCfg config.RiskConfig, sessionValidator *session
 		Wallet:    c.Wallet,
 		Shop:      c.Shop,
 		Social:    c.Social,
+		Arena:     c.Arena,
 		Risk:      riskCfg,
 		Session:   sessionValidator,
 		Logger:    logger,

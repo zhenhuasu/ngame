@@ -246,6 +246,11 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 		admin.DELETE("/social/chat/messages/:message_id", requirePerm("social:write"), h.AdminDeleteChatMessage)
 		admin.GET("/social/chat/reports", requirePerm("social:read"), h.AdminListChatReports)
 		admin.POST("/social/chat/reports/:report_id/resolve", requirePerm("social:write"), h.AdminResolveChatReport)
+		// 阶段三异步竞技场：赛季创建、启停、结算与列表（写操作二次鉴权并记录审计）
+		admin.GET("/arena/seasons", requirePerm("ops:read"), h.AdminListArenaSeasons)
+		admin.POST("/arena/seasons", requirePerm("ops:write"), h.AdminCreateArenaSeason)
+		admin.POST("/arena/seasons/:season_id/status", requirePerm("ops:write"), h.AdminUpdateArenaSeasonStatus)
+		admin.POST("/arena/seasons/:season_id/settle", requirePerm("ops:write"), h.AdminSettleArenaSeason)
 	}
 
 	// 需要登录的接口：启用会话版本校验时在 JWT 解析后比对账号当前版本/封禁状态
@@ -344,6 +349,17 @@ func New(h *handler.Handlers, cfg *config.Config, logger *zap.Logger, limiter *r
 	bosses.GET("/:boss_id", h.GetBoss)
 	bosses.GET("/:boss_id/rank", h.ListBossRank)
 	bosses.POST("/:boss_id/challenge", h.StartBossChallenge)
+
+	// 阶段三异步竞技场：真实阵容攻防、赛季积分与战报，按功能开关灰度。
+	arena := sec.Group("/arena", requireFlag("arena.pvp"))
+	arena.GET("/status", h.GetArenaStatus)
+	arena.GET("/defense", h.GetArenaDefense)
+	arena.POST("/defense", h.SaveArenaDefense)
+	arena.GET("/opponents", h.ListArenaOpponents)
+	arena.POST("/challenges", h.StartArenaChallenge)
+	arena.GET("/challenges/:challenge_id", h.GetArenaChallenge)
+	arena.GET("/reports", h.ListArenaReports)
+	arena.GET("/rank", h.GetArenaRank)
 
 	return r
 }

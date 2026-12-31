@@ -32,6 +32,9 @@ type Enemy struct {
 	SlowRemaining int32
 	StunRemaining int32
 	FreezeRemain  int32
+
+	// AttackCooldown 仅竞技场进攻单位使用：攻击防守塔后的剩余冷却 tick。
+	AttackCooldown int32
 }
 
 // Tower 是运行时的防御塔实例。
@@ -97,6 +100,12 @@ type Simulation struct {
 
 	done bool
 	won  bool
+
+	// 竞技场模式运行时状态；非 arena 模式保持零值，不影响旧模式重放。
+	arenaTowers      []*arenaTower
+	arenaUnitCD      []int32
+	arenaDefReady    []int32
+	arenaDeployReady int32
 }
 
 // New 构造一局模拟。配置应已通过 Validate。
@@ -114,6 +123,9 @@ func New(seed uint64, cfg Config) *Simulation {
 		s.skillIndex[cfg.Skills[i].ID] = i
 	}
 	s.paths = buildPaths(cfg.effectivePaths())
+	if normalizeMode(cfg.Mode) == ModeArena {
+		s.initArena()
+	}
 	if normalizeMode(cfg.Mode) == ModeEndless {
 		// 无尽模式波次在运行时生成，忽略静态 Waves。
 		s.waves = make([]runtimeWave, 0, 8)
@@ -143,6 +155,10 @@ func (s *Simulation) Step() {
 	if s.done {
 		return
 	}
+	if normalizeMode(s.cfg.Mode) == ModeArena {
+		s.stepArena()
+		return
+	}
 	s.applyActions()
 	s.spawnWaves()
 	s.moveEnemies()
@@ -161,6 +177,15 @@ func (s *Simulation) applyActions() {
 }
 
 func (s *Simulation) applyAction(a Action) {
+	if normalizeMode(s.cfg.Mode) == ModeArena {
+		switch a.Type {
+		case ActionDeploy:
+			s.arenaDeploy(a)
+		case ActionSkill:
+			s.arenaCastAttackerSkill(a)
+		}
+		return
+	}
 	switch a.Type {
 	case ActionBuild:
 		s.build(a.SlotID, a.Param)
@@ -285,7 +310,7 @@ func (s *Simulation) checkEnd() {
 
 // Result 返回当前结算结果。
 func (s *Simulation) Result() Result {
-	return Result{
+	res := Result{
 		Won:    s.won,
 		Stars:  s.calcStars(),
 		Killed: s.killed,
@@ -294,10 +319,32 @@ func (s *Simulation) Result() Result {
 		Ticks:  s.tick,
 		Gold:   s.gold,
 	}
+	if normalizeMode(s.cfg.Mode) == ModeArena {
+		res.DestroyedTowers = s.arenaDestroyedTowers()
+		res.DefenseBaseHP = s.baseHP
+	}
+	return res
+}
+
+// arenaDestroyedTowers 统计被摧毁且血量归零的防守塔数量。
+func (s *Simulation) arenaDestroyedTowers() int32 {
+	var n int32
+	for _, t := range s.arenaTowers {
+		if !t.Alive && t.HP <= 0 {
+			n++
+		}
+	}
+	return n
 }
 
 // calcStars 依据基地剩余血量比例计算星级。
 func (s *Simulation) calcStars() int32 {
+	if normalizeMode(s.cfg.Mode) == ModeArena {
+		if s.won {
+			return 3
+		}
+		return 0
+	}
 	if !s.won {
 		return 0
 	}

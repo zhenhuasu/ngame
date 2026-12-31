@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -258,6 +259,72 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 	}, nil
 }
 
+// StartArena 为竞技场挑战锁定服务端生成的 seed 与有效配置并创建战斗态。
+//
+// 与普通 Start 不同：不校验普通关卡解锁、不读取关卡配置版本，配置由 arena 服务
+// 校验防守阵容与塔等级后生成并完整存入战斗态；结算时必须强制完整重放。
+func (s *Service) StartArena(ctx context.Context, req *battlev1.StartArenaRequest) (*battlev1.StartReply, error) {
+	if req.GetPlayerId() <= 0 || req.GetArenaChallengeId() <= 0 || req.GetConfigJson() == "" {
+		return nil, status.Error(codes.InvalidArgument, "player_id, arena_challenge_id and config_json required")
+	}
+	var ec engine.Config
+	if err := json.Unmarshal([]byte(req.GetConfigJson()), &ec); err != nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid arena config")
+	}
+	if normalizeMode(ec.Mode) != engine.ModeArena {
+		return nil, status.Error(codes.InvalidArgument, "config mode must be arena")
+	}
+	engineVersion := engine.NormalizeEngineVersion(ec.EngineVersion)
+	ec.EngineVersion = engineVersion
+	if err := ec.Validate(); err != nil {
+		s.logger.Warn("invalid arena config", zap.Error(err))
+		return nil, status.Error(codes.InvalidArgument, "invalid arena config")
+	}
+	configJSON, err := json.Marshal(ec)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "marshal arena config failed")
+	}
+	battleID := strconv.FormatInt(s.ids.Next(), 10)
+	st := &state.BattleState{
+		BattleID:         battleID,
+		PlayerID:         req.GetPlayerId(),
+		StageID:          0,
+		Seed:             req.GetSeed(),
+		ConfigVersion:    req.GetConfigVersion(),
+		EngineVersion:    engineVersion,
+		ArenaChallengeID: req.GetArenaChallengeId(),
+		DefenderID:       req.GetDefenderId(),
+		ArenaConfigJSON:  string(configJSON),
+		Status:           state.StatusPending,
+		StartAt:          time.Now().Unix(),
+	}
+	if err := s.store.Save(ctx, st, s.battleTTL()); err != nil {
+		s.logger.Error("save arena battle state", zap.Error(err))
+		return nil, status.Error(codes.Internal, "save battle state failed")
+	}
+	return &battlev1.StartReply{
+		BattleId:      battleID,
+		Seed:          req.GetSeed(),
+		ConfigVersion: req.GetConfigVersion(),
+		ConfigJson:    string(configJSON),
+		EngineVersion: engineVersion,
+	}, nil
+}
+
+// normalizeMode 归一化模式字符串，避免空值与大小写差异影响竞技场判断。
+func normalizeMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case engine.ModeArena:
+		return engine.ModeArena
+	case engine.ModeEndless:
+		return engine.ModeEndless
+	case engine.ModeChallenge:
+		return engine.ModeChallenge
+	default:
+		return engine.ModeNormal
+	}
+}
+
 // checkUnlock 调用 player 服务校验关卡是否解锁。
 // player 客户端为空（单测场景）时直接放行；调用失败由 Start 按 strict_unlock 决定是否降级。
 func (s *Service) checkUnlock(ctx context.Context, playerID int64, stageID int32) (bool, error) {
@@ -406,38 +473,55 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 			map[string]any{"elapsed_seconds": elapsed, "min": minDur, "max": maxDur})
 	}
 
-	// 按开局锁定的基础版本 + 塔等级快照重建有效配置，避免配置热更新导致重放结果不一致
-	baseVersion := st.BaseConfigVersion
-	if baseVersion <= 0 {
-		baseVersion = st.ConfigVersion
-	}
-	stage, err := s.getStageConfig(ctx, st.StageID, baseVersion)
-	if err != nil {
-		s.logger.Error("load stage config for settle",
-			zap.Int32("stage_id", st.StageID),
-			zap.Int32("version", baseVersion),
-			zap.Error(err))
-		return nil, status.Error(codes.Internal, "load battle config failed")
-	}
+	isArena := st.ArenaChallengeID > 0
 	var ec engine.Config
-	if err := json.Unmarshal([]byte(stage.GetConfigJson()), &ec); err != nil {
-		return nil, status.Error(codes.Internal, "invalid battle config")
-	}
-	// 按战斗态快照锁定引擎规则版本：旧战斗态无该字段时回退到配置自身版本（零值=1）。
-	engineVersion, err := resolveEngineVersion(st.EngineVersion, ec.EngineVersion)
-	if err != nil {
-		s.logger.Error("unsupported battle engine version",
-			zap.String("battle_id", st.BattleID),
-			zap.Int32("engine_version", st.EngineVersion),
-			zap.Error(err))
-		return nil, status.Error(codes.Internal, "unsupported engine version")
-	}
-	ec.EngineVersion = engineVersion
-	ec = s.buildEffectiveConfig(ctx, ec, st.TowerLevels)
-	if err := ec.Validate(); err != nil {
-		s.logger.Error("invalid battle effective config",
-			zap.String("battle_id", st.BattleID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "invalid battle config")
+	var engineVersion int32
+	if isArena {
+		// 竞技场配置由 arena 服务在开局时锁定并完整存入战斗态，结算不得回查可热更新的关卡配置。
+		if err := json.Unmarshal([]byte(st.ArenaConfigJSON), &ec); err != nil {
+			return nil, status.Error(codes.Internal, "invalid arena battle config")
+		}
+		engineVersion, err = resolveEngineVersion(st.EngineVersion, ec.EngineVersion)
+		if err != nil {
+			return nil, status.Error(codes.Internal, "unsupported engine version")
+		}
+		ec.EngineVersion = engineVersion
+		if err := ec.Validate(); err != nil {
+			return nil, status.Error(codes.Internal, "invalid arena battle config")
+		}
+	} else {
+		// 按开局锁定的基础版本 + 塔等级快照重建有效配置，避免配置热更新导致重放结果不一致
+		baseVersion := st.BaseConfigVersion
+		if baseVersion <= 0 {
+			baseVersion = st.ConfigVersion
+		}
+		stage, err := s.getStageConfig(ctx, st.StageID, baseVersion)
+		if err != nil {
+			s.logger.Error("load stage config for settle",
+				zap.Int32("stage_id", st.StageID),
+				zap.Int32("version", baseVersion),
+				zap.Error(err))
+			return nil, status.Error(codes.Internal, "load battle config failed")
+		}
+		if err := json.Unmarshal([]byte(stage.GetConfigJson()), &ec); err != nil {
+			return nil, status.Error(codes.Internal, "invalid battle config")
+		}
+		// 按战斗态快照锁定引擎规则版本：旧战斗态无该字段时回退到配置自身版本（零值=1）。
+		engineVersion, err = resolveEngineVersion(st.EngineVersion, ec.EngineVersion)
+		if err != nil {
+			s.logger.Error("unsupported battle engine version",
+				zap.String("battle_id", st.BattleID),
+				zap.Int32("engine_version", st.EngineVersion),
+				zap.Error(err))
+			return nil, status.Error(codes.Internal, "unsupported engine version")
+		}
+		ec.EngineVersion = engineVersion
+		ec = s.buildEffectiveConfig(ctx, ec, st.TowerLevels)
+		if err := ec.Validate(); err != nil {
+			s.logger.Error("invalid battle effective config",
+				zap.String("battle_id", st.BattleID), zap.Error(err))
+			return nil, status.Error(codes.Internal, "invalid battle config")
+		}
 	}
 
 	actions := make([]engine.Action, 0, len(req.GetActions()))
@@ -462,6 +546,11 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 
 	mode, rate := s.resolveMode(ctx)
 	decision := verify.Decide(mode, st.BattleID, rate)
+	if isArena {
+		// 竞技场涉及积分与排名，禁止抽样/规则校验降级，始终完整重放。
+		mode = verify.ModeFull
+		decision = verify.Decision{Mode: verify.ModeFull, Replay: true}
+	}
 
 	var actual engine.Result
 	if decision.Replay {
@@ -499,6 +588,18 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 	metrics.BattleSettleTotal.WithLabelValues(string(mode), "verified").Inc()
 	s.saveRecord(ctx, st, actions, actual, true, string(mode))
 
+	if isArena {
+		// 竞技场走专用事件，不发布普通 battle.settled，避免触发关卡奖励/任务/普通榜单。
+		s.publishArenaSettled(ctx, st, actual, true, "")
+		return &battlev1.SettleReply{
+			Verified:        true,
+			Stars:           actual.Stars,
+			DestroyedTowers: actual.DestroyedTowers,
+			DefenseBaseHp:   actual.DefenseBaseHP,
+			Won:             actual.Won,
+		}, nil
+	}
+
 	// 奖励由结算结果派生；异步消费者负责实际入账
 	evt := event.BattleSettled{
 		EventID:     "battle:settled:" + st.BattleID,
@@ -526,6 +627,31 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 	s.publishSettled(ctx, evt)
 
 	return &battlev1.SettleReply{Verified: true, Stars: actual.Stars}, nil
+}
+
+// publishArenaSettled 发布竞技场专用结算事件，由 arena 异步更新积分/战报/排行。
+func (s *Service) publishArenaSettled(ctx context.Context, st *state.BattleState, actual engine.Result, verified bool, reason string) {
+	evt := event.ArenaChallengeSettled{
+		EventID:         "arena:challenge_settled:" + st.BattleID,
+		ChallengeID:     st.ArenaChallengeID,
+		BattleID:        st.BattleID,
+		AttackerID:      st.PlayerID,
+		DefenderID:      st.DefenderID,
+		Verified:        verified,
+		Reason:          reason,
+		Won:             actual.Won,
+		Stars:           actual.Stars,
+		DestroyedTowers: actual.DestroyedTowers,
+		DefenseBaseHP:   actual.DefenseBaseHP,
+		Ticks:           actual.Ticks,
+		Gold:            actual.Gold,
+	}
+	payload, err := json.Marshal(evt)
+	if err != nil {
+		s.logger.Error("marshal arena.challenge_settled", zap.String("battle_id", st.BattleID), zap.Error(err))
+		return
+	}
+	s.enqueueEvent(ctx, event.SubjectArenaChallengeSettled, strconv.FormatInt(evt.AttackerID, 10), payload)
 }
 
 // publishSettled 把结算事件写入 outbox，由后台 relay 至少一次投递。
@@ -685,6 +811,10 @@ func (s *Service) reject(
 		detail[k] = v
 	}
 	s.recordRisk(ctx, st, eventType, severity, detail)
+	if st.ArenaChallengeID > 0 {
+		// 校验拒绝同样通知 arena 收敛挑战状态（不计积分、不退款），避免挑战永久 pending。
+		s.publishArenaSettled(ctx, st, engine.Result{}, false, reason)
+	}
 	return &battlev1.SettleReply{Verified: false, Reason: reason}, nil
 }
 
@@ -807,12 +937,14 @@ func resultFromPB(r *battlev1.Result) engine.Result {
 		return engine.Result{}
 	}
 	return engine.Result{
-		Won:    r.GetWon(),
-		Stars:  r.GetStars(),
-		Killed: r.GetKilled(),
-		Leaked: r.GetLeaked(),
-		BaseHP: r.GetBaseHp(),
-		Ticks:  r.GetTicks(),
-		Gold:   r.GetGold(),
+		Won:             r.GetWon(),
+		Stars:           r.GetStars(),
+		Killed:          r.GetKilled(),
+		Leaked:          r.GetLeaked(),
+		BaseHP:          r.GetBaseHp(),
+		Ticks:           r.GetTicks(),
+		Gold:            r.GetGold(),
+		DestroyedTowers: r.GetDestroyedTowers(),
+		DefenseBaseHP:   r.GetDefenseBaseHp(),
 	}
 }

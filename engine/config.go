@@ -37,6 +37,7 @@ const (
 	ModeNormal    = "normal"
 	ModeEndless   = "endless"
 	ModeChallenge = "challenge"
+	ModeArena     = "arena"
 )
 
 // 技能目标模式。空值按 point 处理。
@@ -173,6 +174,8 @@ type Config struct {
 	Enemies       []EnemyConfig `json:"enemies"`
 	Waves         []WaveConfig  `json:"waves"`
 	Skills        []SkillConfig `json:"skills,omitempty"`
+	// Arena 是异步竞技场附加配置，仅 Mode=arena 时生效；零值保持旧模式不变。
+	Arena *ArenaConfig `json:"arena,omitempty"`
 
 	// 无尽模式参数：波次由 seed、波次号与成长系数确定性生成，零值使用默认值。
 	EndlessBaseCount          int32 `json:"endless_base_count,omitempty"`

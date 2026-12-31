@@ -7,6 +7,7 @@ const (
 	ActionSell     int32 = 3 // 出售建造点上的塔
 	ActionSkill    int32 = 4 // 释放主动技能：Param 为技能 ID，目标由 SlotID/TargetX/TargetY 指定
 	ActionCallWave int32 = 5 // 提前召唤未开始的波次：Param 为波次下标（0 起）
+	ActionDeploy   int32 = 6 // 竞技场部署进攻兵种：Param 为兵种 ID，SlotID 为路径下标
 )
 
 // Action 是玩家的一次操作。Tick 表示在第几个逻辑 tick 执行。
@@ -25,7 +26,7 @@ type Action struct {
 // Valid 判断操作类型是否合法。
 func (a Action) Valid() bool {
 	switch a.Type {
-	case ActionBuild, ActionUpgrade, ActionSell, ActionSkill, ActionCallWave:
+	case ActionBuild, ActionUpgrade, ActionSell, ActionSkill, ActionCallWave, ActionDeploy:
 		return true
 	default:
 		return false
@@ -55,6 +56,13 @@ func ValidateActions(actions []Action, maxTick int32) error {
 		case ActionCallWave:
 			if a.Param < 0 {
 				return &ActionError{Index: i, Reason: "invalid wave index"}
+			}
+		case ActionDeploy:
+			if a.Param <= 0 {
+				return &ActionError{Index: i, Reason: "invalid unit id"}
+			}
+			if a.SlotID < 0 {
+				return &ActionError{Index: i, Reason: "invalid path index"}
 			}
 		}
 		last = a.Tick

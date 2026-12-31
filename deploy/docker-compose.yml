@@ -338,6 +338,37 @@ services:
       inventory:
         condition: service_started
 
+  # arena 异步竞技场服务：真实阵容攻防、赛季积分排行与结算发奖；
+  # 业务表统一在 global keyspace，消费 battle 的 arena.challenge_settled 幂等更新积分/战报。
+  arena:
+    build:
+      <<: *default-build
+      args:
+        SERVICE: arena
+    command: ["-config", "/configs/local/arena.yaml"]
+    environment: *common-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      nats:
+        condition: service_started
+      wallet:
+        condition: service_started
+      config:
+        condition: service_started
+      battle:
+        condition: service_started
+      player:
+        condition: service_started
+      admin:
+        condition: service_started
+      inventory:
+        condition: service_started
+
   # wallet 是金币强一致账本；必须与 MySQL 同 Region 部署，保证单分片事务提交
   wallet:
     build:
@@ -375,6 +406,7 @@ services:
       - wallet
       - shop
       - social
+      - arena
 
   # analytics 消费战斗记录/风控事件写入 ClickHouse；本地默认 ClickHouse 关闭
   analytics:

@@ -98,3 +98,14 @@ spec:
   selector:
     matchLabels:
       app: social
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: arena
+  namespace: ngame
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: arena

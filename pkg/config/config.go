@@ -261,6 +261,37 @@ type SocialConfig struct {
 	BossRankSize              int `yaml:"boss_rank_size"`
 }
 
+// ArenaConfig 控制异步竞技场默认积分规则、每日次数、后台结算节奏与反作弊阈值。
+//
+// 积分与次数在赛季创建时固化到 arena_season，这里提供管理端未显式传参时的默认值；
+// 反作弊阈值用于识别异常胜率与短时击破并发布 risk.event，不直接封禁玩家。
+type ArenaConfig struct {
+	// SettlementIntervalSeconds 是后台扫描到期赛季的周期，默认 5 秒。
+	SettlementIntervalSeconds int `yaml:"settlement_interval_seconds"`
+	// SettlementLockTTLSeconds 是赛季结算分布式锁 TTL，默认 30 秒。
+	SettlementLockTTLSeconds int `yaml:"settlement_lock_ttl_seconds"`
+	// 以下为赛季默认参数，与产品默认规则一致：胜 +20 / 败 -10 / 防守成功 +5 每日上限 50。
+	DefaultDailyChallenges     int32 `yaml:"default_daily_challenges"`
+	DefaultWinPoints           int32 `yaml:"default_win_points"`
+	DefaultLosePoints          int32 `yaml:"default_lose_points"`
+	DefaultDefenseWinPoints    int32 `yaml:"default_defense_win_points"`
+	DefaultDefenseDailyCap     int32 `yaml:"default_defense_daily_cap"`
+	InitialRating              int32 `yaml:"initial_rating"`
+	OpponentCount              int32 `yaml:"opponent_count"`
+	LeaderboardSize            int32 `yaml:"leaderboard_size"`
+	TowerHPBase                int64 `yaml:"tower_hp_base"`
+	TowerHPPerLevel            int64 `yaml:"tower_hp_per_level"`
+	DeployCooldownTicks        int32 `yaml:"deploy_cooldown_ticks"`
+	DefenderSkillIntervalTicks int32 `yaml:"defender_skill_interval_ticks"`
+	UnitMaxAlive               int32 `yaml:"unit_max_alive"`
+	UnitAttackIntervalTicks    int32 `yaml:"unit_attack_interval_ticks"`
+	UnitAttackRange            int64 `yaml:"unit_attack_range"`
+	// 反作弊：短时击破（Ticks <= AnomalyFastWinTicks）或样本数达标且胜率超过阈值时告警。
+	AnomalyMinSamples     int32 `yaml:"anomaly_min_samples"`
+	AnomalyWinRatePercent int32 `yaml:"anomaly_win_rate_percent"`
+	AnomalyFastWinTicks   int32 `yaml:"anomaly_fast_win_ticks"`
+}
+
 // PresenceConfig 控制在线心跳与统计聚合。
 //
 // 在线状态落在 Redis 分片 ZSET，聚合任务周期性生成快照；
@@ -412,6 +443,7 @@ type Config struct {
 	Presence          PresenceConfig          `yaml:"presence"`
 	Shop              ShopConfig              `yaml:"shop"`
 	Social            SocialConfig            `yaml:"social"`
+	Arena             ArenaConfig             `yaml:"arena"`
 	Rank              RankConfig              `yaml:"rank"`
 	Admin             AdminConfig             `yaml:"admin"`
 	AccountSecurity   AccountSecurityConfig   `yaml:"account_security"`

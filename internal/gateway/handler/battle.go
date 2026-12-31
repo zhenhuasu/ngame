@@ -67,6 +67,9 @@ type settleResult struct {
 	BaseHP int64 `json:"base_hp"`
 	Ticks  int32 `json:"ticks"`
 	Gold   int64 `json:"gold"`
+	// 竞技场结算摘要字段；普通战斗不传时为 0，不影响既有客户端。
+	DestroyedTowers int32 `json:"destroyed_towers"`
+	DefenseBaseHP   int64 `json:"defense_base_hp"`
 }
 
 type settleBattleReq struct {
@@ -105,6 +108,9 @@ func (h *Handlers) SettleBattle(c *gin.Context) {
 			BaseHp: req.ClaimedResult.BaseHP,
 			Ticks:  req.ClaimedResult.Ticks,
 			Gold:   req.ClaimedResult.Gold,
+			// 竞技场结算需要逐项比对拆塔数与防守基地剩余血量，漏传会导致合法结果被判定不一致。
+			DestroyedTowers: req.ClaimedResult.DestroyedTowers,
+			DefenseBaseHp:   req.ClaimedResult.DefenseBaseHP,
 		},
 	})
 	if err != nil {
@@ -115,7 +121,14 @@ func (h *Handlers) SettleBattle(c *gin.Context) {
 		httpx.Fail(c, errcode.InvalidArgument, "battle verification failed: "+resp.GetReason())
 		return
 	}
-	httpx.OK(c, gin.H{"verified": true, "stars": resp.GetStars()})
+	out := gin.H{"verified": true, "stars": resp.GetStars()}
+	if resp.GetWon() || resp.GetDestroyedTowers() > 0 || resp.GetDefenseBaseHp() > 0 {
+		// 仅竞技场携带战斗摘要，避免给普通战斗接口增加无意义字段。
+		out["won"] = resp.GetWon()
+		out["destroyed_towers"] = resp.GetDestroyedTowers()
+		out["defense_base_hp"] = resp.GetDefenseBaseHp()
+	}
+	httpx.OK(c, out)
 }
 
 // GetBattle 查询战斗状态。

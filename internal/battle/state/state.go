@@ -45,8 +45,13 @@ type BattleState struct {
 	// BossID/ChallengeID 标记 Boss 挑战归属，结算事件回传供 social 计算伤害。
 	BossID      string `json:"boss_id,omitempty"`
 	ChallengeID string `json:"challenge_id,omitempty"`
-	Status      string `json:"status"`
-	StartAt     int64  `json:"start_at"` // 开局 Unix 秒，用于结算时间窗口校验
+	// ArenaChallengeID/DefenderID 标记竞技场挑战归属；ArenaConfigJSON 保存 arena 服务
+	// 锁定的完整有效配置（含防守阵容快照），结算时直接重放，不再依赖关卡配置版本。
+	ArenaChallengeID int64  `json:"arena_challenge_id,omitempty"`
+	DefenderID       int64  `json:"defender_id,omitempty"`
+	ArenaConfigJSON  string `json:"arena_config_json,omitempty"`
+	Status           string `json:"status"`
+	StartAt          int64  `json:"start_at"` // 开局 Unix 秒，用于结算时间窗口校验
 }
 
 // Store 封装战斗态的 Redis 操作。

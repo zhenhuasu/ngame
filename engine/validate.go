@@ -14,6 +14,8 @@ func normalizeMode(mode string) string {
 		return ModeEndless
 	case ModeChallenge:
 		return ModeChallenge
+	case ModeArena:
+		return ModeArena
 	default:
 		return ModeNormal
 	}
@@ -78,7 +80,7 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("engine: unsupported engine_version %d", c.EngineVersion)
 	}
 	mode := strings.ToLower(strings.TrimSpace(c.Mode))
-	if mode != "" && mode != ModeNormal && mode != ModeEndless && mode != ModeChallenge {
+	if mode != "" && mode != ModeNormal && mode != ModeEndless && mode != ModeChallenge && mode != ModeArena {
 		return fmt.Errorf("engine: unsupported mode %q", c.Mode)
 	}
 	if mode == "" {
@@ -249,6 +251,9 @@ func (c *Config) Validate() error {
 		if len(c.Enemies) == 0 {
 			return fmt.Errorf("engine: endless mode requires at least one enemy")
 		}
+	} else if mode == ModeArena {
+		// 竞技场按操作部署兵种，不依赖静态波次；但仍需至少一个可部署兵种，
+		// 具体兵种校验在 validateArenaConfig 中完成。
 	} else if len(c.Waves) == 0 {
 		return fmt.Errorf("engine: waves must not be empty")
 	}
@@ -265,6 +270,11 @@ func (c *Config) Validate() error {
 		}
 		if w.RewardGold < 0 || w.EarlyCallReward < 0 {
 			return fmt.Errorf("engine: wave %d has negative reward", i)
+		}
+	}
+	if mode == ModeArena {
+		if err := validateArenaConfig(c); err != nil {
+			return err
 		}
 	}
 	if mode == ModeEndless {

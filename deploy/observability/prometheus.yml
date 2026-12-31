@@ -26,3 +26,4 @@ scrape_configs:
           - shop:9213
           - admin:9215
           - social:9214
+          - arena:9216

@@ -2578,6 +2578,11 @@ func run(c *client, device string) error {
 		return err
 	}
 
+	// 50-54. 阶段三批次 C：异步竞技场（防守阵容、赛季管理、挑战强制重放、积分战报排行与结算审计）。
+	if err := runArenaSmoke(c, login.PlayerID, gmClient, gmPlayerID); err != nil {
+		return err
+	}
+
 	return nil
 }
 

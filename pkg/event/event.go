@@ -15,6 +15,9 @@ const (
 	SubjectShopPurchased = "shop.purchased"
 	// SubjectPlayerLogin 是账号登录成功事件，用于每日登录任务与登录类活动。
 	SubjectPlayerLogin = "player.login"
+	// SubjectArenaChallengeSettled 是竞技场挑战校验完成后发布的专用事件，
+	// arena 消费它更新积分/战报/排行；与普通 battle.settled 隔离，避免污染关卡奖励与榜单。
+	SubjectArenaChallengeSettled = "arena.challenge_settled"
 )
 
 // PaymentSucceeded 是支付成功事件。mail 订阅它给玩家发放到账邮件。
@@ -106,4 +109,24 @@ type InventoryGrantRequested struct {
 	ItemID   int32  `json:"item_id"`
 	Count    int64  `json:"count"`
 	BizID    string `json:"biz_id"`
+}
+
+// ArenaChallengeSettled 是竞技场挑战结算事件（仅 arena 服务消费）。
+//
+// Verified=false 表示服务端重放/规则校验拒绝，arena 据此把挑战标记为 failed，
+// 不计积分也不发放奖励；Verified=true 时才按 Won 更新双方积分并写入战报。
+type ArenaChallengeSettled struct {
+	EventID         string `json:"event_id,omitempty"`
+	ChallengeID     int64  `json:"challenge_id"`
+	BattleID        string `json:"battle_id"`
+	AttackerID      int64  `json:"attacker_id"`
+	DefenderID      int64  `json:"defender_id"`
+	Verified        bool   `json:"verified"`
+	Reason          string `json:"reason,omitempty"`
+	Won             bool   `json:"won"`
+	Stars           int32  `json:"stars"`
+	DestroyedTowers int32  `json:"destroyed_towers"`
+	DefenseBaseHP   int64  `json:"defense_base_hp"`
+	Ticks           int32  `json:"ticks"`
+	Gold            int64  `json:"gold"`
 }

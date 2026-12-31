@@ -90,6 +90,12 @@ ratelimit:
       limit: 120
       window_seconds: 60
       strategy: "local"
+    # 竞技场挑战与阵容查询按玩家限额；本地令牌桶零 Redis 开销
+    - path_prefix: "/api/v1/arena/"
+      dimension: "player"
+      limit: 120
+      window_seconds: 60
+      strategy: "local"
     # 商店购买按玩家限额，减少刷单/刷限购请求；本地令牌桶零 Redis 开销
     - path_prefix: "/api/v1/shop/"
       dimension: "player"
