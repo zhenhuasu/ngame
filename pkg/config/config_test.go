@@ -120,10 +120,23 @@ mail:
 	if !cfg.Mail.AsyncItemGrant {
 		t.Fatal("async_item_grant should be true")
 	}
-	// 未配置 auto_migrate 时默认开启，保持本地直接运行兼容
+	// 未配置 auto_migrate 时默认关闭，线上 schema 以迁移脚本为唯一真源
 	var def MySQLConfig
-	if !def.AutoMigrateEnabled() {
-		t.Fatal("default auto_migrate should be enabled")
+	if def.AutoMigrateEnabled() {
+		t.Fatal("default auto_migrate should be disabled")
+	}
+	explicitOn := true
+	if !(MySQLConfig{AutoMigrate: &explicitOn}).AutoMigrateEnabled() {
+		t.Fatal("explicit auto_migrate=true should enable AutoMigrate")
+	}
+	// outbox 两阶段默认启用，显式 false 可回滚旧路径
+	var outboxDef OutboxConfig
+	if !outboxDef.TwoPhaseEnabled() {
+		t.Fatal("default outbox two_phase should be enabled")
+	}
+	explicitOff := false
+	if (OutboxConfig{TwoPhase: &explicitOff}).TwoPhaseEnabled() {
+		t.Fatal("explicit two_phase=false should disable two-phase relay")
 	}
 }
 

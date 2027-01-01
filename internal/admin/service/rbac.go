@@ -17,6 +17,7 @@ import (
 	adminv1 "ngame/api/gen/go/admin/v1"
 	"ngame/internal/admin/model"
 	"ngame/internal/admin/repo"
+	"ngame/pkg/grpcx/errs"
 )
 
 // 管理端权限点。网关做路由级权限校验，admin 服务对携带 operator_id 的会话请求做二次校验，
@@ -206,8 +207,7 @@ func (s *Service) authorizeMeta(ctx context.Context, meta *adminv1.AuditMeta, re
 	}
 	user, err := s.repo.GetAdminUserByID(ctx, meta.GetOperatorId())
 	if err != nil {
-		s.logger.Error("load admin for authorize", zap.Int64("admin_id", meta.GetOperatorId()), zap.Error(err))
-		return status.Error(codes.Internal, "authorize failed")
+		return errs.Internal(ctx, s.logger, "authorize failed", err)
 	}
 	if user == nil || user.Status != "active" {
 		return status.Error(codes.Unauthenticated, "admin session invalid")
@@ -217,11 +217,11 @@ func (s *Service) authorizeMeta(ctx context.Context, meta *adminv1.AuditMeta, re
 	}
 	roles, err := s.repo.GetAdminUserRoles(ctx, user.ID)
 	if err != nil {
-		return status.Error(codes.Internal, "authorize failed")
+		return errs.Internal(ctx, s.logger, "authorize failed", err)
 	}
 	perms, err := s.repo.GetAdminRolePermissions(ctx, roles)
 	if err != nil {
-		return status.Error(codes.Internal, "authorize failed")
+		return errs.Internal(ctx, s.logger, "authorize failed", err)
 	}
 	if !hasPermission(perms, required) {
 		return status.Errorf(codes.PermissionDenied, "permission %s required", required)
@@ -268,8 +268,7 @@ func (s *Service) AdminLogin(ctx context.Context, req *adminv1.AdminLoginRequest
 	}
 	user, err := s.repo.GetAdminUserByUsername(ctx, username)
 	if err != nil {
-		s.logger.Error("query admin for login", zap.Error(err))
-		return nil, status.Error(codes.Internal, "login failed")
+		return nil, errs.Internal(ctx, s.logger, "login failed", err)
 	}
 	invalid := status.Error(codes.Unauthenticated, "invalid username or password")
 	if user == nil {
@@ -285,7 +284,7 @@ func (s *Service) AdminLogin(ctx context.Context, req *adminv1.AdminLoginRequest
 	}
 	token, tokenHash, err := newAdminToken()
 	if err != nil {
-		return nil, status.Error(codes.Internal, "create session failed")
+		return nil, errs.Internal(ctx, s.logger, "create session failed", err)
 	}
 	now := time.Now()
 	expires := now.Add(s.policy.sessionTTL)
@@ -295,13 +294,12 @@ func (s *Service) AdminLogin(ctx context.Context, req *adminv1.AdminLoginRequest
 		CreatedAt: now,
 	}
 	if err := s.repo.CreateAdminSession(ctx, sess); err != nil {
-		s.logger.Error("create admin session", zap.Error(err))
-		return nil, status.Error(codes.Internal, "create session failed")
+		return nil, errs.Internal(ctx, s.logger, "create session failed", err)
 	}
 	_ = s.repo.UpdateAdminLastLogin(ctx, user.ID, now.Unix())
 	profile, err := s.buildAdminProfile(ctx, user, expires.Unix())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "load profile failed")
+		return nil, errs.Internal(ctx, s.logger, "load profile failed", err)
 	}
 	s.recordAction(ctx, meta, "admin_login", "admin_user", user.ID, map[string]any{"username": username}, nil)
 	return &adminv1.AdminLoginReply{Token: token, ExpiresAt: expires.Unix(), Profile: profile}, nil
@@ -320,8 +318,7 @@ func (s *Service) AdminLogout(ctx context.Context, req *adminv1.AdminLogoutReque
 		sess, _ = s.repo.GetAdminSession(ctx, tokenHash)
 	}
 	if err := s.repo.RevokeAdminSession(ctx, tokenHash, now); err != nil {
-		s.logger.Error("revoke admin session", zap.Error(err))
-		return nil, status.Error(codes.Internal, "logout failed")
+		return nil, errs.Internal(ctx, s.logger, "logout failed", err)
 	}
 	meta := req.GetAudit()
 	if meta == nil {
@@ -346,22 +343,21 @@ func (s *Service) verifyAdminToken(ctx context.Context, token string) (*adminv1.
 	}
 	sess, err := s.repo.GetAdminSession(ctx, hashAdminToken(token))
 	if err != nil {
-		s.logger.Error("query admin session", zap.Error(err))
-		return nil, status.Error(codes.Internal, "verify session failed")
+		return nil, errs.Internal(ctx, s.logger, "verify session failed", err)
 	}
 	if sess == nil || sess.RevokedAt != nil || !sess.ExpiresAt.After(time.Now()) {
 		return nil, status.Error(codes.Unauthenticated, "admin session invalid or expired")
 	}
 	user, err := s.repo.GetAdminUserByID(ctx, sess.AdminUserID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "verify session failed")
+		return nil, errs.Internal(ctx, s.logger, "verify session failed", err)
 	}
 	if user == nil || user.Status != "active" {
 		return nil, status.Error(codes.Unauthenticated, "admin account disabled")
 	}
 	profile, err := s.buildAdminProfile(ctx, user, sess.ExpiresAt.Unix())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "load profile failed")
+		return nil, errs.Internal(ctx, s.logger, "load profile failed", err)
 	}
 	return profile, nil
 }
@@ -396,7 +392,7 @@ func (s *Service) normalizeRoleCodes(ctx context.Context, raw []string) ([]strin
 	}
 	existing, err := s.repo.GetAdminRolesByCodes(ctx, out)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query roles failed")
+		return nil, errs.Internal(ctx, s.logger, "query roles failed", err)
 	}
 	for _, code := range out {
 		if _, ok := existing[code]; !ok {
@@ -413,7 +409,7 @@ func (s *Service) ListAdmins(ctx context.Context, req *adminv1.ListAdminsRequest
 	}
 	rows, err := s.repo.ListAdminUsers(ctx, normalizeLimit(req.GetLimit()))
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list admins failed")
+		return nil, errs.Internal(ctx, s.logger, "list admins failed", err)
 	}
 	ids := make([]int64, 0, len(rows))
 	for _, u := range rows {
@@ -421,11 +417,11 @@ func (s *Service) ListAdmins(ctx context.Context, req *adminv1.ListAdminsRequest
 	}
 	rolesMap, err := s.repo.GetAdminUserRolesMap(ctx, ids)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list admin roles failed")
+		return nil, errs.Internal(ctx, s.logger, "list admin roles failed", err)
 	}
 	rolePerms, err := s.repo.GetAdminRolePermissionsMap(ctx)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list role permissions failed")
+		return nil, errs.Internal(ctx, s.logger, "list role permissions failed", err)
 	}
 	reply := &adminv1.ListAdminsReply{Admins: make([]*adminv1.AdminProfile, 0, len(rows))}
 	for _, u := range rows {
@@ -475,7 +471,7 @@ func (s *Service) CreateAdmin(ctx context.Context, req *adminv1.CreateAdminReque
 	}
 	hash, err := hashAdminPassword(req.GetPassword())
 	if err != nil {
-		return fail(status.Error(codes.Internal, "hash password failed"))
+		return fail(errs.Internal(ctx, s.logger, "hash password failed", err))
 	}
 	now := time.Now()
 	display := strings.TrimSpace(req.GetDisplayName())
@@ -493,11 +489,11 @@ func (s *Service) CreateAdmin(ctx context.Context, req *adminv1.CreateAdminReque
 		if errors.Is(err, repo.ErrAdminUsernameExists) {
 			return fail(status.Error(codes.AlreadyExists, "username already exists"))
 		}
-		return fail(status.Error(codes.Internal, "create admin failed"))
+		return fail(errs.Internal(ctx, s.logger, "create admin failed", err))
 	}
 	profile, err := s.buildAdminProfile(ctx, user, 0)
 	if err != nil {
-		return fail(status.Error(codes.Internal, "load profile failed"))
+		return fail(errs.Internal(ctx, s.logger, "load profile failed", err))
 	}
 	s.recordAction(ctx, meta, "create_admin", "admin_user", user.ID, params, nil)
 	return profile, nil
@@ -510,7 +506,7 @@ func (s *Service) loadAdminForManage(ctx context.Context, id int64) (*model.Admi
 	}
 	user, err := s.repo.GetAdminUserByID(ctx, id)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query admin failed")
+		return nil, errs.Internal(ctx, s.logger, "query admin failed", err)
 	}
 	if user == nil {
 		return nil, status.Error(codes.NotFound, "admin not found")
@@ -543,7 +539,7 @@ func (s *Service) SetAdminStatus(ctx context.Context, req *adminv1.SetAdminStatu
 		if errors.Is(err, repo.ErrLastSuperAdmin) {
 			return fail(status.Error(codes.FailedPrecondition, "cannot remove last active super_admin"))
 		}
-		return fail(status.Error(codes.Internal, "update admin status failed"))
+		return fail(errs.Internal(ctx, s.logger, "update admin status failed", err))
 	}
 	if statusValue == "disabled" {
 		if err := s.repo.RevokeAllAdminSessions(ctx, user.ID, now); err != nil {
@@ -553,7 +549,7 @@ func (s *Service) SetAdminStatus(ctx context.Context, req *adminv1.SetAdminStatu
 	user.Status = statusValue
 	profile, err := s.buildAdminProfile(ctx, user, 0)
 	if err != nil {
-		return fail(status.Error(codes.Internal, "load profile failed"))
+		return fail(errs.Internal(ctx, s.logger, "load profile failed", err))
 	}
 	s.recordAction(ctx, meta, "set_admin_status", "admin_user", user.ID, params, nil)
 	return profile, nil
@@ -583,12 +579,12 @@ func (s *Service) SetAdminRoles(ctx context.Context, req *adminv1.SetAdminRolesR
 		if errors.Is(err, repo.ErrLastSuperAdmin) {
 			return fail(status.Error(codes.FailedPrecondition, "cannot remove last active super_admin"))
 		}
-		return fail(status.Error(codes.Internal, "update roles failed"))
+		return fail(errs.Internal(ctx, s.logger, "update roles failed", err))
 	}
 	_ = s.repo.RevokeAllAdminSessions(ctx, user.ID, time.Now())
 	profile, err := s.buildAdminProfile(ctx, user, 0)
 	if err != nil {
-		return fail(status.Error(codes.Internal, "load profile failed"))
+		return fail(errs.Internal(ctx, s.logger, "load profile failed", err))
 	}
 	s.recordAction(ctx, meta, "set_admin_roles", "admin_user", user.ID, params, nil)
 	return profile, nil
@@ -615,11 +611,11 @@ func (s *Service) ResetAdminPassword(ctx context.Context, req *adminv1.ResetAdmi
 	}
 	hash, err := hashAdminPassword(req.GetPassword())
 	if err != nil {
-		return fail(status.Error(codes.Internal, "hash password failed"))
+		return fail(errs.Internal(ctx, s.logger, "hash password failed", err))
 	}
 	now := time.Now()
 	if err := s.repo.UpdateAdminPasswordHash(ctx, user.ID, hash, now); err != nil {
-		return fail(status.Error(codes.Internal, "update password failed"))
+		return fail(errs.Internal(ctx, s.logger, "update password failed", err))
 	}
 	if err := s.repo.RevokeAllAdminSessions(ctx, user.ID, now); err != nil {
 		s.logger.Error("revoke sessions after password reset", zap.Int64("admin_id", user.ID), zap.Error(err))
@@ -635,11 +631,11 @@ func (s *Service) ListAdminRoles(ctx context.Context, req *adminv1.ListAdminRole
 	}
 	roles, err := s.repo.ListAdminRoles(ctx, true)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list roles failed")
+		return nil, errs.Internal(ctx, s.logger, "list roles failed", err)
 	}
 	permsMap, err := s.repo.GetAdminRolePermissionsMap(ctx)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list role permissions failed")
+		return nil, errs.Internal(ctx, s.logger, "list role permissions failed", err)
 	}
 	reply := &adminv1.ListAdminRolesReply{Roles: make([]*adminv1.AdminRoleInfo, 0, len(roles))}
 	for _, r := range roles {

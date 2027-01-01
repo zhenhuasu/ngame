@@ -22,8 +22,10 @@ import (
 	"ngame/internal/social/model"
 	"ngame/internal/social/repo"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
+	"ngame/pkg/opsauth"
 	"ngame/pkg/reward"
 )
 
@@ -151,7 +153,7 @@ func (s *Service) GetBoss(ctx context.Context, req *socialv1.GetBossRequest) (*s
 	}
 	boss, err := s.repo.GetBoss(ctx, req.GetBossId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query boss failed")
+		return nil, errs.Internal(ctx, s.logger, "query boss failed", err)
 	}
 	if boss == nil {
 		return nil, status.Error(codes.NotFound, "boss not found")
@@ -172,7 +174,7 @@ func (s *Service) checkBossVisible(ctx context.Context, playerID int64, boss *mo
 	}
 	member, err := s.repo.GetGuildMember(ctx, playerID)
 	if err != nil {
-		return status.Error(codes.Internal, "query guild membership failed")
+		return errs.Internal(ctx, s.logger, "query guild membership failed", err)
 	}
 	if member == nil || member.GuildID != boss.GuildID {
 		return status.Error(codes.PermissionDenied, "not a member of this guild")
@@ -230,7 +232,7 @@ func (s *Service) StartBossChallenge(ctx context.Context, req *socialv1.StartBos
 	}
 	boss, err := s.repo.GetBoss(ctx, bossID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query boss failed")
+		return nil, errs.Internal(ctx, s.logger, "query boss failed", err)
 	}
 	if boss == nil {
 		return nil, status.Error(codes.NotFound, "boss not found")
@@ -272,7 +274,7 @@ func (s *Service) StartBossChallenge(ctx context.Context, req *socialv1.StartBos
 	count, err := s.repo.CountBossChallengesByDate(ctx, bossID, playerID, date)
 	if err != nil {
 		s.releaseRedisQuota(ctx, quotaKey, quotaHeld)
-		return nil, status.Error(codes.Internal, "count boss challenges failed")
+		return nil, errs.Internal(ctx, s.logger, "count boss challenges failed", err)
 	}
 	if count >= int64(limit) {
 		s.releaseRedisQuota(ctx, quotaKey, quotaHeld)
@@ -426,7 +428,7 @@ func (s *Service) bossPB(ctx context.Context, b *model.BossInstance) *socialv1.B
 
 // AdminCreateBoss 管理端创建 Boss 实例，校验参数与奖励配置并记录审计。
 func (s *Service) AdminCreateBoss(ctx context.Context, req *socialv1.AdminCreateBossRequest) (*socialv1.BossInfo, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "social:write"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "social:write"); err != nil {
 		return nil, err
 	}
 	scope := strings.ToLower(strings.TrimSpace(req.GetScope()))
@@ -474,7 +476,7 @@ func (s *Service) AdminCreateBoss(ctx context.Context, req *socialv1.AdminCreate
 	if scope == "guild" {
 		guild, err := s.repo.GetGuild(ctx, req.GetGuildId())
 		if err != nil {
-			return nil, status.Error(codes.Internal, "query guild failed")
+			return nil, errs.Internal(ctx, s.logger, "query guild failed", err)
 		}
 		if guild == nil {
 			return nil, status.Error(codes.NotFound, "guild not found")
@@ -507,17 +509,15 @@ func (s *Service) AdminCreateBoss(ctx context.Context, req *socialv1.AdminCreate
 	}
 	var opErr error
 	if err := s.repo.CreateBoss(ctx, boss); err != nil {
-		opErr = status.Error(codes.Internal, "create boss failed")
+		opErr = errs.Internal(ctx, s.logger, "create boss failed", err)
 	}
 	if opErr == nil {
 		s.syncBossRedis(ctx, bossID, 0, 0, boss.HP)
 	}
-	s.recordAdminAudit(ctx, "social.boss.create", "boss_instance", 0,
-		req.GetOperator(), req.GetOperatorId(), req.GetRequestId(),
-		map[string]any{
-			"boss_id": bossID, "scope": scope, "guild_id": req.GetGuildId(),
-			"max_hp": req.GetMaxHp(), "stage_id": req.GetStageId(), "reason": req.GetReason(),
-		}, opErr)
+	s.ops.Audit(ctx, opsauth.AuditEntry{Action: "social.boss.create", TargetType: "boss_instance", TargetID: 0, Operator: req.GetOperator(), OperatorID: req.GetOperatorId(), RequestID: req.GetRequestId(), Params: map[string]any{
+		"boss_id": bossID, "scope": scope, "guild_id": req.GetGuildId(),
+		"max_hp": req.GetMaxHp(), "stage_id": req.GetStageId(), "reason": req.GetReason(),
+	}, Err: opErr})
 	if opErr != nil {
 		return nil, opErr
 	}
@@ -526,7 +526,7 @@ func (s *Service) AdminCreateBoss(ctx context.Context, req *socialv1.AdminCreate
 
 // AdminListBosses 管理端按状态查看 Boss 列表。
 func (s *Service) AdminListBosses(ctx context.Context, req *socialv1.AdminListBossesRequest) (*socialv1.ListBossesReply, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "social:read"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "social:read"); err != nil {
 		return nil, err
 	}
 	statusFilter := strings.ToLower(strings.TrimSpace(req.GetStatus()))
@@ -550,16 +550,14 @@ func (s *Service) AdminListBosses(ctx context.Context, req *socialv1.AdminListBo
 
 // AdminSettleBoss 管理端手动触发 Boss 结算；重复结算幂等返回当前状态。
 func (s *Service) AdminSettleBoss(ctx context.Context, req *socialv1.AdminSettleBossRequest) (*socialv1.BossSettleReply, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "social:write"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "social:write"); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(req.GetBossId()) == "" {
 		return nil, status.Error(codes.InvalidArgument, "boss_id required")
 	}
 	reply, err := s.settleBoss(ctx, req.GetBossId())
-	s.recordAdminAudit(ctx, "social.boss.settle", "boss_instance", 0,
-		req.GetOperator(), req.GetOperatorId(), req.GetRequestId(),
-		map[string]any{"boss_id": req.GetBossId(), "reason": req.GetReason()}, err)
+	s.ops.Audit(ctx, opsauth.AuditEntry{Action: "social.boss.settle", TargetType: "boss_instance", TargetID: 0, Operator: req.GetOperator(), OperatorID: req.GetOperatorId(), RequestID: req.GetRequestId(), Params: map[string]any{"boss_id": req.GetBossId(), "reason": req.GetReason()}, Err: err})
 	if err != nil {
 		return nil, err
 	}
@@ -573,7 +571,7 @@ func (s *Service) AdminSettleBoss(ctx context.Context, req *socialv1.AdminSettle
 func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.BossSettleReply, error) {
 	boss, err := s.repo.GetBoss(ctx, bossID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query boss failed")
+		return nil, errs.Internal(ctx, s.logger, "query boss failed", err)
 	}
 	if boss == nil {
 		return nil, status.Error(codes.NotFound, "boss not found")
@@ -606,7 +604,7 @@ func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.Boss
 	// 锁内重读，避免并发结算基于过期状态重复发奖。
 	boss, err = s.repo.GetBoss(ctx, bossID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "reload boss failed")
+		return nil, errs.Internal(ctx, s.logger, "reload boss failed", err)
 	}
 	if boss == nil {
 		return nil, status.Error(codes.NotFound, "boss not found")
@@ -617,7 +615,7 @@ func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.Boss
 	}
 	marked, err := s.repo.MarkBossSettling(ctx, bossID, s.now().Add(-60*time.Second))
 	if err != nil {
-		return nil, status.Error(codes.Internal, "mark boss settling failed")
+		return nil, errs.Internal(ctx, s.logger, "mark boss settling failed", err)
 	}
 	if !marked {
 		// 其他实例刚完成结算或正在结算，返回当前最新状态。
@@ -630,12 +628,12 @@ func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.Boss
 	damages, err := s.repo.ListBossDamageByBoss(ctx, bossID)
 	if err != nil {
 		_ = s.repo.RevertBossToActive(ctx, bossID)
-		return nil, status.Error(codes.Internal, "list boss damage failed")
+		return nil, errs.Internal(ctx, s.logger, "list boss damage failed", err)
 	}
 	rank, err := s.repo.ListBossDamageRank(ctx, bossID, s.cfg.BossRankSize)
 	if err != nil {
 		_ = s.repo.RevertBossToActive(ctx, bossID)
-		return nil, status.Error(codes.Internal, "list boss rank failed")
+		return nil, errs.Internal(ctx, s.logger, "list boss rank failed", err)
 	}
 	var totalDamage int64
 	participants := make(map[int64]bool, len(damages))
@@ -652,7 +650,7 @@ func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.Boss
 	participationReward, err := parseBossReward(boss.ParticipationRewardJSON)
 	if err != nil {
 		_ = s.repo.RevertBossToActive(ctx, bossID)
-		return nil, status.Error(codes.Internal, "invalid participation reward config")
+		return nil, errs.Internal(ctx, s.logger, "invalid participation reward config", err)
 	}
 	if !participationReward.isEmpty() {
 		ids := make([]int64, 0, len(participants))
@@ -665,7 +663,7 @@ func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.Boss
 				fmt.Sprintf("boss:%s:participation:%d", bossID, pid), participationReward)
 			if err != nil {
 				_ = s.repo.RevertBossToActive(ctx, bossID)
-				return nil, status.Error(codes.Internal, "create participation reward failed")
+				return nil, errs.Internal(ctx, s.logger, "create participation reward failed", err)
 			}
 			if created {
 				createdRewards = append(createdRewards, row)
@@ -675,7 +673,7 @@ func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.Boss
 	rankRewards, err := parseRankRewards(boss.RankRewardsJSON)
 	if err != nil {
 		_ = s.repo.RevertBossToActive(ctx, bossID)
-		return nil, status.Error(codes.Internal, "invalid rank reward config")
+		return nil, errs.Internal(ctx, s.logger, "invalid rank reward config", err)
 	}
 	for i, entry := range rank {
 		rw, ok := rankRewardFor(rankRewards, i+1)
@@ -686,7 +684,7 @@ func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.Boss
 			fmt.Sprintf("boss:%s:rank:%d:%d", bossID, i+1, entry.PlayerID), rw)
 		if err != nil {
 			_ = s.repo.RevertBossToActive(ctx, bossID)
-			return nil, status.Error(codes.Internal, "create rank reward failed")
+			return nil, errs.Internal(ctx, s.logger, "create rank reward failed", err)
 		}
 		if created {
 			createdRewards = append(createdRewards, row)
@@ -698,7 +696,7 @@ func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.Boss
 			fmt.Sprintf("boss:%s:last_hit:%d", bossID, lastHitPlayer), lastHitReward)
 		if err != nil {
 			_ = s.repo.RevertBossToActive(ctx, bossID)
-			return nil, status.Error(codes.Internal, "create last hit reward failed")
+			return nil, errs.Internal(ctx, s.logger, "create last hit reward failed", err)
 		}
 		if created {
 			createdRewards = append(createdRewards, row)
@@ -719,7 +717,7 @@ func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.Boss
 	// 发奖失败不阻塞标记 settled：奖励记录已落库为 failed/pending，由后台重试任务补齐。
 	if err := s.repo.MarkBossSettled(ctx, bossID, nowUnix); err != nil {
 		_ = s.repo.RevertBossToActive(ctx, bossID)
-		return nil, status.Error(codes.Internal, "mark boss settled failed")
+		return nil, errs.Internal(ctx, s.logger, "mark boss settled failed", err)
 	}
 	metrics.SocialBossSettleTotal.WithLabelValues("ok").Inc()
 	return &socialv1.BossSettleReply{

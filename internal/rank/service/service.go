@@ -25,6 +25,7 @@ import (
 	"ngame/pkg/broker"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 	"ngame/pkg/metrics"
 )
@@ -199,7 +200,7 @@ func (s *Service) UpdateScore(ctx context.Context, req *rankv1.UpdateScoreReques
 	if req.GetSeasonId() > 0 {
 		season, err := s.getSeason(ctx, req.GetSeasonId())
 		if err != nil {
-			return nil, status.Error(codes.Internal, "query season failed")
+			return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 		}
 		if season == nil {
 			return nil, status.Error(codes.NotFound, "season not found")
@@ -210,12 +211,12 @@ func (s *Service) UpdateScore(ctx context.Context, req *rankv1.UpdateScoreReques
 		key = store.SeasonStageKey(season.SeasonID, req.GetStageId())
 		if err := s.backend.AddBoard(ctx, season.SeasonID, stageBoardID(req.GetStageId())); err != nil {
 			metrics.RankUpdatesTotal.WithLabelValues("failed").Inc()
-			return nil, status.Error(codes.Internal, "update rank board failed")
+			return nil, errs.Internal(ctx, s.logger, "update rank board failed", err)
 		}
 	}
 	if err := s.backend.UpsertScore(ctx, key, req.GetPlayerId(), score); err != nil {
 		metrics.RankUpdatesTotal.WithLabelValues("failed").Inc()
-		return nil, status.Error(codes.Internal, "update score failed")
+		return nil, errs.Internal(ctx, s.logger, "update score failed", err)
 	}
 	metrics.RankUpdatesTotal.WithLabelValues("ok").Inc()
 	return &rankv1.UpdateScoreReply{Ok: true}, nil
@@ -233,7 +234,7 @@ func (s *Service) GetTop(ctx context.Context, req *rankv1.GetTopRequest) (*rankv
 	if req.GetSeasonId() > 0 {
 		season, err := s.getSeason(ctx, req.GetSeasonId())
 		if err != nil {
-			return nil, status.Error(codes.Internal, "query season failed")
+			return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 		}
 		if season == nil {
 			return nil, status.Error(codes.NotFound, "season not found")
@@ -246,7 +247,7 @@ func (s *Service) GetTop(ctx context.Context, req *rankv1.GetTopRequest) (*rankv
 	}
 	entries, err := s.backend.Top(ctx, key, limit)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query rank failed")
+		return nil, errs.Internal(ctx, s.logger, "query rank failed", err)
 	}
 	out := make([]*rankv1.RankEntry, 0, len(entries))
 	for i, e := range entries {
@@ -260,7 +261,7 @@ func (s *Service) GetTop(ctx context.Context, req *rankv1.GetTopRequest) (*rankv
 	if req.GetPlayerId() > 0 {
 		rank, score, err := s.backend.Self(ctx, key, req.GetPlayerId())
 		if err != nil {
-			return nil, status.Error(codes.Internal, "query self rank failed")
+			return nil, errs.Internal(ctx, s.logger, "query self rank failed", err)
 		}
 		reply.SelfPlayerId = req.GetPlayerId()
 		reply.SelfRank = rank

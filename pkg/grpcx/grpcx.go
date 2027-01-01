@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"ngame/pkg/circuitbreaker"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/tracing"
 )
 
@@ -130,6 +131,8 @@ func RecoveryServerInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
 //   - 耗时超过慢阈值的调用。
 func LoggingServerInterceptor(logger *zap.Logger) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		// 注入完整方法名供 errs.Internal 记录内部错误日志时关联具体接口。
+		ctx = errs.WithMethod(ctx, info.FullMethod)
 		start := time.Now()
 		resp, err := handler(ctx, req)
 		cost := time.Since(start)

@@ -14,6 +14,7 @@ import (
 	"ngame/internal/admin/audit"
 	"ngame/internal/admin/model"
 	"ngame/internal/admin/repo"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 )
 
@@ -56,8 +57,7 @@ func (s *Service) ListAuditLogs(ctx context.Context, req *adminv1.ListAuditLogsR
 		Limit: limit + 1,
 	})
 	if err != nil {
-		s.logger.Error("list admin audit logs", zap.Error(err))
-		return nil, status.Error(codes.Internal, "list audit logs failed")
+		return nil, errs.Internal(ctx, s.logger, "list audit logs failed", err)
 	}
 	hasMore := len(rows) > limit
 	if hasMore {
@@ -109,8 +109,7 @@ func (s *Service) ExportAuditLogs(req *adminv1.AdminExportAuditLogsRequest, stre
 			Limit:      batch,
 		})
 		if err != nil {
-			s.logger.Error("export admin audit logs", zap.Error(err))
-			return status.Error(codes.Internal, "export audit logs failed")
+			return errs.Internal(ctx, s.logger, "export audit logs failed", err)
 		}
 		if len(rows) == 0 {
 			return nil
@@ -182,7 +181,7 @@ func (s *Service) RecordAudit(ctx context.Context, req *adminv1.RecordAuditReque
 	)
 	metrics.AdminActionsTotal.WithLabelValues(entry.Action, entry.Result).Inc()
 	if err := s.persistAudit(ctx, entry); err != nil {
-		return nil, status.Error(codes.Internal, "write audit log failed")
+		return nil, errs.Internal(ctx, s.logger, "write audit log failed", err)
 	}
 	return &adminv1.RecordAuditReply{Id: entry.ID}, nil
 }

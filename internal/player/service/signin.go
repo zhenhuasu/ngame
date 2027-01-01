@@ -11,6 +11,7 @@ import (
 
 	playerv1 "ngame/api/gen/go/player/v1"
 	"ngame/internal/player/model"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
 )
@@ -36,7 +37,7 @@ func (s *Service) GetSignin(ctx context.Context, req *playerv1.GetSigninRequest)
 
 	todayRow, err := s.repo.GetSignin(ctx, playerID, today)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query signin failed")
+		return nil, errs.Internal(ctx, s.logger, "query signin failed", err)
 	}
 	signedToday := todayRow != nil
 	streak := int32(0)
@@ -47,7 +48,7 @@ func (s *Service) GetSignin(ctx context.Context, req *playerv1.GetSigninRequest)
 	} else {
 		yRow, err := s.repo.GetSignin(ctx, playerID, yesterday)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "query signin failed")
+			return nil, errs.Internal(ctx, s.logger, "query signin failed", err)
 		}
 		if yRow != nil {
 			streak = yRow.Streak
@@ -58,7 +59,7 @@ func (s *Service) GetSignin(ctx context.Context, req *playerv1.GetSigninRequest)
 	since := now.AddDate(0, 0, -31).Format("20060102")
 	rows, err := s.repo.ListRecentSignins(ctx, playerID, since)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query signin history failed")
+		return nil, errs.Internal(ctx, s.logger, "query signin history failed", err)
 	}
 	dates := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -94,7 +95,7 @@ func (s *Service) Signin(ctx context.Context, req *playerv1.SigninRequest) (*pla
 		return &playerv1.SigninReply{Ok: false, Reason: "signin disabled"}, nil
 	}
 	if _, err := s.ensurePlayer(ctx, playerID); err != nil {
-		return nil, status.Error(codes.Internal, "ensure player failed")
+		return nil, errs.Internal(ctx, s.logger, "ensure player failed", err)
 	}
 
 	loc := s.retentionLocation(ctx)
@@ -103,7 +104,7 @@ func (s *Service) Signin(ctx context.Context, req *playerv1.SigninRequest) (*pla
 	yesterday := now.AddDate(0, 0, -1).Format("20060102")
 	streak := int32(1)
 	if yRow, err := s.repo.GetSignin(ctx, playerID, yesterday); err != nil {
-		return nil, status.Error(codes.Internal, "query signin failed")
+		return nil, errs.Internal(ctx, s.logger, "query signin failed", err)
 	} else if yRow != nil {
 		streak = yRow.Streak + 1
 	}
@@ -112,12 +113,12 @@ func (s *Service) Signin(ctx context.Context, req *playerv1.SigninRequest) (*pla
 		PlayerID: playerID, SignDate: today, Streak: streak, CreatedAt: now,
 	})
 	if err != nil {
-		return nil, status.Error(codes.Internal, "save signin failed")
+		return nil, errs.Internal(ctx, s.logger, "save signin failed", err)
 	}
 	if duplicate {
 		existing, err := s.repo.GetSignin(ctx, playerID, today)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "query signin failed")
+			return nil, errs.Internal(ctx, s.logger, "query signin failed", err)
 		}
 		if existing != nil {
 			streak = existing.Streak
@@ -131,13 +132,11 @@ func (s *Service) Signin(ctx context.Context, req *playerv1.SigninRequest) (*pla
 	dayIndex := cycleDayIndex(streak, cycleDays)
 	dailyMap, err := reward.ParseMap(cfg.GetDailyRewardsJson())
 	if err != nil {
-		s.logger.Error("invalid signin daily reward config", zap.Error(err))
-		return nil, status.Error(codes.Internal, "invalid signin config")
+		return nil, errs.Internal(ctx, s.logger, "invalid signin config", err)
 	}
 	streakMap, err := reward.ParseMap(cfg.GetStreakRewardsJson())
 	if err != nil {
-		s.logger.Error("invalid signin streak reward config", zap.Error(err))
-		return nil, status.Error(codes.Internal, "invalid signin config")
+		return nil, errs.Internal(ctx, s.logger, "invalid signin config", err)
 	}
 	rw := mergeRewards(
 		pickReward(dailyMap, strconv.Itoa(int(dayIndex))),

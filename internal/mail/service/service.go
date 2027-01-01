@@ -26,6 +26,7 @@ import (
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
@@ -144,7 +145,7 @@ func (s *Service) ListMails(ctx context.Context, req *mailv1.ListMailsRequest) (
 			}
 			return out, true, nil
 		}); err != nil {
-		return nil, status.Error(codes.Internal, "list mails failed")
+		return nil, errs.Internal(ctx, s.logger, "list mails failed", err)
 	}
 
 	now := time.Now()
@@ -157,7 +158,7 @@ func (s *Service) ListMails(ctx context.Context, req *mailv1.ListMailsRequest) (
 			}
 			return rows, true, nil
 		}); err != nil {
-		return nil, status.Error(codes.Internal, "list global mails failed")
+		return nil, errs.Internal(ctx, s.logger, "list global mails failed", err)
 	}
 
 	var claims []model.GlobalMailClaim
@@ -169,7 +170,7 @@ func (s *Service) ListMails(ctx context.Context, req *mailv1.ListMailsRequest) (
 			}
 			return rows, true, nil
 		}); err != nil {
-		return nil, status.Error(codes.Internal, "list global mail claims failed")
+		return nil, errs.Internal(ctx, s.logger, "list global mail claims failed", err)
 	}
 	claimByMail := make(map[int64]model.GlobalMailClaim, len(claims))
 	for _, c := range claims {
@@ -229,24 +230,24 @@ func (s *Service) ReadMail(ctx context.Context, req *mailv1.ReadMailRequest) (*m
 	playerID, mailID := req.GetPlayerId(), req.GetMailId()
 	pm, _, err := s.repo.GetPlayerMail(ctx, playerID, mailID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query mail failed")
+		return nil, errs.Internal(ctx, s.logger, "query mail failed", err)
 	}
 	if pm != nil {
 		if err := s.repo.MarkRead(ctx, playerID, mailID); err != nil {
-			return nil, status.Error(codes.Internal, "mark mail read failed")
+			return nil, errs.Internal(ctx, s.logger, "mark mail read failed", err)
 		}
 		s.invalidate(ctx, playerID)
 		return &mailv1.MailReply{Ok: true}, nil
 	}
 	m, err := s.repo.GetGlobalMail(ctx, mailID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query global mail failed")
+		return nil, errs.Internal(ctx, s.logger, "query global mail failed", err)
 	}
 	if m == nil || !globalMailReadable(m, time.Now(), req.GetRegion()) {
 		return nil, status.Error(codes.NotFound, "mail not found")
 	}
 	if err := s.repo.MarkGlobalMailRead(ctx, playerID, mailID, time.Now()); err != nil {
-		return nil, status.Error(codes.Internal, "mark global mail read failed")
+		return nil, errs.Internal(ctx, s.logger, "mark global mail read failed", err)
 	}
 	s.invalidateGlobalClaims(ctx, playerID)
 	return &mailv1.MailReply{Ok: true}, nil
@@ -264,7 +265,7 @@ func (s *Service) ClaimMail(ctx context.Context, req *mailv1.ClaimMailRequest) (
 	playerID, mailID := req.GetPlayerId(), req.GetMailId()
 	pm, m, err := s.repo.GetPlayerMail(ctx, playerID, mailID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query mail failed")
+		return nil, errs.Internal(ctx, s.logger, "query mail failed", err)
 	}
 	if pm != nil && m != nil {
 		return s.claimPersonalMail(ctx, playerID, pm, m)
@@ -281,7 +282,7 @@ func (s *Service) claimPersonalMail(ctx context.Context, playerID int64, pm *mod
 
 	claimStatus, err := s.repo.StartClaim(ctx, playerID, mailID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "start claim failed")
+		return nil, errs.Internal(ctx, s.logger, "start claim failed", err)
 	}
 	if claimStatus == "" {
 		return nil, status.Error(codes.NotFound, "mail not found")
@@ -300,7 +301,7 @@ func (s *Service) claimPersonalMail(ctx context.Context, playerID int64, pm *mod
 	// 金币（或无需发金币时的前置步骤）完成后推进状态，便于失败重试跳过已成功步骤
 	if claimStatus == model.MailClaiming {
 		if err := s.repo.SetStatus(ctx, playerID, mailID, model.MailGoldGranted); err != nil {
-			return nil, status.Error(codes.Internal, "update mail status failed")
+			return nil, errs.Internal(ctx, s.logger, "update mail status failed", err)
 		}
 	}
 
@@ -329,7 +330,7 @@ func (s *Service) claimPersonalMail(ctx context.Context, playerID int64, pm *mod
 				BizID:    bizID,
 			})
 			if err != nil {
-				return nil, status.Error(codes.Internal, "encode item grant failed")
+				return nil, errs.Internal(ctx, s.logger, "encode item grant failed", err)
 			}
 			if err := s.mq.Publish(ctx, event.SubjectInventoryGrantRequested, strconv.FormatInt(playerID, 10), payload); err != nil {
 				s.logger.Error("request async mail item grant", zap.Int64("mail_id", m.ID), zap.Error(err))
@@ -352,7 +353,7 @@ func (s *Service) claimPersonalMail(ctx context.Context, playerID int64, pm *mod
 	}
 
 	if err := s.repo.SetStatus(ctx, playerID, mailID, model.MailCompleted); err != nil {
-		return nil, status.Error(codes.Internal, "complete mail claim failed")
+		return nil, errs.Internal(ctx, s.logger, "complete mail claim failed", err)
 	}
 	// 个人邮件领取不改变全服领取状态，但仍共用 invalidate 清理玩家邮件缓存。
 	s.invalidate(ctx, playerID)
@@ -371,7 +372,7 @@ func (s *Service) claimGlobalMail(ctx context.Context, playerID, mailID int64, r
 	m, err := s.repo.GetGlobalMail(ctx, mailID)
 	if err != nil {
 		metrics.GlobalMailClaimTotal.WithLabelValues("failed").Inc()
-		return nil, status.Error(codes.Internal, "query global mail failed")
+		return nil, errs.Internal(ctx, s.logger, "query global mail failed", err)
 	}
 	now := time.Now()
 	// 未生效/已下线/非目标 Region 的邮件对外不可见，统一按不存在处理，避免探测。
@@ -387,15 +388,14 @@ func (s *Service) claimGlobalMail(ctx context.Context, playerID, mailID int64, r
 	}
 	rw, err := reward.Parse(m.RewardJSON)
 	if err != nil {
-		s.logger.Error("invalid global mail reward", zap.Int64("global_mail_id", m.ID), zap.Error(err))
 		metrics.GlobalMailClaimTotal.WithLabelValues("failed").Inc()
-		return nil, status.Error(codes.Internal, "invalid reward config")
+		return nil, errs.Internal(ctx, s.logger, "invalid reward config", err)
 	}
 
 	claimStatus, err := s.repo.StartGlobalClaim(ctx, playerID, mailID)
 	if err != nil {
 		metrics.GlobalMailClaimTotal.WithLabelValues("failed").Inc()
-		return nil, status.Error(codes.Internal, "start global claim failed")
+		return nil, errs.Internal(ctx, s.logger, "start global claim failed", err)
 	}
 	if claimStatus == "" {
 		metrics.GlobalMailClaimTotal.WithLabelValues("rejected").Inc()
@@ -419,7 +419,7 @@ func (s *Service) claimGlobalMail(ctx context.Context, playerID, mailID int64, r
 	}
 	if err := s.repo.CompleteGlobalClaim(ctx, playerID, mailID, time.Now()); err != nil {
 		metrics.GlobalMailClaimTotal.WithLabelValues("failed").Inc()
-		return nil, status.Error(codes.Internal, "complete global claim failed")
+		return nil, errs.Internal(ctx, s.logger, "complete global claim failed", err)
 	}
 	s.invalidateGlobalClaims(ctx, playerID)
 	metrics.GlobalMailClaimTotal.WithLabelValues("ok").Inc()
@@ -574,11 +574,7 @@ func (s *Service) SendMail(ctx context.Context, req *mailv1.SendMailRequest) (*m
 	}
 	id, err := s.repo.CreateMail(ctx, req.GetPlayerId(), m)
 	if err != nil {
-		s.logger.Error("send mail",
-			zap.Int64("player_id", req.GetPlayerId()),
-			zap.String("biz_id", req.GetBizId()),
-			zap.Error(err))
-		return nil, status.Error(codes.Internal, "send mail failed")
+		return nil, errs.Internal(ctx, s.logger, "send mail failed", err)
 	}
 	s.invalidate(ctx, req.GetPlayerId())
 	return &mailv1.SendMailReply{MailId: id}, nil
@@ -596,8 +592,7 @@ func (s *Service) ListAnnouncements(ctx context.Context, req *mailv1.ListAnnounc
 			return list, true, nil
 		}); err != nil {
 		metrics.AnnouncementListTotal.WithLabelValues("failed").Inc()
-		s.logger.Error("list announcements", zap.Error(err))
-		return nil, status.Error(codes.Internal, "list announcements failed")
+		return nil, errs.Internal(ctx, s.logger, "list announcements failed", err)
 	}
 	channel := strings.ToLower(strings.TrimSpace(req.GetChannel()))
 	out := make([]*mailv1.AnnouncementInfo, 0, len(rows))
@@ -653,8 +648,7 @@ func (s *Service) CreateGlobalMail(ctx context.Context, req *mailv1.CreateGlobal
 		CreatedAt:    time.Now(),
 	}
 	if err := s.repo.CreateGlobalMail(ctx, m); err != nil {
-		s.logger.Error("create global mail", zap.Error(err))
-		return nil, status.Error(codes.Internal, "create global mail failed")
+		return nil, errs.Internal(ctx, s.logger, "create global mail failed", err)
 	}
 	if err := s.globalMailCache.Invalidate(ctx, globalMailCacheKey); err != nil {
 		s.logger.Warn("invalidate global mail cache", zap.Error(err))
@@ -699,8 +693,7 @@ func (s *Service) CreateAnnouncement(ctx context.Context, req *mailv1.CreateAnno
 		CreatedAt: time.Now(),
 	}
 	if err := s.repo.CreateAnnouncement(ctx, a); err != nil {
-		s.logger.Error("create announcement", zap.Error(err))
-		return nil, status.Error(codes.Internal, "create announcement failed")
+		return nil, errs.Internal(ctx, s.logger, "create announcement failed", err)
 	}
 	if err := s.announcementCache.Invalidate(ctx, globalMailCacheKey); err != nil {
 		s.logger.Warn("invalidate announcement cache", zap.Error(err))

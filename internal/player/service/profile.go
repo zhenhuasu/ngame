@@ -9,11 +9,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	playerv1 "ngame/api/gen/go/player/v1"
+	"ngame/pkg/grpcx/errs"
 )
 
 const (
@@ -62,7 +62,7 @@ func (s *Service) UpdateProfile(ctx context.Context, req *playerv1.UpdateProfile
 
 	p, err := s.ensurePlayer(ctx, playerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "ensure player failed")
+		return nil, errs.Internal(ctx, s.logger, "ensure player failed", err)
 	}
 	now := s.nowTime()
 	updates := make(map[string]any, 4)
@@ -82,9 +82,7 @@ func (s *Service) UpdateProfile(ctx context.Context, req *playerv1.UpdateProfile
 	if len(updates) > 0 {
 		updates["updated_at"] = now
 		if err := s.repo.UpdateProfile(ctx, playerID, updates); err != nil {
-			s.logger.Error("update profile",
-				zap.Int64("player_id", playerID), zap.Error(err))
-			return nil, status.Error(codes.Internal, "update profile failed")
+			return nil, errs.Internal(ctx, s.logger, "update profile failed", err)
 		}
 		_ = s.profileCache.Invalidate(ctx, strconv.FormatInt(playerID, 10))
 	}

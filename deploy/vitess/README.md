@@ -8,7 +8,7 @@
   避免 `payment_order` 按 `order_id` 直查跨分片。
 - 业务服务通过普通 MySQL 协议连接 Vitess VTGate，无需改业务 SQL 驱动：
   把 `mysql.dsn` 指向 VTGate（默认端口 `15306`），`mysql.read_dsn` 指向只读 VTGate/副本，
-  并设置 `mysql.auto_migrate: false`（生产配置已默认 false）。
+  并设置 `mysql.auto_migrate: false`（`AutoMigrateEnabled()` 未配置时默认 false，生产配置已显式关闭）。
 
 ## 文件说明
 
@@ -32,7 +32,8 @@
      --vschema-file deploy/vitess/vschema.json player_sharded
    ```
    将 `player_sharded` 的 VSchema 应用后，再对 `global` keyspace 应用其表定义。
-3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`、`0003_phase1_playable.sql`、`0004_phase2_engine.sql`、`0005_phase2_retention.sql`、`0006_phase2_ops_account.sql`、`0007_phase2_rank_season.sql`、`0008_phase3_admin.sql`、`0009_phase3_admin_b.sql`；新库直接使用 `schema/*.sql`。
+3. 存量库升级：依次执行 `deploy/sql/migrations/0002_phase2.sql`、`0003_phase1_playable.sql`、`0004_phase2_engine.sql`、`0005_phase2_retention.sql`、`0006_phase2_ops_account.sql`、`0007_phase2_rank_season.sql`、`0008_phase3_admin.sql`、`0009_phase3_admin_b.sql`、`0010_phase3_social.sql`、`0011_phase3_arena.sql`、`0012_outbox_lease.sql`；新库直接使用 `schema/*.sql`。
+   `0012_outbox_lease.sql` 为 `outbox_event` 增加 `locked_until` / `lock_owner` 与抢占索引 `idx_outbox_claim (status, next_retry_at, locked_until)`，支撑 relay 两阶段租约抢占；`global.outbox_event` 仍在 `global` 未分片 keyspace，`vschema.json` 中该表路由无需变更。
 4. 修改服务配置：DSN 的 database 段按服务指向对应 keyspace，`auto_migrate: false`：
    - `player_sharded`：`player`、`battle`、`inventory`、`mail`、`wallet`、`shop`、`reconcile`；
    - `global`：`account`、`config`、`payment`、`rank`；
@@ -62,6 +63,17 @@
    VTGate 可直接路由到单分片。
 5. 灰度验证：先在单 Region 将读流量切到 VTGate，再切写；保留原 MySQL 作为回滚路径，
    切换前用 `vtctldclient VDiff`/对账脚本校验 `gold_account`/`gold_ledger` 一致性。
+
+## Schema 单一真源与 drift 检查
+
+- **线上 schema 唯一真源**：`deploy/sql/schema/global.sql`、`deploy/sql/schema/player_sharded.sql` 与 `deploy/sql/migrations/*.sql`；服务启动默认不执行 DDL，仅 `mysql.auto_migrate: true`（本地/单测）才运行 GORM AutoMigrate。
+- **CI drift 门禁**：`go test ./pkg/schemadrift -count=1` 静态解析 schema SQL 与 `internal/*/model`、`pkg/outbox` 的 GORM 定义，双向比对列集合，任何一侧漏改都会失败。
+- **新增/修改表检查清单**：
+  1. 更新对应服务的 `model`（`TableName()` 与 `gorm:"column:..."` 列定义）；
+  2. 更新 `deploy/sql/schema/*.sql` 的建表/列定义；
+  3. 新增 `deploy/sql/migrations/00NN_*.sql`（只增字段/索引，不改已发布列语义）；
+  4. 分片/跨 keyspace 表同步 `deploy/vitess/vschema.json`，并按需在 `deploy/vitess/README.md` 记录路由；
+  5. 运行 `go test ./pkg/schemadrift -count=1` 确认通过。
 
 ## 查询约束与注意事项
 

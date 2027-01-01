@@ -35,8 +35,10 @@ import (
 	"ngame/pkg/broker"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 	"ngame/pkg/metrics"
+	"ngame/pkg/opsauth"
 )
 
 // Service 实现 arena.v1.Arena 服务。
@@ -51,7 +53,7 @@ type Service struct {
 	battle    battlev1.BattleClient
 	player    playerv1.PlayerClient
 	inventory inventoryv1.InventoryClient
-	admin     adminv1.AdminClient
+	ops       *opsauth.Authorizer
 	mq        broker.Broker
 	cfg       config.ArenaConfig
 	logger    *zap.Logger
@@ -90,7 +92,7 @@ func New(
 		battle:    battle,
 		player:    player,
 		inventory: inventory,
-		admin:     admin,
+		ops:       opsauth.New(admin, logger, "arena"),
 		mq:        mq,
 		cfg:       normalizeConfig(cfg),
 		logger:    logger,
@@ -196,7 +198,7 @@ func (s *Service) resolveSeason(ctx context.Context, seasonID int64) (*model.Sea
 	if seasonID > 0 {
 		season, err := s.repo.GetSeason(ctx, seasonID)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "query season failed")
+			return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 		}
 		if season == nil {
 			return nil, status.Error(codes.NotFound, "season not found")
@@ -205,7 +207,7 @@ func (s *Service) resolveSeason(ctx context.Context, seasonID int64) (*model.Sea
 	}
 	seasons, err := s.repo.ListSeasons(ctx, true)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list seasons failed")
+		return nil, errs.Internal(ctx, s.logger, "list seasons failed", err)
 	}
 	if len(seasons) == 0 {
 		return nil, status.Error(codes.NotFound, "no active arena season")
@@ -235,10 +237,11 @@ func (s *Service) requireChallengeSeason(ctx context.Context, seasonID int64) (*
 func (s *Service) ensureRating(ctx context.Context, seasonID, playerID int64) (*model.PlayerRating, error) {
 	row, err := s.repo.EnsureRating(ctx, seasonID, playerID, s.cfg.InitialRating, s.now())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "ensure rating failed")
+		return nil, errs.Internal(ctx, s.logger, "ensure rating failed", err)
 	}
 	if row == nil {
-		return nil, status.Error(codes.Internal, "rating missing after ensure")
+		return nil, errs.Internal(ctx, s.logger, "rating missing after ensure",
+			fmt.Errorf("rating missing after ensure: season_id=%d player_id=%d", seasonID, playerID))
 	}
 	return row, nil
 }
@@ -299,65 +302,9 @@ func (s *Service) stageConfig(ctx context.Context, stageID int32) (*engine.Confi
 	}
 	var cfg engine.Config
 	if err := json.Unmarshal([]byte(reply.GetConfigJson()), &cfg); err != nil {
-		return nil, 0, status.Error(codes.Internal, "invalid arena stage config")
+		return nil, 0, errs.Internal(ctx, s.logger, "invalid arena stage config", err)
 	}
 	return &cfg, reply.GetVersion(), nil
-}
-
-// authorizeAdmin 对 operator_id>0 的写操作调用 admin 服务二次校验权限；
-// 静态 break-glass 调用（operator_id=0）沿用网关层权限校验，不再远程校验。
-func (s *Service) authorizeAdmin(ctx context.Context, operatorID int64, operator, permission string) error {
-	if operatorID <= 0 {
-		return nil
-	}
-	if s.admin == nil {
-		return status.Error(codes.Unavailable, "admin service unavailable")
-	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	reply, err := s.admin.AuthorizeAdmin(callCtx, &adminv1.AuthorizeAdminRequest{
-		OperatorId: operatorID, Operator: operator, Permission: permission,
-	})
-	if err != nil {
-		if st, ok := status.FromError(err); ok && st.Code() == codes.PermissionDenied {
-			return status.Error(codes.PermissionDenied, "permission "+permission+" required")
-		}
-		return status.Error(codes.Unavailable, "authorize admin failed")
-	}
-	if !reply.GetOk() {
-		return status.Error(codes.PermissionDenied, "permission "+permission+" required")
-	}
-	return nil
-}
-
-// recordAdminAudit 将竞技场管理端操作写入 admin_audit_log；审计失败只记日志，不改变业务结果。
-func (s *Service) recordAdminAudit(ctx context.Context, action, targetType string, targetID int64, operator string, operatorID int64, requestID string, params map[string]any, opErr error) {
-	if s.admin == nil {
-		return
-	}
-	result := "success"
-	errMsg := ""
-	if opErr != nil {
-		result = "failed"
-		errMsg = opErr.Error()
-	}
-	body := "{}"
-	if len(params) > 0 {
-		if raw, err := json.Marshal(params); err == nil {
-			body = string(raw)
-		}
-	}
-	// 审计写入脱离请求取消，避免客户端断开导致成功操作漏审计。
-	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-	defer cancel()
-	if _, err := s.admin.RecordAudit(auditCtx, &adminv1.RecordAuditRequest{
-		Action: action, TargetType: targetType, TargetId: targetID,
-		Operator: operator, OperatorId: operatorID, ParamsJson: body,
-		Result: result, ErrorMessage: errMsg, RequestId: requestID,
-	}); err != nil {
-		s.logger.Warn("record arena admin audit failed",
-			zap.String("action", action), zap.Error(err))
-	}
 }
 
 // publishRisk 发布风控事件并打点；事件投递失败不影响结算结果。

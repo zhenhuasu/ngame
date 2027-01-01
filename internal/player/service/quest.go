@@ -12,6 +12,7 @@ import (
 
 	configv1 "ngame/api/gen/go/config/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
 )
@@ -33,7 +34,7 @@ func (s *Service) GetQuests(ctx context.Context, req *playerv1.GetQuestsRequest)
 	}
 	rows, err := s.repo.ListQuestProgress(ctx, playerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query quest progress failed")
+		return nil, errs.Internal(ctx, s.logger, "query quest progress failed", err)
 	}
 	byKey := make(map[string]int, len(rows))
 	for _, row := range rows {
@@ -110,7 +111,7 @@ func (s *Service) ClaimQuest(ctx context.Context, req *playerv1.ClaimQuestReques
 	pk := periodKey(quest.GetPeriod(), now)
 	prog, err := s.repo.GetQuestProgress(ctx, playerID, questID, pk)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query quest progress failed")
+		return nil, errs.Internal(ctx, s.logger, "query quest progress failed", err)
 	}
 	if prog == nil || prog.Progress < target {
 		metrics.QuestClaimTotal.WithLabelValues("rejected").Inc()
@@ -118,12 +119,11 @@ func (s *Service) ClaimQuest(ctx context.Context, req *playerv1.ClaimQuestReques
 	}
 	rw, err := reward.Parse(quest.GetRewardJson())
 	if err != nil {
-		s.logger.Error("invalid quest reward config", zap.Int32("quest_id", questID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "invalid quest config")
+		return nil, errs.Internal(ctx, s.logger, "invalid quest config", err)
 	}
 	// 领奖前确保玩家资料存在，否则经验流水写入成功但玩家金币行缺失会导致发奖丢失。
 	if _, err := s.ensurePlayer(ctx, playerID); err != nil {
-		return nil, status.Error(codes.Internal, "ensure player failed")
+		return nil, errs.Internal(ctx, s.logger, "ensure player failed", err)
 	}
 	bizID := fmt.Sprintf("quest:%d:%s", questID, pk)
 	if err := s.grantReward(ctx, playerID, "quest_reward", bizID, rw); err != nil {
@@ -134,7 +134,7 @@ func (s *Service) ClaimQuest(ctx context.Context, req *playerv1.ClaimQuestReques
 	}
 	already, err := s.repo.MarkClaimed(ctx, playerID, questID, pk)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "mark quest claimed failed")
+		return nil, errs.Internal(ctx, s.logger, "mark quest claimed failed", err)
 	}
 	duplicate := prog.Claimed || already
 	_ = s.profileCache.Invalidate(ctx, strconv.FormatInt(playerID, 10))

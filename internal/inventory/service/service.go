@@ -20,6 +20,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/inventory/repo"
 	"ngame/pkg/cache"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
@@ -99,7 +100,7 @@ func (s *Service) GetInventory(ctx context.Context, req *inventoryv1.GetInventor
 			return out, true, nil
 		})
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list inventory failed")
+		return nil, errs.Internal(ctx, s.logger, "list inventory failed", err)
 	}
 	return &inventoryv1.InventoryReply{Items: items}, nil
 }
@@ -111,12 +112,7 @@ func (s *Service) AddItem(ctx context.Context, req *inventoryv1.AddItemRequest) 
 	}
 	total, _, err := s.repo.AddItem(ctx, req.GetPlayerId(), req.GetItemId(), req.GetCount(), req.GetBizId())
 	if err != nil {
-		s.logger.Error("add item",
-			zap.Int64("player_id", req.GetPlayerId()),
-			zap.Int32("item_id", req.GetItemId()),
-			zap.String("biz_id", req.GetBizId()),
-			zap.Error(err))
-		return nil, status.Error(codes.Internal, "add item failed")
+		return nil, errs.Internal(ctx, s.logger, "add item failed", err)
 	}
 	s.invalidate(ctx, req.GetPlayerId())
 	return &inventoryv1.AddItemReply{Ok: true, Count: total}, nil
@@ -129,7 +125,7 @@ func (s *Service) ConsumeItem(ctx context.Context, req *inventoryv1.ConsumeItemR
 	}
 	ok, remaining, err := s.repo.ConsumeItem(ctx, req.GetPlayerId(), req.GetItemId(), req.GetCount())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "consume item failed")
+		return nil, errs.Internal(ctx, s.logger, "consume item failed", err)
 	}
 	if !ok {
 		return &inventoryv1.ConsumeItemReply{Ok: false, Remaining: remaining, Reason: "insufficient item count"}, nil
@@ -145,7 +141,7 @@ func (s *Service) UnlockTower(ctx context.Context, req *inventoryv1.UnlockTowerR
 	}
 	level, err := s.repo.UnlockTower(ctx, req.GetPlayerId(), req.GetTowerId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "unlock tower failed")
+		return nil, errs.Internal(ctx, s.logger, "unlock tower failed", err)
 	}
 	_ = s.towers.Invalidate(ctx, key(req.GetPlayerId()))
 	return &inventoryv1.UnlockTowerReply{Ok: true, Level: level}, nil
@@ -171,7 +167,7 @@ func (s *Service) GetTowers(ctx context.Context, req *inventoryv1.GetTowersReque
 			return out, true, nil
 		})
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list towers failed")
+		return nil, errs.Internal(ctx, s.logger, "list towers failed", err)
 	}
 	return &inventoryv1.GetTowersReply{Towers: towers}, nil
 }
@@ -199,7 +195,7 @@ func (s *Service) UpgradeTower(ctx context.Context, req *inventoryv1.UpgradeTowe
 	// 先查升级流水：重复请求直接返回首次结果
 	existing, err := s.repo.GetTowerUpgradeLedger(ctx, playerID, bizID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query upgrade ledger failed")
+		return nil, errs.Internal(ctx, s.logger, "query upgrade ledger failed", err)
 	}
 	if existing != nil {
 		return &inventoryv1.UpgradeTowerReply{
@@ -217,7 +213,7 @@ func (s *Service) UpgradeTower(ctx context.Context, req *inventoryv1.UpgradeTowe
 	}
 	cur, err := s.repo.GetTower(ctx, playerID, towerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query tower failed")
+		return nil, errs.Internal(ctx, s.logger, "query tower failed", err)
 	}
 
 	unlock := cur == nil
@@ -270,7 +266,7 @@ func (s *Service) UpgradeTower(ctx context.Context, req *inventoryv1.UpgradeTowe
 		return nil, status.Error(codes.Aborted, "tower upgraded concurrently, retry with new biz_id")
 	}
 	if err != nil {
-		return nil, status.Error(codes.Internal, "apply tower upgrade failed")
+		return nil, errs.Internal(ctx, s.logger, "apply tower upgrade failed", err)
 	}
 	if duplicate {
 		// 并发相同 biz_id 已被其他请求完成：回读流水返回一致结果
@@ -314,9 +310,8 @@ func (s *Service) UseItem(ctx context.Context, req *inventoryv1.UseItemRequest) 
 	}
 	effect, err := reward.Parse(cfg.GetEffectJson())
 	if err != nil {
-		s.logger.Error("invalid item effect config", zap.Int32("item_id", itemID), zap.Error(err))
 		metrics.InventoryUseItemTotal.WithLabelValues("failed").Inc()
-		return nil, status.Error(codes.Internal, "invalid item config")
+		return nil, errs.Internal(ctx, s.logger, "invalid item config", err)
 	}
 
 	duplicate, _, err := s.repo.ConsumeItemIdempotent(ctx, playerID, itemID, count, bizID)
@@ -327,7 +322,7 @@ func (s *Service) UseItem(ctx context.Context, req *inventoryv1.UseItemRequest) 
 	}
 	if err != nil {
 		metrics.InventoryUseItemTotal.WithLabelValues("failed").Inc()
-		return nil, status.Error(codes.Internal, "consume item failed")
+		return nil, errs.Internal(ctx, s.logger, "consume item failed", err)
 	}
 	s.invalidate(ctx, playerID)
 

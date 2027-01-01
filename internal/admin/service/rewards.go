@@ -2,21 +2,18 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	adminv1 "ngame/api/gen/go/admin/v1"
-	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	mailv1 "ngame/api/gen/go/mail/v1"
-	playerv1 "ngame/api/gen/go/player/v1"
-	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/admin/model"
+	"ngame/pkg/grpcx/errs"
+	"ngame/pkg/reward"
 )
 
 const (
@@ -242,71 +239,38 @@ func (s *Service) SendMail(ctx context.Context, req *adminv1.SendPlayerMailReque
 }
 
 // applyReward 按下游领域幂等接口执行发奖；固定顺序保证重试时已成功步骤直接命中幂等。
+//
+// 发奖细节统一委托 pkg/reward.Granter：wallet 金币/钻石共用基础 biz_id（不追加币种后缀），
+// 经验 biz_id 同样不追加 :exp 后缀（兼容历史 admin 发奖幂等键），道具追加 :item:<item_id>。
 func (s *Service) applyReward(ctx context.Context, req *adminv1.GrantRewardRequest, playerID int64) error {
-	bizID := req.GetBizId()
-	if gold := req.GetGold(); gold > 0 {
-		if s.wallet == nil {
-			return status.Error(codes.Unavailable, "wallet service unavailable")
-		}
-		if _, err := s.wallet.Credit(ctx, &walletv1.CreditRequest{
-			PlayerId: playerID,
-			Amount:   gold,
-			BizType:  adminGrantBizType,
-			BizId:    bizID,
-			Currency: "gold",
-		}); err != nil {
-			return wrapDownstream("credit gold", err)
-		}
-	}
-	if diamond := req.GetDiamond(); diamond > 0 {
-		if s.wallet == nil {
-			return status.Error(codes.Unavailable, "wallet service unavailable")
-		}
-		if _, err := s.wallet.Credit(ctx, &walletv1.CreditRequest{
-			PlayerId: playerID,
-			Amount:   diamond,
-			BizType:  adminGrantBizType,
-			BizId:    bizID,
-			Currency: "diamond",
-		}); err != nil {
-			return wrapDownstream("credit diamond", err)
-		}
-	}
-	if exp := req.GetExp(); exp > 0 {
-		if s.player == nil {
-			return status.Error(codes.Unavailable, "player service unavailable")
-		}
-		if _, err := s.player.AddReward(ctx, &playerv1.AddRewardRequest{
-			PlayerId: playerID,
-			Exp:      exp,
-			BizId:    bizID,
-		}); err != nil {
-			return wrapDownstream("grant exp", err)
-		}
+	rw := &reward.Reward{
+		Gold:    req.GetGold(),
+		Diamond: req.GetDiamond(),
+		Exp:     req.GetExp(),
 	}
 	for _, it := range req.GetItems() {
-		if s.inventory == nil {
-			return status.Error(codes.Unavailable, "inventory service unavailable")
-		}
-		if _, err := s.inventory.AddItem(ctx, &inventoryv1.AddItemRequest{
-			PlayerId: playerID,
-			ItemId:   it.GetItemId(),
-			Count:    it.GetCount(),
-			BizId:    fmt.Sprintf("%s:item:%d", bizID, it.GetItemId()),
-		}); err != nil {
-			return wrapDownstream(fmt.Sprintf("grant item %d", it.GetItemId()), err)
-		}
+		rw.Items = append(rw.Items, reward.Item{ItemID: it.GetItemId(), Count: it.GetCount()})
 	}
-	return nil
+	return reward.NewGranter(reward.Clients{
+		Wallet:    s.wallet,
+		Player:    s.player,
+		Inventory: s.inventory,
+	}).Grant(ctx, playerID, rw, reward.GrantSpec{
+		BizType:        adminGrantBizType,
+		BizID:          req.GetBizId(),
+		ExpBizIDSuffix: "",
+		WrapError:      wrapDownstream,
+		ClientError: func(name string) error {
+			return status.Errorf(codes.Unavailable, "%s service unavailable", name)
+		},
+	})
 }
 
 // requireAccount 确认玩家账号存在，避免 GM 操作写到错误 ID 的新建账户/孤儿数据上。
 func (s *Service) requireAccount(ctx context.Context, playerID int64) error {
 	acc, err := s.repo.GetAccount(ctx, playerID)
 	if err != nil {
-		s.logger.Error("query account for admin action",
-			zap.Int64("player_id", playerID), zap.Error(err))
-		return status.Error(codes.Internal, "query account failed")
+		return errs.Internal(ctx, s.logger, "query account failed", err)
 	}
 	if acc == nil {
 		return status.Error(codes.NotFound, "account not found")

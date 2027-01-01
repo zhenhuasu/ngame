@@ -12,6 +12,7 @@ import (
 
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/wallet/repo"
+	"ngame/pkg/grpcx/errs"
 )
 
 // Service 实现 wallet.v1.Wallet 服务。
@@ -42,13 +43,7 @@ func (s *Service) Credit(ctx context.Context, req *walletv1.CreditRequest) (*wal
 	}
 	balance, duplicate, err := s.repo.Credit(ctx, req.GetPlayerId(), req.GetAmount(), req.GetBizType(), req.GetBizId(), currency)
 	if err != nil {
-		s.logger.Error("credit wallet",
-			zap.Int64("player_id", req.GetPlayerId()),
-			zap.String("currency", currency),
-			zap.String("biz_type", req.GetBizType()),
-			zap.String("biz_id", req.GetBizId()),
-			zap.Error(err))
-		return nil, status.Error(codes.Internal, "credit failed")
+		return nil, errs.Internal(ctx, s.logger, "credit failed", err)
 	}
 	return &walletv1.BalanceReply{
 		PlayerId:  req.GetPlayerId(),
@@ -72,13 +67,7 @@ func (s *Service) Debit(ctx context.Context, req *walletv1.DebitRequest) (*walle
 		return nil, status.Errorf(codes.FailedPrecondition, "insufficient %s balance", currency)
 	}
 	if err != nil {
-		s.logger.Error("debit wallet",
-			zap.Int64("player_id", req.GetPlayerId()),
-			zap.String("currency", currency),
-			zap.String("biz_type", req.GetBizType()),
-			zap.String("biz_id", req.GetBizId()),
-			zap.Error(err))
-		return nil, status.Error(codes.Internal, "debit failed")
+		return nil, errs.Internal(ctx, s.logger, "debit failed", err)
 	}
 	return &walletv1.BalanceReply{
 		PlayerId:  req.GetPlayerId(),
@@ -114,13 +103,7 @@ func (s *Service) Refund(ctx context.Context, req *walletv1.RefundRequest) (*wal
 	case errors.Is(err, repo.ErrRefundAmountMismatch):
 		return nil, status.Error(codes.InvalidArgument, "refund amount must equal original amount")
 	case err != nil:
-		s.logger.Error("refund wallet",
-			zap.Int64("player_id", req.GetPlayerId()),
-			zap.String("currency", currency),
-			zap.String("original_biz_id", req.GetOriginalBizId()),
-			zap.String("refund_biz_id", req.GetRefundBizId()),
-			zap.Error(err))
-		return nil, status.Error(codes.Internal, "refund failed")
+		return nil, errs.Internal(ctx, s.logger, "refund failed", err)
 	}
 	return &walletv1.RefundReply{
 		PlayerId:  req.GetPlayerId(),
@@ -142,7 +125,7 @@ func (s *Service) GetBalance(ctx context.Context, req *walletv1.GetBalanceReques
 	}
 	balance, err := s.repo.GetBalance(ctx, req.GetPlayerId(), currency)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query balance failed")
+		return nil, errs.Internal(ctx, s.logger, "query balance failed", err)
 	}
 	return &walletv1.BalanceReply{PlayerId: req.GetPlayerId(), Balance: balance, Currency: currency}, nil
 }

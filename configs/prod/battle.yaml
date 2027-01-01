@@ -66,6 +66,10 @@ risk:
 outbox:
   poll_interval_ms: 200
   batch_size: 50
+  lease_seconds: 30
+  concurrency: 2
+  # true=两阶段（短事务抢占→事务外发布→短事务确认）；false=回滚旧版单事务 relay
+  two_phase: true
 
 # 消息中间件：生产默认 Kafka，设置 MQ_DRIVER=nats 可临时回退 NATS
 mq:

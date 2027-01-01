@@ -12,6 +12,7 @@ import (
 
 	configv1 "ngame/api/gen/go/config/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
 )
@@ -28,7 +29,7 @@ func (s *Service) GetAchievements(ctx context.Context, req *playerv1.GetAchievem
 	}
 	rows, err := s.repo.ListQuestProgress(ctx, playerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query achievement progress failed")
+		return nil, errs.Internal(ctx, s.logger, "query achievement progress failed", err)
 	}
 	progress := make(map[int32]int32, len(rows))
 	claimed := make(map[int32]bool, len(rows))
@@ -98,7 +99,7 @@ func (s *Service) ClaimAchievement(ctx context.Context, req *playerv1.ClaimAchie
 	}
 	prog, err := s.repo.GetQuestProgress(ctx, playerID, achievementID, "once")
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query achievement progress failed")
+		return nil, errs.Internal(ctx, s.logger, "query achievement progress failed", err)
 	}
 	if prog == nil || prog.Progress < target {
 		metrics.AchievementClaimTotal.WithLabelValues("rejected").Inc()
@@ -106,12 +107,11 @@ func (s *Service) ClaimAchievement(ctx context.Context, req *playerv1.ClaimAchie
 	}
 	rw, err := reward.Parse(achievement.GetRewardJson())
 	if err != nil {
-		s.logger.Error("invalid achievement reward config", zap.Int32("achievement_id", achievementID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "invalid achievement config")
+		return nil, errs.Internal(ctx, s.logger, "invalid achievement config", err)
 	}
 	// 领奖前确保玩家资料存在，否则经验流水写入成功但玩家金币行缺失会导致发奖丢失。
 	if _, err := s.ensurePlayer(ctx, playerID); err != nil {
-		return nil, status.Error(codes.Internal, "ensure player failed")
+		return nil, errs.Internal(ctx, s.logger, "ensure player failed", err)
 	}
 	bizID := fmt.Sprintf("achievement:%d", achievementID)
 	if err := s.grantReward(ctx, playerID, "achievement_reward", bizID, rw); err != nil {
@@ -122,7 +122,7 @@ func (s *Service) ClaimAchievement(ctx context.Context, req *playerv1.ClaimAchie
 	}
 	already, err := s.repo.MarkClaimed(ctx, playerID, achievementID, "once")
 	if err != nil {
-		return nil, status.Error(codes.Internal, "mark achievement claimed failed")
+		return nil, errs.Internal(ctx, s.logger, "mark achievement claimed failed", err)
 	}
 	duplicate := prog.Claimed || already
 	_ = s.profileCache.Invalidate(ctx, strconv.FormatInt(playerID, 10))

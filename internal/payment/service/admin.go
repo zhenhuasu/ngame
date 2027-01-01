@@ -4,11 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
-
-	"go.uber.org/zap"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -18,6 +17,7 @@ import (
 	"ngame/internal/payment/channel"
 	"ngame/internal/payment/model"
 	"ngame/internal/payment/repo"
+	"ngame/pkg/grpcx/errs"
 )
 
 const (
@@ -35,7 +35,7 @@ func (s *Service) AdminGetOrder(ctx context.Context, req *paymentv1.AdminGetPaym
 	}
 	o, err := s.repo.GetOrder(ctx, orderID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "load order failed")
+		return nil, errs.Internal(ctx, s.logger, "load order failed", err)
 	}
 	if o == nil {
 		return nil, status.Error(codes.NotFound, "order not found")
@@ -61,7 +61,7 @@ func (s *Service) AdminCloseOrder(ctx context.Context, req *paymentv1.AdminClose
 	}
 	o, err := s.repo.GetOrder(ctx, orderID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "load order failed")
+		return nil, errs.Internal(ctx, s.logger, "load order failed", err)
 	}
 	if o == nil {
 		return nil, status.Error(codes.NotFound, "order not found")
@@ -80,12 +80,15 @@ func (s *Service) AdminCloseOrder(ctx context.Context, req *paymentv1.AdminClose
 	if o.Status == model.StatusCreated {
 		changed, err = s.repo.MarkClosing(ctx, orderID)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "mark order closing failed")
+			return nil, errs.Internal(ctx, s.logger, "mark order closing failed", err)
 		}
 		if !changed {
 			latest, lerr := s.repo.GetOrder(ctx, orderID)
 			if lerr != nil || latest == nil {
-				return nil, status.Error(codes.Internal, "reload order failed")
+				if lerr == nil {
+					lerr = fmt.Errorf("order %s not found after reload", orderID)
+				}
+				return nil, errs.Internal(ctx, s.logger, "reload order failed", lerr)
 			}
 			if latest.Status == model.StatusClosed {
 				return &paymentv1.AdminPaymentOrderActionReply{Ok: true, Duplicate: true, Order: toPB(latest)}, nil
@@ -101,11 +104,14 @@ func (s *Service) AdminCloseOrder(ctx context.Context, req *paymentv1.AdminClose
 	}
 	closed, err := s.repo.MarkClosed(ctx, orderID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "mark order closed failed")
+		return nil, errs.Internal(ctx, s.logger, "mark order closed failed", err)
 	}
 	latest, err := s.repo.GetOrder(ctx, orderID)
 	if err != nil || latest == nil {
-		return nil, status.Error(codes.Internal, "reload order failed")
+		if err == nil {
+			err = fmt.Errorf("order %s not found after reload", orderID)
+		}
+		return nil, errs.Internal(ctx, s.logger, "reload order failed", err)
 	}
 	if latest.Status != model.StatusClosed {
 		return nil, status.Errorf(codes.FailedPrecondition, "order in status %s cannot be closed", latest.Status)
@@ -179,8 +185,7 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *paymentv1.AdminRefu
 		if strings.Contains(err.Error(), "record not found") {
 			return nil, status.Error(codes.NotFound, "order not found")
 		}
-		s.logger.Error("begin payment refund", zap.String("order_id", orderID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "create refund failed")
+		return nil, errs.Internal(ctx, s.logger, "create refund failed", err)
 	}
 	if refund.Status == model.RefundStatusCompleted {
 		latest, _ := s.repo.GetOrder(ctx, orderID)
@@ -211,7 +216,7 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *paymentv1.AdminRefu
 			return nil, status.Error(codes.Unavailable, "refund wallet failed")
 		}
 		if err := s.repo.MarkWalletRefunded(ctx, refund.RefundID); err != nil {
-			return nil, status.Error(codes.Internal, "mark wallet refunded failed")
+			return nil, errs.Internal(ctx, s.logger, "mark wallet refunded failed", err)
 		}
 		refund.WalletRefunded = true
 	}
@@ -222,8 +227,7 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *paymentv1.AdminRefu
 		return nil, status.Errorf(codes.Unavailable, "refund channel order: %v", cerr)
 	}
 	if err := s.repo.CompleteRefund(ctx, refund.RefundID, orderID, channelRefundID); err != nil {
-		s.logger.Error("complete payment refund", zap.String("order_id", orderID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "complete refund failed")
+		return nil, errs.Internal(ctx, s.logger, "complete refund failed", err)
 	}
 	refund.Status = model.RefundStatusCompleted
 	refund.WalletRefunded = true
@@ -232,7 +236,10 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *paymentv1.AdminRefu
 	refund.ErrorMessage = ""
 	latest, err := s.repo.GetOrder(ctx, orderID)
 	if err != nil || latest == nil {
-		return nil, status.Error(codes.Internal, "reload order failed")
+		if err == nil {
+			err = fmt.Errorf("order %s not found after reload", orderID)
+		}
+		return nil, errs.Internal(ctx, s.logger, "reload order failed", err)
 	}
 	return buildPaymentRefundReply(refund, latest, !created), nil
 }

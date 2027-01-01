@@ -76,6 +76,9 @@ make up-middleware
 
 ### 2. 启动服务
 
+> `mysql.auto_migrate` 未配置时默认 `false`（启动不执行任何 DDL）；`configs/local/*.yaml` 显式开启 `true` 便于本地首次启动自动建表，`configs/prod/*.yaml` 显式关闭。
+> 线上/pre 环境的 schema 唯一真源是 `deploy/sql/schema/*.sql`（存量升级按序执行 `deploy/sql/migrations/*.sql`），model 与 schema 的列漂移由 `pkg/schemadrift` 单测拦截。
+
 每条命令一个终端（本地依赖默认指向 127.0.0.1）：
 
 ```bash
@@ -176,6 +179,9 @@ make build
 make test     # 含 engine 确定性单测、verify 规则单测、熔断/风控/支付渠道等单测
 make vet
 make proto    # 重新生成 protobuf 代码
+
+# schema 单一真源 drift 检查：model 列集合必须与 deploy/sql/schema/*.sql 完全一致
+go test ./pkg/schemadrift -count=1
 ```
 
 ## 文档
@@ -189,4 +195,5 @@ make proto    # 重新生成 protobuf 代码
 - `doc/services.md`：inventory / mail / payment / shop / wallet / presence / account / admin / social / arena 接口、状态机、幂等、阶段一玩法扩展、GM 后台/审计、批次 C 账号安全/版本治理、批次 D 社交与 5.2 异步竞技场
 - `doc/feature-roadmap.md`：阶段一可玩闭环（P0）实施与验收标记、后续阶段规划
 - `doc/roadmap.md`：里程碑、阶段三/四已完成/未完成项与验收标准
+- `doc/optimization-plan.md`：整体架构可靠性、性能、代码质量与可读性、代码包组织、重复代码合并的优化方案与分阶段验收（第一批含 outbox 两阶段改造与 `auto_migrate` 默认关闭）
 - `deploy/vitess/README.md`：Vitess 分片、vschema、SQL schema 与存量迁移说明

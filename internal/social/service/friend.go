@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	socialv1 "ngame/api/gen/go/social/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/social/model"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 )
 
@@ -77,26 +79,26 @@ func (s *Service) SendFriendRequest(ctx context.Context, req *socialv1.SendFrien
 	// 对方已发来待处理申请：直接自动通过，避免相互等待。
 	reverse, err := s.repo.GetFriendRequestByPair(ctx, to, from)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query friend request failed")
+		return nil, errs.Internal(ctx, s.logger, "query friend request failed", err)
 	}
 	if reverse != nil && reverse.Status == friendReqPending {
 		if err := s.ensureFriendCapacity(ctx, from, to); err != nil {
 			return nil, err
 		}
 		if err := s.repo.CreateFriendPair(ctx, from, to, now); err != nil {
-			return nil, status.Error(codes.Internal, "create friend relation failed")
+			return nil, errs.Internal(ctx, s.logger, "create friend relation failed", err)
 		}
 		reverse.Status = friendReqApproved
 		reverse.UpdatedAt = now
 		if err := s.repo.UpdateFriendRequest(ctx, reverse); err != nil {
-			return nil, status.Error(codes.Internal, "update friend request failed")
+			return nil, errs.Internal(ctx, s.logger, "update friend request failed", err)
 		}
 		metrics.SocialFriendRequestsTotal.WithLabelValues("send", "auto_accept").Inc()
 		return friendRequestPB(reverse), nil
 	}
 	existing, err := s.repo.GetFriendRequestByPair(ctx, from, to)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query friend request failed")
+		return nil, errs.Internal(ctx, s.logger, "query friend request failed", err)
 	}
 	if existing != nil {
 		if existing.Status == friendReqPending {
@@ -123,7 +125,7 @@ func (s *Service) SendFriendRequest(ctx context.Context, req *socialv1.SendFrien
 	}
 	if err := s.repo.SaveFriendRequest(ctx, row); err != nil {
 		metrics.SocialFriendRequestsTotal.WithLabelValues("send", "failed").Inc()
-		return nil, status.Error(codes.Internal, "save friend request failed")
+		return nil, errs.Internal(ctx, s.logger, "save friend request failed", err)
 	}
 	metrics.SocialFriendRequestsTotal.WithLabelValues("send", "ok").Inc()
 	return friendRequestPB(row), nil
@@ -134,7 +136,7 @@ func (s *Service) ensureFriendCapacity(ctx context.Context, a, b int64) error {
 	for _, id := range []int64{a, b} {
 		n, err := s.repo.CountFriends(ctx, id)
 		if err != nil {
-			return status.Error(codes.Internal, "query friend count failed")
+			return errs.Internal(ctx, s.logger, "query friend count failed", err)
 		}
 		if n >= int64(s.cfg.FriendMaxCount) {
 			metrics.SocialFriendRequestsTotal.WithLabelValues("respond", "rejected").Inc()
@@ -180,7 +182,7 @@ func (s *Service) RespondFriendRequest(ctx context.Context, req *socialv1.Respon
 	}
 	row, err := s.repo.GetFriendRequest(ctx, req.GetRequestId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query friend request failed")
+		return nil, errs.Internal(ctx, s.logger, "query friend request failed", err)
 	}
 	if row == nil {
 		return nil, status.Error(codes.NotFound, "friend request not found")
@@ -205,7 +207,7 @@ func (s *Service) RespondFriendRequest(ctx context.Context, req *socialv1.Respon
 		}
 		if err := s.repo.CreateFriendPair(ctx, row.FromPlayerID, row.ToPlayerID, now); err != nil {
 			metrics.SocialFriendRequestsTotal.WithLabelValues("respond", "failed").Inc()
-			return nil, status.Error(codes.Internal, "create friend relation failed")
+			return nil, errs.Internal(ctx, s.logger, "create friend relation failed", err)
 		}
 		row.Status = friendReqApproved
 	} else {
@@ -224,7 +226,7 @@ func (s *Service) RespondFriendRequest(ctx context.Context, req *socialv1.Respon
 	row.UpdatedAt = now
 	if err := s.repo.UpdateFriendRequest(ctx, row); err != nil {
 		metrics.SocialFriendRequestsTotal.WithLabelValues("respond", "failed").Inc()
-		return nil, status.Error(codes.Internal, "update friend request failed")
+		return nil, errs.Internal(ctx, s.logger, "update friend request failed", err)
 	}
 	metrics.SocialFriendRequestsTotal.WithLabelValues("respond", "ok").Inc()
 	return friendRequestPB(row), nil
@@ -297,7 +299,7 @@ func (s *Service) DeleteFriend(ctx context.Context, req *socialv1.DeleteFriendRe
 	}
 	if err := s.repo.DeleteFriendPair(ctx, req.GetPlayerId(), req.GetFriendId()); err != nil {
 		metrics.SocialFriendRequestsTotal.WithLabelValues("delete", "failed").Inc()
-		return nil, status.Error(codes.Internal, "delete friend failed")
+		return nil, errs.Internal(ctx, s.logger, "delete friend failed", err)
 	}
 	metrics.SocialFriendRequestsTotal.WithLabelValues("delete", "ok").Inc()
 	return &socialv1.OkReply{Ok: true}, nil
@@ -317,7 +319,7 @@ func (s *Service) BlockPlayer(ctx context.Context, req *socialv1.BlockPlayerRequ
 	}
 	if err := s.repo.BlockPlayer(ctx, req.GetPlayerId(), req.GetTargetPlayerId(), reason, s.now()); err != nil {
 		metrics.SocialFriendRequestsTotal.WithLabelValues("block", "failed").Inc()
-		return nil, status.Error(codes.Internal, "block player failed")
+		return nil, errs.Internal(ctx, s.logger, "block player failed", err)
 	}
 	metrics.SocialFriendRequestsTotal.WithLabelValues("block", "ok").Inc()
 	return &socialv1.OkReply{Ok: true}, nil
@@ -330,7 +332,7 @@ func (s *Service) UnblockPlayer(ctx context.Context, req *socialv1.UnblockPlayer
 	}
 	if err := s.repo.UnblockPlayer(ctx, req.GetPlayerId(), req.GetTargetPlayerId()); err != nil {
 		metrics.SocialFriendRequestsTotal.WithLabelValues("unblock", "failed").Inc()
-		return nil, status.Error(codes.Internal, "unblock player failed")
+		return nil, errs.Internal(ctx, s.logger, "unblock player failed", err)
 	}
 	metrics.SocialFriendRequestsTotal.WithLabelValues("unblock", "ok").Inc()
 	return &socialv1.OkReply{Ok: true}, nil
@@ -379,7 +381,7 @@ func (s *Service) SendStaminaGift(ctx context.Context, req *socialv1.SendStamina
 	// 幂等优先：同一对好友当天已存在记录时直接返回原状态，不重复消耗配额或生成新幂等键。
 	existing, err := s.repo.GetFriendGiftByDaily(ctx, from, to, date)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query friend gift failed")
+		return nil, errs.Internal(ctx, s.logger, "query friend gift failed", err)
 	}
 	if existing != nil {
 		metrics.SocialFriendGiftsTotal.WithLabelValues("duplicate").Inc()
@@ -387,7 +389,7 @@ func (s *Service) SendStaminaGift(ctx context.Context, req *socialv1.SendStamina
 	}
 	sendCount, err := s.repo.CountFriendGiftsBySenderDate(ctx, from, date)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "count friend gifts failed")
+		return nil, errs.Internal(ctx, s.logger, "count friend gifts failed", err)
 	}
 	if sendCount >= int64(s.cfg.FriendGiftDailySendLimit) {
 		metrics.SocialFriendGiftsTotal.WithLabelValues("rejected").Inc()
@@ -395,7 +397,7 @@ func (s *Service) SendStaminaGift(ctx context.Context, req *socialv1.SendStamina
 	}
 	recvCount, err := s.repo.CountFriendGiftsByReceiverDate(ctx, to, date)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "count received gifts failed")
+		return nil, errs.Internal(ctx, s.logger, "count received gifts failed", err)
 	}
 	if recvCount >= int64(s.cfg.FriendGiftDailyReceiveLimit) {
 		metrics.SocialFriendGiftsTotal.WithLabelValues("rejected").Inc()
@@ -420,11 +422,12 @@ func (s *Service) SendStaminaGift(ctx context.Context, req *socialv1.SendStamina
 	created, stored, err := s.repo.CreateFriendGift(ctx, row)
 	if err != nil {
 		metrics.SocialFriendGiftsTotal.WithLabelValues("failed").Inc()
-		return nil, status.Error(codes.Internal, "create friend gift failed")
+		return nil, errs.Internal(ctx, s.logger, "create friend gift failed", err)
 	}
 	if !created {
 		if stored == nil {
-			return nil, status.Error(codes.Internal, "create friend gift failed")
+			return nil, errs.Internal(ctx, s.logger, "create friend gift failed",
+				fmt.Errorf("friend gift insert returned no row: from=%d to=%d date=%s", from, to, date))
 		}
 		metrics.SocialFriendGiftsTotal.WithLabelValues("duplicate").Inc()
 		return friendGiftPB(stored), nil
@@ -462,7 +465,7 @@ func (s *Service) ClaimStaminaGifts(ctx context.Context, req *socialv1.ClaimStam
 	}
 	rows, err := s.repo.ListPendingReceivedGifts(ctx, playerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query pending gifts failed")
+		return nil, errs.Internal(ctx, s.logger, "query pending gifts failed", err)
 	}
 	var claimed int32
 	var total int64

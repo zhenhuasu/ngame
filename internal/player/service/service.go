@@ -22,6 +22,7 @@ import (
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
 )
@@ -94,10 +95,11 @@ func (s *Service) GetProfile(ctx context.Context, req *playerv1.GetProfileReques
 			return player, true, nil
 		})
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query player failed")
+		return nil, errs.Internal(ctx, s.logger, "query player failed", err)
 	}
 	if !found || p == nil {
-		return nil, status.Error(codes.Internal, "query player failed")
+		return nil, errs.Internal(ctx, s.logger, "query player failed",
+			fmt.Errorf("player %d missing after ensure: found=%v p_nil=%v", playerID, found, p == nil))
 	}
 
 	// 金币/钻石展示以 wallet 账本为准；允许秒级最终一致，失败时回退到 player 表旧值，
@@ -156,7 +158,7 @@ func (s *Service) AddReward(ctx context.Context, req *playerv1.AddRewardRequest)
 		return nil, status.Error(codes.InvalidArgument, "reward values must be non-negative")
 	}
 	if _, err := s.ensurePlayer(ctx, playerID); err != nil {
-		return nil, status.Error(codes.Internal, "ensure player failed")
+		return nil, errs.Internal(ctx, s.logger, "ensure player failed", err)
 	}
 
 	bizID := req.GetBizId()
@@ -192,7 +194,7 @@ func (s *Service) AddReward(ctx context.Context, req *playerv1.AddRewardRequest)
 		}
 	}
 	if _, err := s.repo.AddRewardIdempotent(ctx, playerID, gold, diamond, req.GetExp(), bizID); err != nil {
-		return nil, status.Error(codes.Internal, "add reward failed")
+		return nil, errs.Internal(ctx, s.logger, "add reward failed", err)
 	}
 	_ = s.profileCache.Invalidate(ctx, strconv.FormatInt(playerID, 10))
 	return s.GetProfile(ctx, &playerv1.GetProfileRequest{PlayerId: playerID})
@@ -205,7 +207,7 @@ func (s *Service) UpdateProgress(ctx context.Context, req *playerv1.UpdateProgre
 	}
 	cur, err := s.repo.GetProgress(ctx, req.GetPlayerId(), req.GetStageId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query progress failed")
+		return nil, errs.Internal(ctx, s.logger, "query progress failed", err)
 	}
 	now := time.Now()
 	if cur == nil {
@@ -217,7 +219,7 @@ func (s *Service) UpdateProgress(ctx context.Context, req *playerv1.UpdateProgre
 			UpdatedAt: now,
 		}
 		if err := s.repo.CreateProgress(ctx, cur); err != nil {
-			return nil, status.Error(codes.Internal, "create progress failed")
+			return nil, errs.Internal(ctx, s.logger, "create progress failed", err)
 		}
 		return &playerv1.UpdateProgressReply{Ok: true}, nil
 	}
@@ -229,7 +231,7 @@ func (s *Service) UpdateProgress(ctx context.Context, req *playerv1.UpdateProgre
 		cur.BestTicks = req.GetTicks()
 		cur.UpdatedAt = now
 		if err := s.repo.UpdateProgress(ctx, cur); err != nil {
-			return nil, status.Error(codes.Internal, "update progress failed")
+			return nil, errs.Internal(ctx, s.logger, "update progress failed", err)
 		}
 	}
 	return &playerv1.UpdateProgressReply{Ok: true}, nil
@@ -242,11 +244,11 @@ func (s *Service) GetProgress(ctx context.Context, req *playerv1.GetProgressRequ
 	}
 	rows, err := s.repo.ListProgress(ctx, req.GetPlayerId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query progress failed")
+		return nil, errs.Internal(ctx, s.logger, "query progress failed", err)
 	}
 	claims, err := s.repo.ListRewardClaims(ctx, req.GetPlayerId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query reward claims failed")
+		return nil, errs.Internal(ctx, s.logger, "query reward claims failed", err)
 	}
 	out := &playerv1.GetProgressReply{
 		Progresses: make([]*playerv1.StageProgressInfo, 0, len(rows)),
@@ -292,7 +294,7 @@ func (s *Service) CheckStageUnlock(ctx context.Context, req *playerv1.CheckStage
 	reply.RequiredStars = required
 	prev, err := s.repo.GetProgress(ctx, req.GetPlayerId(), meta.GetUnlockPrevStageId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query progress failed")
+		return nil, errs.Internal(ctx, s.logger, "query progress failed", err)
 	}
 	if prev != nil {
 		reply.PrevStars = prev.Stars
@@ -321,7 +323,7 @@ func (s *Service) ClaimStageReward(ctx context.Context, req *playerv1.ClaimStage
 	}
 	progress, err := s.repo.GetProgress(ctx, playerID, stageID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query progress failed")
+		return nil, errs.Internal(ctx, s.logger, "query progress failed", err)
 	}
 	stars := int32(0)
 	if progress != nil {
@@ -338,7 +340,7 @@ func (s *Service) ClaimStageReward(ctx context.Context, req *playerv1.ClaimStage
 		}
 		rw, err = reward.Parse(meta.GetFirstClearRewardJson())
 		if err != nil {
-			return nil, status.Error(codes.Internal, "invalid first clear reward config")
+			return nil, errs.Internal(ctx, s.logger, "invalid first clear reward config", err)
 		}
 		bizID = fmt.Sprintf("stage:%d:first", stageID)
 	case strings.HasPrefix(claimType, "stars_"):
@@ -352,7 +354,7 @@ func (s *Service) ClaimStageReward(ctx context.Context, req *playerv1.ClaimStage
 		}
 		rewards, perr := reward.ParseMap(meta.GetStarRewardsJson())
 		if perr != nil {
-			return nil, status.Error(codes.Internal, "invalid star reward config")
+			return nil, errs.Internal(ctx, s.logger, "invalid star reward config", perr)
 		}
 		rw = rewards[claimType]
 		if rw == nil {
@@ -369,7 +371,7 @@ func (s *Service) ClaimStageReward(ctx context.Context, req *playerv1.ClaimStage
 
 	duplicate, err := s.repo.InsertRewardClaim(ctx, playerID, stageID, claimType, bizID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "save reward claim failed")
+		return nil, errs.Internal(ctx, s.logger, "save reward claim failed", err)
 	}
 	if err := s.grantStageReward(ctx, playerID, bizID, rw); err != nil {
 		s.logger.Error("grant stage reward",

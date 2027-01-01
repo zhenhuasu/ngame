@@ -10,6 +10,7 @@ import (
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	socialv1 "ngame/api/gen/go/social/v1"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 )
 
@@ -48,7 +49,7 @@ func (s *Service) ResolveAssist(ctx context.Context, req *socialv1.ResolveAssist
 	}
 	source, err := s.assistRelation(ctx, playerID, ownerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query assist relation failed")
+		return nil, errs.Internal(ctx, s.logger, "query assist relation failed", err)
 	}
 	if source == "" {
 		metrics.SocialAssistResolveTotal.WithLabelValues("rejected").Inc()
@@ -106,7 +107,7 @@ func (s *Service) ResolveAssist(ctx context.Context, req *socialv1.ResolveAssist
 	ok, used, err := s.repo.TryConsumeAssistUsage(ctx, playerID, date, limit)
 	if err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("mysql").Inc()
-		return nil, status.Error(codes.Internal, "consume assist usage failed")
+		return nil, errs.Internal(ctx, s.logger, "consume assist usage failed", err)
 	}
 	if !ok || used > limit {
 		metrics.SocialAssistResolveTotal.WithLabelValues("limit").Inc()

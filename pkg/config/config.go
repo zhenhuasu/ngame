@@ -31,8 +31,8 @@ type MySQLConfig struct {
 	MaxIdle     int    `yaml:"max_idle"`
 	MaxLifetime int    `yaml:"max_lifetime"` // 连接最长存活秒数
 	// AutoMigrate 控制服务启动时是否执行 gorm AutoMigrate。
-	// 使用 Vitess 等外部 schema 管理方案时应置为 false，由 SQL 迁移负责建表/索引；
-	// 未配置时默认为 true，兼容本地直接运行。
+	// 线上 schema 唯一真源是 deploy/sql/migrations 与 schema/*.sql，AutoMigrate 仅用于本地开发与单测；
+	// 未配置时默认 false，避免生产漏配时启动执行隐式 DDL，本地配置需显式 auto_migrate: true。
 	AutoMigrate *bool `yaml:"auto_migrate"`
 	// OutboxTable 是本地消息表表名，默认 "outbox_event"。
 	// Vitess 下列连接以玩家分片 keyspace 为默认库时，可配置为限定表名
@@ -40,9 +40,9 @@ type MySQLConfig struct {
 	OutboxTable string `yaml:"outbox_table"`
 }
 
-// AutoMigrateEnabled 返回启动时是否执行自动迁移，未配置时默认开启。
+// AutoMigrateEnabled 返回启动时是否执行自动迁移，未配置时默认关闭。
 func (c MySQLConfig) AutoMigrateEnabled() bool {
-	return c.AutoMigrate == nil || *c.AutoMigrate
+	return c.AutoMigrate != nil && *c.AutoMigrate
 }
 
 // RedisConfig 缓存配置。
@@ -209,10 +209,23 @@ type CacheConfig struct {
 	LocalTTLSeconds   int `yaml:"local_ttl_seconds"`
 }
 
-// OutboxConfig 控制本地消息表 relay 的轮询节奏。
+// OutboxConfig 控制本地消息表 relay 的轮询节奏与两阶段租约参数。
 type OutboxConfig struct {
 	PollIntervalMs int `yaml:"poll_interval_ms"`
 	BatchSize      int `yaml:"batch_size"`
+	// LeaseSeconds 是两阶段 relay 抢占记录后的租约时长，默认 30 秒；
+	// 进程崩溃后最多等待该时长由其他副本接管重投。
+	LeaseSeconds int `yaml:"lease_seconds"`
+	// Concurrency 是单批事务外发布 worker 数，默认 1；同一 partition_key 固定走同一 worker 保序。
+	Concurrency int `yaml:"concurrency"`
+	// TwoPhase 控制是否启用“短事务抢占 → 事务外发布 → 短事务确认”的新 relay 路径，
+	// 未配置时默认启用；显式 false 可回滚到旧版单事务 relay（兼容开关）。
+	TwoPhase *bool `yaml:"two_phase"`
+}
+
+// TwoPhaseEnabled 返回是否启用两阶段 relay，未配置时默认启用。
+func (c OutboxConfig) TwoPhaseEnabled() bool {
+	return c.TwoPhase == nil || *c.TwoPhase
 }
 
 // ShopConfig 控制虚拟商店订单补偿与限购缓存。

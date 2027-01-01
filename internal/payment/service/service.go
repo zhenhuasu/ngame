@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"ngame/internal/payment/repo"
 	"ngame/pkg/broker"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 )
 
@@ -77,8 +79,7 @@ func (s *Service) CreateOrder(ctx context.Context, req *paymentv1.CreateOrderReq
 		UpdatedAt: now,
 	}
 	if err := s.repo.CreateOrder(ctx, o); err != nil {
-		s.logger.Error("create order", zap.Error(err))
-		return nil, status.Error(codes.Internal, "create order failed")
+		return nil, errs.Internal(ctx, s.logger, "create order failed", err)
 	}
 	return toPB(o), nil
 }
@@ -94,7 +95,7 @@ func (s *Service) Notify(ctx context.Context, req *paymentv1.NotifyRequest) (*pa
 	}
 	o, err := s.repo.GetOrder(ctx, req.GetOrderId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "load order failed")
+		return nil, errs.Internal(ctx, s.logger, "load order failed", err)
 	}
 	if o == nil {
 		return nil, status.Error(codes.NotFound, "order not found")
@@ -122,8 +123,7 @@ func (s *Service) Notify(ctx context.Context, req *paymentv1.NotifyRequest) (*pa
 				return nil, status.Error(codes.Unavailable, "publish payment event failed")
 			}
 			if err := s.repo.MarkDelivered(ctx, o.ID); err != nil {
-				s.logger.Error("mark delivered", zap.String("order_id", o.ID), zap.Error(err))
-				return nil, status.Error(codes.Internal, "mark delivered failed")
+				return nil, errs.Internal(ctx, s.logger, "mark delivered failed", err)
 			}
 			o.Status = model.StatusDelivered
 		}
@@ -143,25 +143,31 @@ func (s *Service) Notify(ctx context.Context, req *paymentv1.NotifyRequest) (*pa
 		CreatedAt: now,
 	})
 	if err != nil {
-		return nil, status.Error(codes.Internal, "save callback failed")
+		return nil, errs.Internal(ctx, s.logger, "save callback failed", err)
 	}
 	if !inserted {
 		// 重复回调：以数据库当前订单状态为准
 		latest, err := s.repo.GetOrder(ctx, o.ID)
 		if err != nil || latest == nil {
-			return nil, status.Error(codes.Internal, "reload order failed")
+			if err == nil {
+				err = fmt.Errorf("order %s not found after reload", o.ID)
+			}
+			return nil, errs.Internal(ctx, s.logger, "reload order failed", err)
 		}
 		return &paymentv1.NotifyReply{Ok: true, Status: latest.Status}, nil
 	}
 
 	okPaid, err := s.repo.MarkPaid(ctx, o.ID, now.Unix())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "mark order paid failed")
+		return nil, errs.Internal(ctx, s.logger, "mark order paid failed", err)
 	}
 	if !okPaid {
 		latest, err := s.repo.GetOrder(ctx, o.ID)
 		if err != nil || latest == nil {
-			return nil, status.Error(codes.Internal, "reload order failed")
+			if err == nil {
+				err = fmt.Errorf("order %s not found after reload", o.ID)
+			}
+			return nil, errs.Internal(ctx, s.logger, "reload order failed", err)
 		}
 		return &paymentv1.NotifyReply{Ok: true, Status: latest.Status}, nil
 	}
@@ -180,8 +186,7 @@ func (s *Service) Notify(ctx context.Context, req *paymentv1.NotifyRequest) (*pa
 		return nil, status.Error(codes.Unavailable, "publish payment event failed")
 	}
 	if err := s.repo.MarkDelivered(ctx, o.ID); err != nil {
-		s.logger.Error("mark delivered", zap.String("order_id", o.ID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "mark delivered failed")
+		return nil, errs.Internal(ctx, s.logger, "mark delivered failed", err)
 	}
 	o.Status = model.StatusDelivered
 	return &paymentv1.NotifyReply{Ok: true, Status: o.Status}, nil
@@ -197,7 +202,7 @@ func (s *Service) MockPay(ctx context.Context, req *paymentv1.MockPayRequest) (*
 	}
 	o, err := s.repo.GetOrder(ctx, req.GetOrderId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "load order failed")
+		return nil, errs.Internal(ctx, s.logger, "load order failed", err)
 	}
 	if o == nil {
 		return nil, status.Error(codes.NotFound, "order not found")
@@ -220,7 +225,7 @@ func (s *Service) GetOrder(ctx context.Context, req *paymentv1.GetOrderRequest) 
 	}
 	o, err := s.repo.GetOrder(ctx, req.GetOrderId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "load order failed")
+		return nil, errs.Internal(ctx, s.logger, "load order failed", err)
 	}
 	if o == nil {
 		return nil, status.Error(codes.NotFound, "order not found")

@@ -37,6 +37,7 @@ import (
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
@@ -152,10 +153,10 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 	// 开局即校验配置合法性，避免非法配置流入战斗态
 	var base engine.Config
 	if err := json.Unmarshal([]byte(stage.GetConfigJson()), &base); err != nil {
-		return nil, status.Error(codes.Internal, "invalid stage config")
+		return nil, errs.Internal(ctx, s.logger, "invalid stage config", err)
 	}
 	if err := base.Validate(); err != nil {
-		return nil, status.Error(codes.Internal, "invalid stage config")
+		return nil, errs.Internal(ctx, s.logger, "invalid stage config", err)
 	}
 
 	towerLevels := s.loadTowerLevels(ctx, req.GetPlayerId())
@@ -213,18 +214,16 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 	effective := s.buildEffectiveConfig(ctx, base, towerLevels)
 	effective.EngineVersion = engineVersion
 	if err := effective.Validate(); err != nil {
-		s.logger.Error("invalid effective stage config",
-			zap.Int32("stage_id", req.GetStageId()), zap.Error(err))
-		return nil, status.Error(codes.Internal, "invalid effective stage config")
+		return nil, errs.Internal(ctx, s.logger, "invalid effective stage config", err)
 	}
 	effectiveJSON, err := json.Marshal(effective)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "marshal effective config failed")
+		return nil, errs.Internal(ctx, s.logger, "marshal effective config failed", err)
 	}
 
 	seed, err := randomSeed()
 	if err != nil {
-		return nil, status.Error(codes.Internal, "generate seed failed")
+		return nil, errs.Internal(ctx, s.logger, "generate seed failed", err)
 	}
 	battleID := strconv.FormatInt(s.ids.Next(), 10)
 	ttl := s.battleTTL()
@@ -246,8 +245,7 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 		StartAt:           time.Now().Unix(),
 	}
 	if err := s.store.Save(ctx, st, ttl); err != nil {
-		s.logger.Error("save battle state", zap.Error(err))
-		return nil, status.Error(codes.Internal, "save battle state failed")
+		return nil, errs.Internal(ctx, s.logger, "save battle state failed", err)
 	}
 
 	return &battlev1.StartReply{
@@ -282,7 +280,7 @@ func (s *Service) StartArena(ctx context.Context, req *battlev1.StartArenaReques
 	}
 	configJSON, err := json.Marshal(ec)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "marshal arena config failed")
+		return nil, errs.Internal(ctx, s.logger, "marshal arena config failed", err)
 	}
 	battleID := strconv.FormatInt(s.ids.Next(), 10)
 	st := &state.BattleState{
@@ -299,8 +297,7 @@ func (s *Service) StartArena(ctx context.Context, req *battlev1.StartArenaReques
 		StartAt:          time.Now().Unix(),
 	}
 	if err := s.store.Save(ctx, st, s.battleTTL()); err != nil {
-		s.logger.Error("save arena battle state", zap.Error(err))
-		return nil, status.Error(codes.Internal, "save battle state failed")
+		return nil, errs.Internal(ctx, s.logger, "save battle state failed", err)
 	}
 	return &battlev1.StartReply{
 		BattleId:      battleID,
@@ -419,7 +416,7 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 
 	st, err := s.store.Get(ctx, req.GetBattleId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "load battle state failed")
+		return nil, errs.Internal(ctx, s.logger, "load battle state failed", err)
 	}
 	if st == nil {
 		return nil, status.Error(codes.NotFound, "battle not found")
@@ -431,7 +428,7 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 	// 同一场战斗的结算必须串行：防止重复领奖与状态竞争
 	release, ok, err := lock.Acquire(ctx, s.store.RDB(), "lock:battle:"+st.BattleID, 10*time.Second)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "acquire lock failed")
+		return nil, errs.Internal(ctx, s.logger, "acquire lock failed", err)
 	}
 	if !ok {
 		return nil, status.Error(codes.Aborted, "battle is being settled")
@@ -441,7 +438,7 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 	// 锁内重读，避免使用过期快照
 	st, err = s.store.Get(ctx, req.GetBattleId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "reload battle state failed")
+		return nil, errs.Internal(ctx, s.logger, "reload battle state failed", err)
 	}
 	if st == nil {
 		return nil, status.Error(codes.NotFound, "battle not found")
@@ -479,15 +476,15 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 	if isArena {
 		// 竞技场配置由 arena 服务在开局时锁定并完整存入战斗态，结算不得回查可热更新的关卡配置。
 		if err := json.Unmarshal([]byte(st.ArenaConfigJSON), &ec); err != nil {
-			return nil, status.Error(codes.Internal, "invalid arena battle config")
+			return nil, errs.Internal(ctx, s.logger, "invalid arena battle config", err)
 		}
 		engineVersion, err = resolveEngineVersion(st.EngineVersion, ec.EngineVersion)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "unsupported engine version")
+			return nil, errs.Internal(ctx, s.logger, "unsupported engine version", err)
 		}
 		ec.EngineVersion = engineVersion
 		if err := ec.Validate(); err != nil {
-			return nil, status.Error(codes.Internal, "invalid arena battle config")
+			return nil, errs.Internal(ctx, s.logger, "invalid arena battle config", err)
 		}
 	} else {
 		// 按开局锁定的基础版本 + 塔等级快照重建有效配置，避免配置热更新导致重放结果不一致
@@ -497,30 +494,20 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 		}
 		stage, err := s.getStageConfig(ctx, st.StageID, baseVersion)
 		if err != nil {
-			s.logger.Error("load stage config for settle",
-				zap.Int32("stage_id", st.StageID),
-				zap.Int32("version", baseVersion),
-				zap.Error(err))
-			return nil, status.Error(codes.Internal, "load battle config failed")
+			return nil, errs.Internal(ctx, s.logger, "load battle config failed", err)
 		}
 		if err := json.Unmarshal([]byte(stage.GetConfigJson()), &ec); err != nil {
-			return nil, status.Error(codes.Internal, "invalid battle config")
+			return nil, errs.Internal(ctx, s.logger, "invalid battle config", err)
 		}
 		// 按战斗态快照锁定引擎规则版本：旧战斗态无该字段时回退到配置自身版本（零值=1）。
 		engineVersion, err = resolveEngineVersion(st.EngineVersion, ec.EngineVersion)
 		if err != nil {
-			s.logger.Error("unsupported battle engine version",
-				zap.String("battle_id", st.BattleID),
-				zap.Int32("engine_version", st.EngineVersion),
-				zap.Error(err))
-			return nil, status.Error(codes.Internal, "unsupported engine version")
+			return nil, errs.Internal(ctx, s.logger, "unsupported engine version", err)
 		}
 		ec.EngineVersion = engineVersion
 		ec = s.buildEffectiveConfig(ctx, ec, st.TowerLevels)
 		if err := ec.Validate(); err != nil {
-			s.logger.Error("invalid battle effective config",
-				zap.String("battle_id", st.BattleID), zap.Error(err))
-			return nil, status.Error(codes.Internal, "invalid battle config")
+			return nil, errs.Internal(ctx, s.logger, "invalid battle config", err)
 		}
 	}
 
@@ -583,7 +570,7 @@ func (s *Service) Settle(ctx context.Context, req *battlev1.SettleRequest) (*bat
 	}
 
 	if err := s.store.SetStatus(ctx, st.BattleID, state.StatusSettled, 10*time.Minute); err != nil {
-		return nil, status.Error(codes.Internal, "update battle state failed")
+		return nil, errs.Internal(ctx, s.logger, "update battle state failed", err)
 	}
 	metrics.BattleSettleTotal.WithLabelValues(string(mode), "verified").Inc()
 	s.saveRecord(ctx, st, actions, actual, true, string(mode))
@@ -716,7 +703,8 @@ func (s *Service) getStageConfig(ctx context.Context, stageID, version int32) (*
 		return nil, err
 	}
 	if version > 0 && reply.GetVersion() != version {
-		return nil, status.Error(codes.Internal, "config version mismatch")
+		return nil, errs.Internal(ctx, s.logger, "config version mismatch",
+			fmt.Errorf("stage %d config version mismatch: want=%d got=%d", stageID, version, reply.GetVersion()))
 	}
 	if raw, err := json.Marshal(reply); err == nil {
 		s.cfgCache.Set(key, raw)
@@ -764,7 +752,7 @@ func (s *Service) GetBattle(ctx context.Context, req *battlev1.GetBattleRequest)
 	}
 	st, err := s.store.Get(ctx, req.GetBattleId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "load battle state failed")
+		return nil, errs.Internal(ctx, s.logger, "load battle state failed", err)
 	}
 	if st == nil {
 		return nil, status.Error(codes.NotFound, "battle not found")
@@ -776,8 +764,7 @@ func (s *Service) GetBattle(ctx context.Context, req *battlev1.GetBattleRequest)
 func (s *Service) ListRiskEvents(ctx context.Context, req *battlev1.ListRiskEventsRequest) (*battlev1.ListRiskEventsReply, error) {
 	list, err := s.repo.ListRiskEvents(ctx, req.GetPlayerId(), int(req.GetLimit()))
 	if err != nil {
-		s.logger.Error("list risk events", zap.Error(err))
-		return nil, status.Error(codes.Internal, "list risk events failed")
+		return nil, errs.Internal(ctx, s.logger, "list risk events failed", err)
 	}
 	out := make([]*battlev1.RiskEventInfo, 0, len(list))
 	for _, e := range list {

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -13,7 +14,9 @@ import (
 	socialv1 "ngame/api/gen/go/social/v1"
 	"ngame/internal/social/model"
 	"ngame/internal/social/repo"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
+	"ngame/pkg/opsauth"
 )
 
 // 聊天频道常量。world/guild 由玩家发送，system 仅管理端/系统写入。
@@ -54,7 +57,7 @@ func (s *Service) resolveGuildChannel(ctx context.Context, playerID int64, chann
 	}
 	member, err := s.repo.GetGuildMember(ctx, playerID)
 	if err != nil {
-		return 0, status.Error(codes.Internal, "query guild membership failed")
+		return 0, errs.Internal(ctx, s.logger, "query guild membership failed", err)
 	}
 	if member == nil {
 		return 0, status.Error(codes.FailedPrecondition, "not in guild")
@@ -134,7 +137,7 @@ func (s *Service) SendChatMessage(ctx context.Context, req *socialv1.SendChatMes
 	}
 	if err := s.repo.CreateChatMessage(ctx, msg); err != nil {
 		metrics.SocialChatMessagesTotal.WithLabelValues(channel, "failed").Inc()
-		return nil, status.Error(codes.Internal, "save chat message failed")
+		return nil, errs.Internal(ctx, s.logger, "save chat message failed", err)
 	}
 	s.pushChatCache(ctx, msg)
 	metrics.SocialChatMessagesTotal.WithLabelValues(channel, "ok").Inc()
@@ -261,7 +264,7 @@ func (s *Service) ReportChatMessage(ctx context.Context, req *socialv1.ReportCha
 	}
 	msg, err := s.repo.GetChatMessage(ctx, req.GetMessageId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query chat message failed")
+		return nil, errs.Internal(ctx, s.logger, "query chat message failed", err)
 	}
 	if msg == nil || msg.Status != repo.ChatStatusVisible {
 		return nil, status.Error(codes.NotFound, "message not found")
@@ -273,23 +276,23 @@ func (s *Service) ReportChatMessage(ctx context.Context, req *socialv1.ReportCha
 	}
 	created, stored, err := s.repo.CreateChatReport(ctx, row)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "create chat report failed")
+		return nil, errs.Internal(ctx, s.logger, "create chat report failed", err)
 	}
 	if !created && stored == nil {
-		return nil, status.Error(codes.Internal, "create chat report failed")
+		return nil, errs.Internal(ctx, s.logger, "create chat report failed",
+			fmt.Errorf("chat report insert returned no row: message_id=%d reporter_id=%d", req.GetMessageId(), req.GetPlayerId()))
 	}
 	if !created {
 		return chatReportPB(stored), nil
 	}
 	// 举报落审计，便于后续核查恶意举报与处理时效；审计失败不阻断举报结果。
-	s.recordAdminAudit(ctx, "social.chat.report", "chat_message", msg.ID,
-		"player:"+itoa(req.GetPlayerId()), 0, "", map[string]any{"reason": reason}, nil)
+	s.ops.Audit(ctx, opsauth.AuditEntry{Action: "social.chat.report", TargetType: "chat_message", TargetID: msg.ID, Operator: "player:" + itoa(req.GetPlayerId()), OperatorID: 0, RequestID: "", Params: map[string]any{"reason": reason}, Err: nil})
 	return chatReportPB(row), nil
 }
 
 // AdminSendSystemMessage 管理端发送系统广播消息（channel=system）。
 func (s *Service) AdminSendSystemMessage(ctx context.Context, req *socialv1.AdminSendSystemMessageRequest) (*socialv1.ChatMessageInfo, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "social:write"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "social:write"); err != nil {
 		return nil, err
 	}
 	content, reason := s.validateMessage(req.GetContent(), "content", 1, s.cfg.ChatMaxLength)
@@ -304,21 +307,19 @@ func (s *Service) AdminSendSystemMessage(ctx context.Context, req *socialv1.Admi
 	var opErr error
 	err := s.repo.CreateChatMessage(ctx, msg)
 	if err != nil {
-		opErr = status.Error(codes.Internal, "save system message failed")
+		opErr = errs.Internal(ctx, s.logger, "save system message failed", err)
 		metrics.SocialChatMessagesTotal.WithLabelValues(chatChannelSystem, "failed").Inc()
 	} else {
 		s.pushChatCache(ctx, msg)
 		metrics.SocialChatMessagesTotal.WithLabelValues(chatChannelSystem, "ok").Inc()
 	}
-	s.recordAdminAudit(ctx, "social.system_message.send", "chat_message", msg.ID,
-		req.GetOperator(), req.GetOperatorId(), req.GetRequestId(),
-		map[string]any{"content_len": len(content)}, opErr)
+	s.ops.Audit(ctx, opsauth.AuditEntry{Action: "social.system_message.send", TargetType: "chat_message", TargetID: msg.ID, Operator: req.GetOperator(), OperatorID: req.GetOperatorId(), RequestID: req.GetRequestId(), Params: map[string]any{"content_len": len(content)}, Err: opErr})
 	return chatMessagePB(msg), opErr
 }
 
 // AdminDeleteChatMessage 管理端软删除聊天消息，保留原始内容供审计追溯。
 func (s *Service) AdminDeleteChatMessage(ctx context.Context, req *socialv1.AdminDeleteChatMessageRequest) (*socialv1.ChatMessageInfo, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "social:write"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "social:write"); err != nil {
 		return nil, err
 	}
 	if req.GetMessageId() <= 0 {
@@ -330,7 +331,7 @@ func (s *Service) AdminDeleteChatMessage(ctx context.Context, req *socialv1.Admi
 	}
 	before, err := s.repo.GetChatMessage(ctx, req.GetMessageId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query chat message failed")
+		return nil, errs.Internal(ctx, s.logger, "query chat message failed", err)
 	}
 	if before == nil {
 		return nil, status.Error(codes.NotFound, "message not found")
@@ -343,15 +344,13 @@ func (s *Service) AdminDeleteChatMessage(ctx context.Context, req *socialv1.Admi
 	} else {
 		updated, err = s.repo.MarkChatMessageDeleted(ctx, req.GetMessageId(), req.GetOperatorId(), reason)
 		if err != nil {
-			opErr = status.Error(codes.Internal, "delete chat message failed")
+			opErr = errs.Internal(ctx, s.logger, "delete chat message failed", err)
 		}
 	}
 	if opErr == nil {
 		s.invalidateChatCache(ctx, before.Channel, before.GuildID)
 	}
-	s.recordAdminAudit(ctx, "social.chat_message.delete", "chat_message", req.GetMessageId(),
-		req.GetOperator(), req.GetOperatorId(), req.GetRequestId(),
-		map[string]any{"reason": reason}, opErr)
+	s.ops.Audit(ctx, opsauth.AuditEntry{Action: "social.chat_message.delete", TargetType: "chat_message", TargetID: req.GetMessageId(), Operator: req.GetOperator(), OperatorID: req.GetOperatorId(), RequestID: req.GetRequestId(), Params: map[string]any{"reason": reason}, Err: opErr})
 	if opErr != nil {
 		return nil, opErr
 	}
@@ -360,7 +359,7 @@ func (s *Service) AdminDeleteChatMessage(ctx context.Context, req *socialv1.Admi
 
 // AdminListChatReports 管理端按状态查看举报列表。
 func (s *Service) AdminListChatReports(ctx context.Context, req *socialv1.AdminListChatReportsRequest) (*socialv1.ListChatReportsReply, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "social:read"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "social:read"); err != nil {
 		return nil, err
 	}
 	statusFilter := strings.ToLower(strings.TrimSpace(req.GetStatus()))
@@ -383,7 +382,7 @@ func (s *Service) AdminListChatReports(ctx context.Context, req *socialv1.AdminL
 
 // AdminResolveChatReport 管理端处理举报：delete=删除消息并标记，dismiss=驳回。
 func (s *Service) AdminResolveChatReport(ctx context.Context, req *socialv1.AdminResolveChatReportRequest) (*socialv1.ChatReportInfo, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "social:write"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "social:write"); err != nil {
 		return nil, err
 	}
 	if req.GetReportId() <= 0 {
@@ -399,7 +398,7 @@ func (s *Service) AdminResolveChatReport(ctx context.Context, req *socialv1.Admi
 	}
 	report, err := s.repo.GetChatReport(ctx, req.GetReportId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query chat report failed")
+		return nil, errs.Internal(ctx, s.logger, "query chat report failed", err)
 	}
 	if report == nil {
 		return nil, status.Error(codes.NotFound, "chat report not found")
@@ -419,7 +418,7 @@ func (s *Service) AdminResolveChatReport(ctx context.Context, req *socialv1.Admi
 			if msg, err := s.repo.GetChatMessage(ctx, report.MessageID); err == nil && msg != nil {
 				if msg.Status != repo.ChatStatusDeleted {
 					if _, err := s.repo.MarkChatMessageDeleted(ctx, msg.ID, req.GetOperatorId(), "report:"+req.GetRemark()); err != nil {
-						opErr = status.Error(codes.Internal, "delete reported message failed")
+						opErr = errs.Internal(ctx, s.logger, "delete reported message failed", err)
 					} else {
 						s.invalidateChatCache(ctx, msg.Channel, msg.GuildID)
 					}
@@ -429,15 +428,13 @@ func (s *Service) AdminResolveChatReport(ctx context.Context, req *socialv1.Admi
 		if opErr == nil {
 			updated, err := s.repo.UpdateChatReport(ctx, report.ID, targetStatus, req.GetOperator(), remark)
 			if err != nil {
-				opErr = status.Error(codes.Internal, "update chat report failed")
+				opErr = errs.Internal(ctx, s.logger, "update chat report failed", err)
 			} else {
 				report = updated
 			}
 		}
 	}
-	s.recordAdminAudit(ctx, "social.chat_report.resolve", "chat_report", req.GetReportId(),
-		req.GetOperator(), req.GetOperatorId(), req.GetRequestId(),
-		map[string]any{"action": action, "remark": remark}, opErr)
+	s.ops.Audit(ctx, opsauth.AuditEntry{Action: "social.chat_report.resolve", TargetType: "chat_report", TargetID: req.GetReportId(), Operator: req.GetOperator(), OperatorID: req.GetOperatorId(), RequestID: req.GetRequestId(), Params: map[string]any{"action": action, "remark": remark}, Err: opErr})
 	if opErr != nil {
 		return nil, opErr
 	}

@@ -12,6 +12,7 @@ import (
 
 	configv1 "ngame/api/gen/go/config/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
 )
@@ -28,7 +29,7 @@ func (s *Service) GetGuide(ctx context.Context, req *playerv1.GetGuideRequest) (
 	}
 	current := int32(0)
 	if row, err := s.repo.GetGuide(ctx, playerID); err != nil {
-		return nil, status.Error(codes.Internal, "query guide failed")
+		return nil, errs.Internal(ctx, s.logger, "query guide failed", err)
 	} else if row != nil {
 		current = row.Step
 	}
@@ -66,7 +67,7 @@ func (s *Service) AdvanceGuide(ctx context.Context, req *playerv1.AdvanceGuideRe
 	}
 	current := int32(0)
 	if row, err := s.repo.GetGuide(ctx, playerID); err != nil {
-		return nil, status.Error(codes.Internal, "query guide failed")
+		return nil, errs.Internal(ctx, s.logger, "query guide failed", err)
 	} else if row != nil {
 		current = row.Step
 	}
@@ -105,12 +106,11 @@ func (s *Service) AdvanceGuide(ctx context.Context, req *playerv1.AdvanceGuideRe
 		return &playerv1.AdvanceGuideReply{Ok: false, Reason: "invalid guide step", Step: current}, nil
 	}
 	if _, err := s.ensurePlayer(ctx, playerID); err != nil {
-		return nil, status.Error(codes.Internal, "ensure player failed")
+		return nil, errs.Internal(ctx, s.logger, "ensure player failed", err)
 	}
 	rw, err := reward.Parse(stepCfg.GetRewardJson())
 	if err != nil {
-		s.logger.Error("invalid guide reward config", zap.Int32("step", target), zap.Error(err))
-		return nil, status.Error(codes.Internal, "invalid guide config")
+		return nil, errs.Internal(ctx, s.logger, "invalid guide config", err)
 	}
 	bizID := fmt.Sprintf("guide:%d", target)
 	if err := s.grantReward(ctx, playerID, "guide_reward", bizID, rw); err != nil {
@@ -120,16 +120,19 @@ func (s *Service) AdvanceGuide(ctx context.Context, req *playerv1.AdvanceGuideRe
 		return nil, status.Error(codes.Unavailable, "grant guide reward failed")
 	}
 	if err := s.repo.CreateGuideIfAbsent(ctx, playerID); err != nil {
-		return nil, status.Error(codes.Internal, "init guide failed")
+		return nil, errs.Internal(ctx, s.logger, "init guide failed", err)
 	}
 	updated, err := s.repo.UpdateGuideStep(ctx, playerID, current, target)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "update guide failed")
+		return nil, errs.Internal(ctx, s.logger, "update guide failed", err)
 	}
 	if !updated {
 		row, err := s.repo.GetGuide(ctx, playerID)
 		if err != nil || row == nil {
-			return nil, status.Error(codes.Internal, "reload guide failed")
+			if err == nil {
+				err = fmt.Errorf("guide missing after update: player_id=%d step=%d", playerID, target)
+			}
+			return nil, errs.Internal(ctx, s.logger, "reload guide failed", err)
 		}
 		if row.Step >= target {
 			metrics.GuideAdvanceTotal.WithLabelValues("duplicate").Inc()

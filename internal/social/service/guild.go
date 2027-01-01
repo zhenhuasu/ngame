@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,6 +16,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/social/model"
 	"ngame/internal/social/repo"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 )
 
@@ -64,13 +66,13 @@ func (s *Service) CreateGuild(ctx context.Context, req *socialv1.CreateGuildRequ
 		return nil, status.Error(codes.InvalidArgument, "join_type must be open or approval")
 	}
 	if m, err := s.repo.GetGuildMember(ctx, playerID); err != nil {
-		return nil, status.Error(codes.Internal, "query guild membership failed")
+		return nil, errs.Internal(ctx, s.logger, "query guild membership failed", err)
 	} else if m != nil {
 		metrics.SocialGuildActionsTotal.WithLabelValues("create", "rejected").Inc()
 		return nil, status.Error(codes.AlreadyExists, "already in guild")
 	}
 	if existing, err := s.repo.GetGuildByName(ctx, name); err != nil {
-		return nil, status.Error(codes.Internal, "query guild failed")
+		return nil, errs.Internal(ctx, s.logger, "query guild failed", err)
 	} else if existing != nil {
 		return nil, status.Error(codes.AlreadyExists, "guild name taken")
 	}
@@ -89,7 +91,7 @@ func (s *Service) CreateGuild(ctx context.Context, req *socialv1.CreateGuildRequ
 			return nil, status.Error(codes.AlreadyExists, "guild name taken or already in guild")
 		}
 		metrics.SocialGuildActionsTotal.WithLabelValues("create", "failed").Inc()
-		return nil, status.Error(codes.Internal, "create guild failed")
+		return nil, errs.Internal(ctx, s.logger, "create guild failed", err)
 	}
 	metrics.SocialGuildActionsTotal.WithLabelValues("create", "ok").Inc()
 	return guildPB(guild), nil
@@ -102,14 +104,14 @@ func (s *Service) GetMyGuild(ctx context.Context, req *socialv1.GetMyGuildReques
 	}
 	member, err := s.repo.GetGuildMember(ctx, req.GetPlayerId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query guild membership failed")
+		return nil, errs.Internal(ctx, s.logger, "query guild membership failed", err)
 	}
 	if member == nil {
 		return nil, status.Error(codes.NotFound, "not in guild")
 	}
 	guild, err := s.repo.GetGuild(ctx, member.GuildID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query guild failed")
+		return nil, errs.Internal(ctx, s.logger, "query guild failed", err)
 	}
 	if guild == nil {
 		return nil, status.Error(codes.NotFound, "guild not found")
@@ -166,13 +168,13 @@ func (s *Service) ApplyGuild(ctx context.Context, req *socialv1.ApplyGuildReques
 		return nil, status.Error(codes.InvalidArgument, reason)
 	}
 	if m, err := s.repo.GetGuildMember(ctx, playerID); err != nil {
-		return nil, status.Error(codes.Internal, "query guild membership failed")
+		return nil, errs.Internal(ctx, s.logger, "query guild membership failed", err)
 	} else if m != nil {
 		return nil, status.Error(codes.AlreadyExists, "already in guild")
 	}
 	guild, err := s.repo.GetGuild(ctx, guildID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query guild failed")
+		return nil, errs.Internal(ctx, s.logger, "query guild failed", err)
 	}
 	if guild == nil {
 		return nil, status.Error(codes.NotFound, "guild not found")
@@ -181,7 +183,7 @@ func (s *Service) ApplyGuild(ctx context.Context, req *socialv1.ApplyGuildReques
 	if guild.JoinType == guildJoinOpen {
 		err := s.repo.JoinGuildAtomically(ctx, guildID, playerID, guildRoleMember, s.cfg.GuildMaxMembers)
 		if err != nil {
-			return nil, guildJoinError(err)
+			return nil, s.guildJoinError(ctx, err)
 		}
 		row := &model.GuildApplication{
 			GuildID: guildID, PlayerID: playerID, Message: message,
@@ -195,7 +197,7 @@ func (s *Service) ApplyGuild(ctx context.Context, req *socialv1.ApplyGuildReques
 	}
 	existing, err := s.repo.GetGuildApplicationByPair(ctx, guildID, playerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query guild application failed")
+		return nil, errs.Internal(ctx, s.logger, "query guild application failed", err)
 	}
 	if existing != nil && existing.Status == repo.ApplicationPending {
 		metrics.SocialGuildActionsTotal.WithLabelValues("apply", "duplicate").Inc()
@@ -207,7 +209,7 @@ func (s *Service) ApplyGuild(ctx context.Context, req *socialv1.ApplyGuildReques
 	}
 	if err := s.repo.SaveGuildApplication(ctx, row); err != nil {
 		metrics.SocialGuildActionsTotal.WithLabelValues("apply", "failed").Inc()
-		return nil, status.Error(codes.Internal, "save guild application failed")
+		return nil, errs.Internal(ctx, s.logger, "save guild application failed", err)
 	}
 	metrics.SocialGuildActionsTotal.WithLabelValues("apply", "ok").Inc()
 	return guildApplicationPB(row), nil
@@ -250,7 +252,7 @@ func (s *Service) RespondGuildApplication(ctx context.Context, req *socialv1.Res
 	}
 	app, err := s.repo.GetGuildApplication(ctx, req.GetApplicationId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query guild application failed")
+		return nil, errs.Internal(ctx, s.logger, "query guild application failed", err)
 	}
 	if app == nil {
 		return nil, status.Error(codes.NotFound, "guild application not found")
@@ -267,12 +269,12 @@ func (s *Service) RespondGuildApplication(ctx context.Context, req *socialv1.Res
 			return nil, status.Error(codes.FailedPrecondition, "application is not pending")
 		}
 		if _, err := s.repo.GetGuildMember(ctx, app.PlayerID); err != nil {
-			return nil, status.Error(codes.Internal, "query guild membership failed")
+			return nil, errs.Internal(ctx, s.logger, "query guild membership failed", err)
 		} else if m, _ := s.repo.GetGuildMember(ctx, app.PlayerID); m != nil {
 			return nil, status.Error(codes.FailedPrecondition, "player already in guild")
 		}
 		if err := s.repo.JoinGuildAtomically(ctx, guild.ID, app.PlayerID, guildRoleMember, s.cfg.GuildMaxMembers); err != nil {
-			return nil, guildJoinError(err)
+			return nil, s.guildJoinError(ctx, err)
 		}
 		app.Status = repo.ApplicationApproved
 	} else {
@@ -286,7 +288,7 @@ func (s *Service) RespondGuildApplication(ctx context.Context, req *socialv1.Res
 	}
 	if err := s.repo.UpdateGuildApplicationStatus(ctx, app.ID, app.Status); err != nil {
 		metrics.SocialGuildActionsTotal.WithLabelValues("respond", "failed").Inc()
-		return nil, status.Error(codes.Internal, "update guild application failed")
+		return nil, errs.Internal(ctx, s.logger, "update guild application failed", err)
 	}
 	app.UpdatedAt = s.now()
 	metrics.SocialGuildActionsTotal.WithLabelValues("respond", "ok").Inc()
@@ -309,16 +311,16 @@ func (s *Service) LeaveGuild(ctx context.Context, req *socialv1.LeaveGuildReques
 	if member.Role == guildRoleLeader {
 		count, err := s.repo.CountGuildMembers(ctx, guild.ID)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "count guild members failed")
+			return nil, errs.Internal(ctx, s.logger, "count guild members failed", err)
 		}
 		if count > 1 {
 			return nil, status.Error(codes.FailedPrecondition, "leader must transfer leadership or disband guild first")
 		}
 		if err := s.repo.DisbandGuild(ctx, guild.ID); err != nil {
-			return nil, status.Error(codes.Internal, "disband guild failed")
+			return nil, errs.Internal(ctx, s.logger, "disband guild failed", err)
 		}
 	} else if err := s.repo.DeleteGuildMember(ctx, guild.ID, req.GetPlayerId()); err != nil {
-		return nil, status.Error(codes.Internal, "leave guild failed")
+		return nil, errs.Internal(ctx, s.logger, "leave guild failed", err)
 	}
 	metrics.SocialGuildActionsTotal.WithLabelValues("leave", "ok").Inc()
 	return &socialv1.OkReply{Ok: true}, nil
@@ -341,7 +343,7 @@ func (s *Service) KickGuildMember(ctx context.Context, req *socialv1.KickGuildMe
 	}
 	target, err := s.repo.GetGuildMemberInGuild(ctx, guild.ID, req.GetTargetPlayerId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query target member failed")
+		return nil, errs.Internal(ctx, s.logger, "query target member failed", err)
 	}
 	if target == nil {
 		// 目标已不在公会时踢人幂等成功。
@@ -354,7 +356,7 @@ func (s *Service) KickGuildMember(ctx context.Context, req *socialv1.KickGuildMe
 		return nil, status.Error(codes.PermissionDenied, "officer cannot kick another officer")
 	}
 	if err := s.repo.DeleteGuildMember(ctx, guild.ID, target.PlayerID); err != nil {
-		return nil, status.Error(codes.Internal, "kick member failed")
+		return nil, errs.Internal(ctx, s.logger, "kick member failed", err)
 	}
 	metrics.SocialGuildActionsTotal.WithLabelValues("kick", "ok").Inc()
 	return &socialv1.OkReply{Ok: true}, nil
@@ -381,7 +383,7 @@ func (s *Service) SetGuildMemberRole(ctx context.Context, req *socialv1.SetGuild
 	}
 	target, err := s.repo.GetGuildMemberInGuild(ctx, guild.ID, req.GetTargetPlayerId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query target member failed")
+		return nil, errs.Internal(ctx, s.logger, "query target member failed", err)
 	}
 	if target == nil {
 		return nil, status.Error(codes.NotFound, "member not found")
@@ -390,7 +392,7 @@ func (s *Service) SetGuildMemberRole(ctx context.Context, req *socialv1.SetGuild
 		return nil, status.Error(codes.FailedPrecondition, "cannot change leader role")
 	}
 	if err := s.repo.UpdateMemberRole(ctx, guild.ID, target.PlayerID, role); err != nil {
-		return nil, status.Error(codes.Internal, "update member role failed")
+		return nil, errs.Internal(ctx, s.logger, "update member role failed", err)
 	}
 	target.Role = role
 	metrics.SocialGuildActionsTotal.WithLabelValues("set_role", "ok").Inc()
@@ -417,13 +419,13 @@ func (s *Service) TransferGuildLeader(ctx context.Context, req *socialv1.Transfe
 	}
 	target, err := s.repo.GetGuildMemberInGuild(ctx, guild.ID, req.GetTargetPlayerId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query target member failed")
+		return nil, errs.Internal(ctx, s.logger, "query target member failed", err)
 	}
 	if target == nil {
 		return nil, status.Error(codes.NotFound, "member not found")
 	}
 	if err := s.repo.TransferGuildLeader(ctx, guild.ID, actor.PlayerID, target.PlayerID); err != nil {
-		return nil, status.Error(codes.Internal, "transfer leader failed")
+		return nil, errs.Internal(ctx, s.logger, "transfer leader failed", err)
 	}
 	metrics.SocialGuildActionsTotal.WithLabelValues("transfer", "ok").Inc()
 	return &socialv1.OkReply{Ok: true}, nil
@@ -455,7 +457,7 @@ func (s *Service) UpdateGuild(ctx context.Context, req *socialv1.UpdateGuildRequ
 	}
 	guild.UpdatedAt = s.now()
 	if err := s.repo.UpdateGuild(ctx, guild); err != nil {
-		return nil, status.Error(codes.Internal, "update guild failed")
+		return nil, errs.Internal(ctx, s.logger, "update guild failed", err)
 	}
 	metrics.SocialGuildActionsTotal.WithLabelValues("update", "ok").Inc()
 	return guildPB(guild), nil
@@ -477,7 +479,7 @@ func (s *Service) DisbandGuild(ctx context.Context, req *socialv1.DisbandGuildRe
 		return nil, status.Error(codes.PermissionDenied, "guild leader required")
 	}
 	if err := s.repo.DisbandGuild(ctx, guild.ID); err != nil {
-		return nil, status.Error(codes.Internal, "disband guild failed")
+		return nil, errs.Internal(ctx, s.logger, "disband guild failed", err)
 	}
 	metrics.SocialGuildActionsTotal.WithLabelValues("disband", "ok").Inc()
 	return &socialv1.OkReply{Ok: true}, nil
@@ -500,7 +502,7 @@ func (s *Service) DonateGuild(ctx context.Context, req *socialv1.DonateGuildRequ
 	date := s.today()
 	existing, err := s.repo.GetGuildDonationByDate(ctx, playerID, date)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query guild donation failed")
+		return nil, errs.Internal(ctx, s.logger, "query guild donation failed", err)
 	}
 	if existing != nil && existing.Status == repo.DonationPaid {
 		metrics.SocialGuildActionsTotal.WithLabelValues("donate", "duplicate").Inc()
@@ -522,7 +524,7 @@ func (s *Service) DonateGuild(ctx context.Context, req *socialv1.DonateGuildRequ
 		}
 		created, stored, err := s.repo.CreateGuildDonation(ctx, row)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "create guild donation failed")
+			return nil, errs.Internal(ctx, s.logger, "create guild donation failed", err)
 		}
 		if !created {
 			row = stored
@@ -530,12 +532,13 @@ func (s *Service) DonateGuild(ctx context.Context, req *socialv1.DonateGuildRequ
 	} else {
 		// 之前因余额不足失败的占位；重置 pending 后重新走钱包幂等扣款（失败流水不入账）。
 		if err := s.repo.UpdateGuildDonationStatus(ctx, row.ID, repo.DonationPending); err != nil {
-			return nil, status.Error(codes.Internal, "reset guild donation failed")
+			return nil, errs.Internal(ctx, s.logger, "reset guild donation failed", err)
 		}
 		row.Status = repo.DonationPending
 	}
 	if row == nil {
-		return nil, status.Error(codes.Internal, "create guild donation failed")
+		return nil, errs.Internal(ctx, s.logger, "create guild donation failed",
+			fmt.Errorf("guild donation insert returned no row: player_id=%d date=%s", playerID, date))
 	}
 	if row.Status == repo.DonationPaid {
 		metrics.SocialGuildActionsTotal.WithLabelValues("donate", "duplicate").Inc()
@@ -569,10 +572,8 @@ func (s *Service) DonateGuild(ctx context.Context, req *socialv1.DonateGuildRequ
 	level, exp, contribution, applied, err := s.repo.CompleteGuildDonation(ctx, row, s.cfg.GuildExpPerLevel)
 	if err != nil {
 		// 扣款成功但入账失败：保持 pending 供重试补齐，绝不重新扣款（wallet biz_id 幂等）。
-		s.logger.Error("complete guild donation failed after debit",
-			zap.Int64("player_id", playerID), zap.String("biz_id", row.BizID), zap.Error(err))
 		metrics.SocialGuildActionsTotal.WithLabelValues("donate", "failed").Inc()
-		return nil, status.Error(codes.Internal, "update guild contribution failed, please retry")
+		return nil, errs.Internal(ctx, s.logger, "update guild contribution failed, please retry", err)
 	}
 	if !applied {
 		// 并发或重试请求：wallet 已幂等返回 duplicate，贡献与公会经验不再重复累加。
@@ -593,14 +594,14 @@ func (s *Service) DonateGuild(ctx context.Context, req *socialv1.DonateGuildRequ
 func (s *Service) requireGuild(ctx context.Context, playerID int64) (*model.GuildMember, *model.Guild, error) {
 	member, err := s.repo.GetGuildMember(ctx, playerID)
 	if err != nil {
-		return nil, nil, status.Error(codes.Internal, "query guild membership failed")
+		return nil, nil, errs.Internal(ctx, s.logger, "query guild membership failed", err)
 	}
 	if member == nil {
 		return nil, nil, status.Error(codes.NotFound, "not in guild")
 	}
 	guild, err := s.repo.GetGuild(ctx, member.GuildID)
 	if err != nil {
-		return nil, nil, status.Error(codes.Internal, "query guild failed")
+		return nil, nil, errs.Internal(ctx, s.logger, "query guild failed", err)
 	}
 	if guild == nil {
 		return nil, nil, status.Error(codes.NotFound, "guild not found")
@@ -622,7 +623,7 @@ func (s *Service) requireGuildRole(ctx context.Context, playerID int64, minRole 
 }
 
 // guildJoinError 将仓储层加入公会错误映射为稳定 gRPC 状态码。
-func guildJoinError(err error) error {
+func (s *Service) guildJoinError(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, repo.ErrGuildFull):
 		return status.Error(codes.FailedPrecondition, "guild is full")
@@ -631,7 +632,7 @@ func guildJoinError(err error) error {
 	case errors.Is(err, gormNotFound()):
 		return status.Error(codes.NotFound, "guild not found")
 	default:
-		return status.Error(codes.Internal, "join guild failed")
+		return errs.Internal(ctx, s.logger, "join guild failed", err)
 	}
 }
 

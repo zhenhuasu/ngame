@@ -13,12 +13,11 @@ import (
 	"google.golang.org/grpc/status"
 
 	arenav1 "ngame/api/gen/go/arena/v1"
-	inventoryv1 "ngame/api/gen/go/inventory/v1"
-	playerv1 "ngame/api/gen/go/player/v1"
-	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/arena/model"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
+	"ngame/pkg/opsauth"
 	"ngame/pkg/reward"
 )
 
@@ -30,18 +29,17 @@ var errArenaSeasonDisabled = errors.New("arena season disabled")
 
 // AdminCreateSeason 管理端创建竞技场赛季；积分/次数/奖励规则在创建时固化并记录审计。
 func (s *Service) AdminCreateSeason(ctx context.Context, req *arenav1.AdminCreateSeasonRequest) (*arenav1.ArenaSeason, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "ops:write"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "ops:write"); err != nil {
 		return nil, err
 	}
 	audit := func(seasonID int64, opErr error) {
-		s.recordAdminAudit(ctx, "arena.season.create", "arena_season", seasonID,
-			req.GetOperator(), req.GetOperatorId(), req.GetRequestId(), map[string]any{
-				"name": req.GetName(), "stage_id": req.GetStageId(),
-				"start_at": req.GetStartAt(), "end_at": req.GetEndAt(),
-				"daily_challenges": req.GetDailyChallenges(), "win_points": req.GetWinPoints(),
-				"lose_points": req.GetLosePoints(), "defense_win_points": req.GetDefenseWinPoints(),
-				"defense_daily_cap": req.GetDefenseDailyCap(), "top_n": req.GetTopN(),
-			}, opErr)
+		s.ops.Audit(ctx, opsauth.AuditEntry{Action: "arena.season.create", TargetType: "arena_season", TargetID: seasonID, Operator: req.GetOperator(), OperatorID: req.GetOperatorId(), RequestID: req.GetRequestId(), Params: map[string]any{
+			"name": req.GetName(), "stage_id": req.GetStageId(),
+			"start_at": req.GetStartAt(), "end_at": req.GetEndAt(),
+			"daily_challenges": req.GetDailyChallenges(), "win_points": req.GetWinPoints(),
+			"lose_points": req.GetLosePoints(), "defense_win_points": req.GetDefenseWinPoints(),
+			"defense_daily_cap": req.GetDefenseDailyCap(), "top_n": req.GetTopN(),
+		}, Err: opErr})
 	}
 	name := strings.TrimSpace(req.GetName())
 	if name == "" || len(name) > 128 {
@@ -107,7 +105,7 @@ func (s *Service) AdminCreateSeason(ctx context.Context, req *arenav1.AdminCreat
 		audit(req.GetSeasonId(), err)
 		return nil, err
 	}
-	if _, err := model.ParseRewardRules(req.GetRewardRulesJson()); err != nil {
+	if _, err := reward.ParseRankRules(req.GetRewardRulesJson()); err != nil {
 		gerr := status.Error(codes.InvalidArgument, err.Error())
 		audit(req.GetSeasonId(), gerr)
 		return nil, gerr
@@ -117,7 +115,7 @@ func (s *Service) AdminCreateSeason(ctx context.Context, req *arenav1.AdminCreat
 		seasonID = s.ids.Next()
 	}
 	if existing, err := s.repo.GetSeason(ctx, seasonID); err != nil {
-		return nil, status.Error(codes.Internal, "query season failed")
+		return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 	} else if existing != nil {
 		gerr := status.Error(codes.AlreadyExists, "season already exists")
 		audit(seasonID, gerr)
@@ -133,7 +131,7 @@ func (s *Service) AdminCreateSeason(ctx context.Context, req *arenav1.AdminCreat
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.repo.CreateSeason(ctx, row); err != nil {
-		gerr := status.Error(codes.Internal, "create season failed")
+		gerr := errs.Internal(ctx, s.logger, "create season failed", err)
 		s.logger.Error("create arena season failed", zap.Error(err))
 		audit(seasonID, gerr)
 		return nil, gerr
@@ -144,13 +142,11 @@ func (s *Service) AdminCreateSeason(ctx context.Context, req *arenav1.AdminCreat
 
 // AdminUpdateSeasonStatus 管理端启用/下架赛季；已结算赛季禁止再修改状态。
 func (s *Service) AdminUpdateSeasonStatus(ctx context.Context, req *arenav1.AdminUpdateSeasonStatusRequest) (*arenav1.ArenaSeason, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "ops:write"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "ops:write"); err != nil {
 		return nil, err
 	}
 	audit := func(seasonID int64, opErr error) {
-		s.recordAdminAudit(ctx, "arena.season.status", "arena_season", seasonID,
-			req.GetOperator(), req.GetOperatorId(), req.GetRequestId(),
-			map[string]any{"status": req.GetStatus()}, opErr)
+		s.ops.Audit(ctx, opsauth.AuditEntry{Action: "arena.season.status", TargetType: "arena_season", TargetID: seasonID, Operator: req.GetOperator(), OperatorID: req.GetOperatorId(), RequestID: req.GetRequestId(), Params: map[string]any{"status": req.GetStatus()}, Err: opErr})
 	}
 	if req.GetSeasonId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "season_id required")
@@ -163,7 +159,7 @@ func (s *Service) AdminUpdateSeasonStatus(ctx context.Context, req *arenav1.Admi
 	}
 	season, err := s.repo.GetSeason(ctx, req.GetSeasonId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query season failed")
+		return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 	}
 	if season == nil {
 		err := status.Error(codes.NotFound, "season not found")
@@ -177,7 +173,7 @@ func (s *Service) AdminUpdateSeasonStatus(ctx context.Context, req *arenav1.Admi
 	}
 	updated, err := s.repo.UpdateSeasonStatus(ctx, season.SeasonID, st, s.now())
 	if err != nil {
-		gerr := status.Error(codes.Internal, "update season status failed")
+		gerr := errs.Internal(ctx, s.logger, "update season status failed", err)
 		audit(req.GetSeasonId(), gerr)
 		return nil, gerr
 	}
@@ -194,12 +190,12 @@ func (s *Service) AdminUpdateSeasonStatus(ctx context.Context, req *arenav1.Admi
 
 // AdminListSeasons 管理端查询赛季列表；按 operator_id>0 二次校验 ops:read 权限。
 func (s *Service) AdminListSeasons(ctx context.Context, req *arenav1.AdminListSeasonsRequest) (*arenav1.AdminListSeasonsReply, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "ops:read"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "ops:read"); err != nil {
 		return nil, err
 	}
 	rows, err := s.repo.ListSeasons(ctx, req.GetActiveOnly())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list seasons failed")
+		return nil, errs.Internal(ctx, s.logger, "list seasons failed", err)
 	}
 	out := make([]*arenav1.ArenaSeason, 0, len(rows))
 	for i := range rows {
@@ -210,7 +206,7 @@ func (s *Service) AdminListSeasons(ctx context.Context, req *arenav1.AdminListSe
 
 // AdminSettleSeason 管理端手动结算已结束赛季，与后台任务共用加锁与幂等流程。
 func (s *Service) AdminSettleSeason(ctx context.Context, req *arenav1.AdminSettleSeasonRequest) (*arenav1.AdminSettleSeasonReply, error) {
-	if err := s.authorizeAdmin(ctx, req.GetOperatorId(), req.GetOperator(), "ops:write"); err != nil {
+	if err := s.ops.Authorize(ctx, req.GetOperatorId(), req.GetOperator(), "ops:write"); err != nil {
 		return nil, err
 	}
 	audit := func(seasonID int64, reply *arenav1.AdminSettleSeasonReply, opErr error) {
@@ -220,15 +216,14 @@ func (s *Service) AdminSettleSeason(ctx context.Context, req *arenav1.AdminSettl
 			params["snapshot_rows"] = reply.GetSnapshotRows()
 			params["reason"] = reply.GetReason()
 		}
-		s.recordAdminAudit(ctx, "arena.season.settle", "arena_season", seasonID,
-			req.GetOperator(), req.GetOperatorId(), req.GetRequestId(), params, opErr)
+		s.ops.Audit(ctx, opsauth.AuditEntry{Action: "arena.season.settle", TargetType: "arena_season", TargetID: seasonID, Operator: req.GetOperator(), OperatorID: req.GetOperatorId(), RequestID: req.GetRequestId(), Params: params, Err: opErr})
 	}
 	if req.GetSeasonId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "season_id required")
 	}
 	season, err := s.repo.GetSeason(ctx, req.GetSeasonId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query season failed")
+		return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 	}
 	if season == nil {
 		gerr := status.Error(codes.NotFound, "season not found")
@@ -263,7 +258,7 @@ func (s *Service) AdminSettleSeason(ctx context.Context, req *arenav1.AdminSettl
 	}
 	if solveErr != nil {
 		metrics.ArenaSeasonSettleTotal.WithLabelValues("failed").Inc()
-		gerr := status.Error(codes.Internal, "settle season failed")
+		gerr := errs.Internal(ctx, s.logger, "settle season failed", solveErr)
 		audit(season.SeasonID, nil, solveErr)
 		return nil, gerr
 	}
@@ -338,7 +333,7 @@ func (s *Service) settleSeasonLocked(ctx context.Context, season *model.Season) 
 	if err != nil {
 		return 0, 0, fmt.Errorf("insert snapshots: %w", err)
 	}
-	rules, err := model.ParseRewardRules(season.RewardRulesJSON)
+	rules, err := reward.ParseRankRules(season.RewardRulesJSON)
 	if err != nil {
 		return 0, 0, fmt.Errorf("invalid arena reward rules: %w", err)
 	}
@@ -346,7 +341,7 @@ func (s *Service) settleSeasonLocked(ctx context.Context, season *model.Season) 
 	for i := range ratings {
 		entry := &ratings[i]
 		rank := int32(i + 1)
-		rw := model.RewardForRank(rules, rank)
+		rw := reward.RewardForRank(rules, rank)
 		rewardJSON := "{}"
 		if !rw.IsEmpty() {
 			if b, merr := json.Marshal(rw); merr == nil {
@@ -409,61 +404,19 @@ func (s *Service) settleSeasonLocked(ctx context.Context, season *model.Season) 
 }
 
 // grantSeasonReward 按稳定 biz_id 幂等发放赛季奖励：
-// 金币/钻石走 wallet 账本，经验走 player.AddReward，道具走 inventory.AddItem。
+// 金币/钻石走 wallet 账本（biz_id 按币种追加后缀），经验走 player.AddReward，道具走 inventory.AddItem。
 func (s *Service) grantSeasonReward(ctx context.Context, playerID int64, bizID string, rw *reward.Reward) error {
-	if rw == nil || rw.IsEmpty() {
-		return nil
-	}
-	if rw.Gold > 0 || rw.Diamond > 0 {
-		if s.wallet == nil {
-			return errors.New("wallet client unavailable")
-		}
-		for _, cur := range []struct {
-			currency string
-			amount   int64
-		}{{"gold", rw.Gold}, {"diamond", rw.Diamond}} {
-			if cur.amount <= 0 {
-				continue
-			}
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
-				PlayerId: playerID, Amount: cur.amount, BizType: "arena_season_reward",
-				BizId: bizID + ":" + cur.currency, Currency: cur.currency,
-			})
-			cancel()
-			if err != nil {
-				return fmt.Errorf("credit %s: %w", cur.currency, err)
-			}
-		}
-	}
-	if rw.Exp > 0 {
-		if s.player == nil {
-			return errors.New("player client unavailable")
-		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
-			PlayerId: playerID, Exp: rw.Exp, BizId: bizID + ":exp",
-		})
-		cancel()
-		if err != nil {
-			return fmt.Errorf("grant exp: %w", err)
-		}
-	}
-	for _, it := range rw.Items {
-		if s.inventory == nil {
-			return errors.New("inventory client unavailable")
-		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		_, err := s.inventory.AddItem(callCtx, &inventoryv1.AddItemRequest{
-			PlayerId: playerID, ItemId: it.ItemID, Count: it.Count,
-			BizId: fmt.Sprintf("%s:item:%d", bizID, it.ItemID),
-		})
-		cancel()
-		if err != nil {
-			return fmt.Errorf("grant item %d: %w", it.ItemID, err)
-		}
-	}
-	return nil
+	return reward.NewGranter(reward.Clients{
+		Wallet:    s.wallet,
+		Player:    s.player,
+		Inventory: s.inventory,
+	}).Grant(ctx, playerID, rw, reward.GrantSpec{
+		BizType:                 "arena_season_reward",
+		BizID:                   bizID,
+		WalletBizIDWithCurrency: true,
+		ExpBizIDSuffix:          ":exp",
+		Timeout:                 3 * time.Second,
+	})
 }
 
 // RunSettlement 启动后台赛季结算与奖励重试循环，直到 ctx 取消。

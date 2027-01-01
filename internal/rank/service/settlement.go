@@ -13,12 +13,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	inventoryv1 "ngame/api/gen/go/inventory/v1"
-	playerv1 "ngame/api/gen/go/player/v1"
 	rankv1 "ngame/api/gen/go/rank/v1"
-	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/rank/model"
 	"ngame/internal/rank/store"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
@@ -114,7 +112,7 @@ func (s *Service) SettleSeason(ctx context.Context, req *rankv1.SettleSeasonRequ
 	}
 	season, err := s.getSeason(ctx, req.GetSeasonId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query season failed")
+		return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 	}
 	if season == nil {
 		return nil, status.Error(codes.NotFound, "season not found")
@@ -138,9 +136,7 @@ func (s *Service) SettleSeason(ctx context.Context, req *rankv1.SettleSeasonRequ
 	}
 	if err != nil {
 		metrics.RankSettlementTotal.WithLabelValues("failed").Inc()
-		s.logger.Error("manual settle rank season failed",
-			zap.Int64("season_id", season.SeasonID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "settle season failed")
+		return nil, errs.Internal(ctx, s.logger, "settle season failed", err)
 	}
 	metrics.RankSettlementTotal.WithLabelValues("ok").Inc()
 	reply := &rankv1.SettleSeasonReply{
@@ -208,7 +204,7 @@ func (s *Service) settleSeasonLocked(ctx context.Context, season *model.Season) 
 	}
 	sort.Strings(boardIDs)
 
-	rules, err := model.ParseRewardRules(season.RewardRulesJSON)
+	rules, err := reward.ParseRankRules(season.RewardRulesJSON)
 	if err != nil {
 		return 0, 0, fmt.Errorf("invalid season reward rules: %w", err)
 	}
@@ -258,7 +254,7 @@ func (s *Service) settleSeasonLocked(ctx context.Context, season *model.Season) 
 	rewarded := 0
 	for i, e := range totalEntries {
 		rank := int32(i + 1)
-		rw := model.RewardForRank(rules, rank)
+		rw := reward.RewardForRank(rules, rank)
 		rewardJSON := "{}"
 		if rw != nil {
 			if b, merr := json.Marshal(rw); merr == nil {
@@ -364,85 +360,17 @@ func resolveBoard(seasonID int64, boardID string) (board, boardKey, redisKey str
 // grantSeasonReward 按统一 biz_id 幂等发放赛季奖励：
 // 金币/钻石走 wallet 账本（biz_type=rank_season_reward），经验走 reward_ledger，
 // 道具走 inventory 流水；任一步失败由结算重试补齐且不会重复发放。
+// wallet 客户端缺失时金币/钻石回退 player.AddReward（历史兼容），具体差异通过 GrantSpec 参数化。
 func (s *Service) grantSeasonReward(ctx context.Context, playerID int64, bizID string, rw *reward.Reward) error {
-	if rw == nil || rw.IsEmpty() {
-		return nil
-	}
-	if s.wallet != nil {
-		if rw.Gold > 0 {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
-				PlayerId: playerID, Amount: rw.Gold, BizType: "rank_season_reward", BizId: bizID, Currency: "gold",
-			})
-			cancel()
-			if err != nil {
-				return fmt.Errorf("credit gold: %w", err)
-			}
-		}
-		if rw.Diamond > 0 {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
-				PlayerId: playerID, Amount: rw.Diamond, BizType: "rank_season_reward", BizId: bizID, Currency: "diamond",
-			})
-			cancel()
-			if err != nil {
-				return fmt.Errorf("credit diamond: %w", err)
-			}
-		}
-	} else {
-		if rw.Gold > 0 {
-			if s.player == nil {
-				return fmt.Errorf("player client unavailable")
-			}
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-			_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
-				PlayerId: playerID, Gold: rw.Gold, BizId: bizID + ":gold",
-			})
-			cancel()
-			if err != nil {
-				return fmt.Errorf("grant gold: %w", err)
-			}
-		}
-		if rw.Diamond > 0 {
-			if s.player == nil {
-				return fmt.Errorf("player client unavailable")
-			}
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-			_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
-				PlayerId: playerID, Diamond: rw.Diamond, BizId: bizID + ":diamond",
-			})
-			cancel()
-			if err != nil {
-				return fmt.Errorf("grant diamond: %w", err)
-			}
-		}
-	}
-	if rw.Exp > 0 {
-		if s.player == nil {
-			return fmt.Errorf("player client unavailable")
-		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
-			PlayerId: playerID, Exp: rw.Exp, BizId: bizID + ":exp",
-		})
-		cancel()
-		if err != nil {
-			return fmt.Errorf("grant exp: %w", err)
-		}
-	}
-	for _, it := range rw.Items {
-		if s.inventory == nil {
-			return fmt.Errorf("inventory client unavailable")
-		}
-		itemBizID := fmt.Sprintf("%s:item:%d", bizID, it.ItemID)
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		_, err := s.inventory.AddItem(callCtx, &inventoryv1.AddItemRequest{
-			PlayerId: playerID, ItemId: it.ItemID, Count: it.Count, BizId: itemBizID,
-		})
-		cancel()
-		if err != nil {
-			return fmt.Errorf("grant item %d: %w", it.ItemID, err)
-		}
-	}
-	return nil
+	return reward.NewGranter(reward.Clients{
+		Wallet:    s.wallet,
+		Player:    s.player,
+		Inventory: s.inventory,
+	}).Grant(ctx, playerID, rw, reward.GrantSpec{
+		BizType:             "rank_season_reward",
+		BizID:               bizID,
+		AllowPlayerFallback: true,
+		ExpBizIDSuffix:      ":exp",
+		Timeout:             3 * time.Second,
+	})
 }

@@ -23,6 +23,7 @@ import (
 	"ngame/pkg/broker"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 )
 
@@ -83,7 +84,7 @@ func (s *Service) GuestLogin(ctx context.Context, req *accountv1.GuestLoginReque
 	}
 	acc, err := s.repo.FindByDeviceID(ctx, deviceID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query account failed")
+		return nil, errs.Internal(ctx, s.logger, "query account failed", err)
 	}
 	if acc == nil {
 		acc = &model.Account{ID: s.ids.Next(), DeviceID: &deviceID, SessionVersion: 1}
@@ -91,14 +92,14 @@ func (s *Service) GuestLogin(ctx context.Context, req *accountv1.GuestLoginReque
 			// 并发下同设备可能同时创建，冲突后回查一次即可
 			acc, err = s.repo.FindByDeviceID(ctx, deviceID)
 			if err != nil || acc == nil {
-				return nil, status.Error(codes.Internal, "create account failed")
+				return nil, errs.Internal(ctx, s.logger, "create account failed", err)
 			}
 		}
 	}
 	if acc.Status != 0 {
 		return nil, status.Error(codes.PermissionDenied, "account banned")
 	}
-	reply, err := s.loginReply(acc)
+	reply, err := s.loginReply(ctx, acc)
 	if err != nil {
 		return nil, err
 	}
@@ -117,14 +118,14 @@ func (s *Service) Register(ctx context.Context, req *accountv1.RegisterRequest) 
 	}
 	existing, err := s.repo.FindByUsername(ctx, username)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query account failed")
+		return nil, errs.Internal(ctx, s.logger, "query account failed", err)
 	}
 	if existing != nil {
 		return nil, status.Error(codes.AlreadyExists, "username taken")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.GetPassword()), bcrypt.DefaultCost)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "hash password failed")
+		return nil, errs.Internal(ctx, s.logger, "hash password failed", err)
 	}
 	u := username
 	acc := &model.Account{
@@ -134,7 +135,7 @@ func (s *Service) Register(ctx context.Context, req *accountv1.RegisterRequest) 
 		SessionVersion: 1,
 	}
 	if err := s.repo.Create(ctx, acc); err != nil {
-		return nil, status.Error(codes.Internal, "create account failed")
+		return nil, errs.Internal(ctx, s.logger, "create account failed", err)
 	}
 	return &accountv1.RegisterReply{PlayerId: acc.ID}, nil
 }
@@ -150,7 +151,7 @@ func (s *Service) Login(ctx context.Context, req *accountv1.LoginRequest) (*acco
 	}
 	acc, err := s.repo.FindByUsername(ctx, username)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query account failed")
+		return nil, errs.Internal(ctx, s.logger, "query account failed", err)
 	}
 	// 用户不存在与密码错误返回同一提示，避免账号枚举
 	if acc == nil || bcrypt.CompareHashAndPassword([]byte(acc.PasswordHash), []byte(req.GetPassword())) != nil {
@@ -161,7 +162,7 @@ func (s *Service) Login(ctx context.Context, req *accountv1.LoginRequest) (*acco
 		return nil, status.Error(codes.PermissionDenied, "account banned")
 	}
 	s.clearLoginFailures(ctx, username)
-	reply, err := s.loginReply(acc)
+	reply, err := s.loginReply(ctx, acc)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +179,7 @@ func (s *Service) Logout(ctx context.Context, req *accountv1.LogoutRequest) (*ac
 	}
 	version, found, err := s.repo.IncrementSessionVersion(ctx, playerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "logout failed")
+		return nil, errs.Internal(ctx, s.logger, "logout failed", err)
 	}
 	if !found {
 		return nil, status.Error(codes.NotFound, "account not found")
@@ -200,7 +201,7 @@ func (s *Service) GetSession(ctx context.Context, req *accountv1.GetSessionReque
 	}
 	acc, err := s.repo.GetByID(ctx, playerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query account failed")
+		return nil, errs.Internal(ctx, s.logger, "query account failed", err)
 	}
 	if acc == nil {
 		return &accountv1.SessionInfo{PlayerId: playerID, Exists: false}, nil
@@ -232,7 +233,7 @@ func (s *Service) AdminSetStatus(ctx context.Context, req *accountv1.AdminSetSta
 	}
 	acc, changed, err := s.repo.AdminSetStatus(ctx, playerID, int8(req.GetStatus()))
 	if err != nil {
-		return nil, status.Error(codes.Internal, "update account status failed")
+		return nil, errs.Internal(ctx, s.logger, "update account status failed", err)
 	}
 	if acc == nil {
 		return nil, status.Error(codes.NotFound, "account not found")
@@ -265,7 +266,7 @@ func (s *Service) AdminSetMute(ctx context.Context, req *accountv1.AdminSetMuteR
 	}
 	acc, changed, err := s.repo.AdminSetMute(ctx, playerID, muteUntil)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "update mute status failed")
+		return nil, errs.Internal(ctx, s.logger, "update mute status failed", err)
 	}
 	if acc == nil {
 		return nil, status.Error(codes.NotFound, "account not found")
@@ -287,7 +288,7 @@ func (s *Service) AdminUnlockLogin(ctx context.Context, req *accountv1.AdminUnlo
 	}
 	acc, err := s.repo.GetByID(ctx, playerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query account failed")
+		return nil, errs.Internal(ctx, s.logger, "query account failed", err)
 	}
 	if acc == nil {
 		return nil, status.Error(codes.NotFound, "account not found")
@@ -300,8 +301,7 @@ func (s *Service) AdminUnlockLogin(ctx context.Context, req *accountv1.AdminUnlo
 	if s.guard != nil {
 		wasLocked, err = s.guard.Unlock(ctx, username)
 		if err != nil {
-			s.logger.Error("unlock login failed", zap.Int64("player_id", playerID), zap.Error(err))
-			return nil, status.Error(codes.Internal, "unlock login failed")
+			return nil, errs.Internal(ctx, s.logger, "unlock login failed", err)
 		}
 	}
 	return &accountv1.AdminUnlockLoginReply{
@@ -357,7 +357,7 @@ func (s *Service) BindAccount(ctx context.Context, req *accountv1.BindAccountReq
 	}
 	acc, err := s.repo.GetByID(ctx, playerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query account failed")
+		return nil, errs.Internal(ctx, s.logger, "query account failed", err)
 	}
 	if acc == nil {
 		return nil, status.Error(codes.NotFound, "account not found")
@@ -370,14 +370,14 @@ func (s *Service) BindAccount(ctx context.Context, req *accountv1.BindAccountReq
 	}
 	existing, err := s.repo.FindByUsername(ctx, username)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query account failed")
+		return nil, errs.Internal(ctx, s.logger, "query account failed", err)
 	}
 	if existing != nil {
 		return nil, status.Error(codes.AlreadyExists, "username taken")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "hash password failed")
+		return nil, errs.Internal(ctx, s.logger, "hash password failed", err)
 	}
 	if err := s.repo.BindAccount(ctx, playerID, username, string(hash)); err != nil {
 		switch {
@@ -390,7 +390,7 @@ func (s *Service) BindAccount(ctx context.Context, req *accountv1.BindAccountReq
 			if found, qerr := s.repo.FindByUsername(ctx, username); qerr == nil && found != nil && found.ID != playerID {
 				return nil, status.Error(codes.AlreadyExists, "username taken")
 			}
-			return nil, status.Error(codes.Internal, "bind account failed")
+			return nil, errs.Internal(ctx, s.logger, "bind account failed", err)
 		}
 	}
 	return &accountv1.BindAccountReply{PlayerId: playerID, Username: username}, nil
@@ -418,7 +418,7 @@ func (s *Service) publishLogin(ctx context.Context, playerID int64) {
 }
 
 // loginReply 使用账号当前会话版本签发 JWT，登出后旧版本 token 校验将失败。
-func (s *Service) loginReply(acc *model.Account) (*accountv1.LoginReply, error) {
+func (s *Service) loginReply(ctx context.Context, acc *model.Account) (*accountv1.LoginReply, error) {
 	ttl := time.Duration(s.jwtCfg.ExpireHours) * time.Hour
 	if ttl <= 0 {
 		ttl = 24 * time.Hour
@@ -429,7 +429,7 @@ func (s *Service) loginReply(acc *model.Account) (*accountv1.LoginReply, error) 
 	}
 	token, err := auth.SignWithSession(s.jwtCfg.Secret, acc.ID, s.region, version, ttl)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "sign token failed")
+		return nil, errs.Internal(ctx, s.logger, "sign token failed", err)
 	}
 	return &accountv1.LoginReply{Token: token, PlayerId: acc.ID}, nil
 }

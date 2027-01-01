@@ -21,6 +21,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/admin/model"
 	"ngame/internal/admin/repo"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/reward"
 )
 
@@ -94,8 +95,7 @@ func (s *Service) GetPlayerOverview(ctx context.Context, req *adminv1.GetPlayerO
 	limit := normalizeLimit(req.GetLimit())
 	data, err := s.repo.Overview(ctx, playerID, limit)
 	if err != nil {
-		s.logger.Error("query player overview", zap.Int64("player_id", playerID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "query player overview failed")
+		return nil, errs.Internal(ctx, s.logger, "query player overview failed", err)
 	}
 	if data.Account == nil {
 		return nil, status.Error(codes.NotFound, "account not found")

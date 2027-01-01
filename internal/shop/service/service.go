@@ -33,6 +33,7 @@ import (
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
@@ -117,7 +118,7 @@ func (s *Service) ListProducts(ctx context.Context, req *shopv1.ListProductsRequ
 	}
 	limits, err := s.repo.ListUsedLimits(ctx, req.GetPlayerId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query purchase limits failed")
+		return nil, errs.Internal(ctx, s.logger, "query purchase limits failed", err)
 	}
 	used := make(map[string]int32, len(limits))
 	for _, l := range limits {
@@ -171,7 +172,7 @@ func (s *Service) Buy(ctx context.Context, req *shopv1.BuyRequest) (*shopv1.BuyR
 
 	// 1. 幂等重放：同一 biz_id 已有订单时继续推进其状态，不重复占用限购
 	if existing, err := s.repo.GetOrderByBiz(ctx, playerID, bizID); err != nil {
-		return nil, status.Error(codes.Internal, "query order failed")
+		return nil, errs.Internal(ctx, s.logger, "query order failed", err)
 	} else if existing != nil {
 		order, perr := s.processOrder(ctx, playerID, existing.ID)
 		if perr != nil {
@@ -199,11 +200,13 @@ func (s *Service) Buy(ctx context.Context, req *shopv1.BuyRequest) (*shopv1.BuyR
 		return &shopv1.BuyReply{Ok: false, Reason: "product not available", ProductId: productID}, nil
 	}
 	if product.GetPrice() < 0 {
-		return nil, status.Error(codes.Internal, "invalid product price")
+		return nil, errs.Internal(ctx, s.logger, "invalid product price",
+			fmt.Errorf("invalid product price %d: product_id=%s", product.GetPrice(), productID))
 	}
 	currency := normalizeCurrency(product.GetCurrency())
 	if product.GetPrice() > 0 && currency != "gold" && currency != "diamond" {
-		return nil, status.Error(codes.Internal, "invalid product currency")
+		return nil, errs.Internal(ctx, s.logger, "invalid product currency",
+			fmt.Errorf("invalid product currency %q: product_id=%s", product.GetCurrency(), productID))
 	}
 
 	// 3. Redis 快速拒绝：仅作高并发保护，最终以 DB 事务内限购计数为准
@@ -244,10 +247,8 @@ func (s *Service) Buy(ctx context.Context, req *shopv1.BuyRequest) (*shopv1.BuyR
 		return &shopv1.BuyReply{Ok: false, Reason: "purchase limit exceeded", ProductId: productID}, nil
 	}
 	if err != nil {
-		s.logger.Error("create shop order",
-			zap.Int64("player_id", playerID), zap.String("product_id", productID), zap.Error(err))
 		metrics.ShopPurchaseTotal.WithLabelValues("failed").Inc()
-		return nil, status.Error(codes.Internal, "create order failed")
+		return nil, errs.Internal(ctx, s.logger, "create order failed", err)
 	}
 	if !created {
 		// 并发同 biz_id 请求抢先创建了订单：继续推进同一订单
@@ -290,7 +291,7 @@ func (s *Service) GetOrder(ctx context.Context, req *shopv1.GetOrderRequest) (*s
 	}
 	order, err := s.repo.GetOrder(ctx, req.GetPlayerId(), req.GetOrderId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query order failed")
+		return nil, errs.Internal(ctx, s.logger, "query order failed", err)
 	}
 	if order == nil {
 		return nil, status.Error(codes.NotFound, "order not found")

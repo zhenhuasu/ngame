@@ -13,6 +13,8 @@ import (
 	rankv1 "ngame/api/gen/go/rank/v1"
 	"ngame/internal/rank/model"
 	"ngame/internal/rank/store"
+	"ngame/pkg/grpcx/errs"
+	"ngame/pkg/reward"
 )
 
 // allowedModes 是赛季配置允许的模式集合，与 engine.Config.Mode 保持一致。
@@ -46,7 +48,7 @@ func (s *Service) CreateSeason(ctx context.Context, req *rankv1.CreateSeasonRequ
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 	rules := strings.TrimSpace(req.GetRewardRulesJson())
-	if _, err := model.ParseRewardRules(rules); err != nil {
+	if _, err := reward.ParseRankRules(rules); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 	topN := req.GetTopN()
@@ -65,7 +67,7 @@ func (s *Service) CreateSeason(ctx context.Context, req *rankv1.CreateSeasonRequ
 	} else {
 		existing, err := s.getSeason(ctx, seasonID)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "query season failed")
+			return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 		}
 		if existing != nil {
 			return nil, status.Error(codes.AlreadyExists, "season already exists")
@@ -91,7 +93,7 @@ func (s *Service) CreateSeason(ctx context.Context, req *rankv1.CreateSeasonRequ
 		if existing, gerr := s.repo.GetSeason(ctx, seasonID); gerr == nil && existing != nil {
 			return nil, status.Error(codes.AlreadyExists, "season already exists")
 		}
-		return nil, status.Error(codes.Internal, "create season failed")
+		return nil, errs.Internal(ctx, s.logger, "create season failed", err)
 	}
 	s.mu.Lock()
 	s.seasons[row.SeasonID] = row
@@ -120,7 +122,7 @@ func (s *Service) UpdateSeasonStatus(ctx context.Context, req *rankv1.UpdateSeas
 	}
 	season, err := s.repo.GetSeason(ctx, seasonID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query season failed")
+		return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 	}
 	if season == nil {
 		return nil, status.Error(codes.NotFound, "season not found")
@@ -133,7 +135,7 @@ func (s *Service) UpdateSeasonStatus(ctx context.Context, req *rankv1.UpdateSeas
 	}
 	updated, err := s.repo.UpdateSeasonStatus(ctx, seasonID, next)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "update season status failed")
+		return nil, errs.Internal(ctx, s.logger, "update season status failed", err)
 	}
 	if !updated {
 		// 条件更新未命中说明状态已被并发推进（通常是刚完成结算），按当前状态返回明确错误。
@@ -158,7 +160,7 @@ func (s *Service) UpdateSeasonStatus(ctx context.Context, req *rankv1.UpdateSeas
 func (s *Service) ListSeasons(ctx context.Context, req *rankv1.ListSeasonsRequest) (*rankv1.ListSeasonsReply, error) {
 	rows, err := s.repo.ListSeasons(ctx)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list seasons failed")
+		return nil, errs.Internal(ctx, s.logger, "list seasons failed", err)
 	}
 	now := s.now().Unix()
 	out := make([]*rankv1.SeasonInfo, 0, len(rows))
@@ -179,7 +181,7 @@ func (s *Service) GetSeasonRank(ctx context.Context, req *rankv1.GetSeasonRankRe
 	if req.GetSeasonId() > 0 {
 		season, err = s.getSeason(ctx, req.GetSeasonId())
 		if err != nil {
-			return nil, status.Error(codes.Internal, "query season failed")
+			return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 		}
 		if season == nil {
 			return nil, status.Error(codes.NotFound, "season not found")
@@ -197,7 +199,7 @@ func (s *Service) GetSeasonRank(ctx context.Context, req *rankv1.GetSeasonRankRe
 	limit := normalizeLimit(req.GetLimit(), 10)
 	entries, err := s.backend.Top(ctx, key, limit)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query season rank failed")
+		return nil, errs.Internal(ctx, s.logger, "query season rank failed", err)
 	}
 	out := make([]*rankv1.RankEntry, 0, len(entries))
 	for i, e := range entries {
@@ -211,7 +213,7 @@ func (s *Service) GetSeasonRank(ctx context.Context, req *rankv1.GetSeasonRankRe
 	if req.GetPlayerId() > 0 {
 		rank, score, err := s.backend.Self(ctx, key, req.GetPlayerId())
 		if err != nil {
-			return nil, status.Error(codes.Internal, "query self rank failed")
+			return nil, errs.Internal(ctx, s.logger, "query self rank failed", err)
 		}
 		reply.SelfPlayerId = req.GetPlayerId()
 		reply.SelfRank = rank
@@ -227,7 +229,7 @@ func (s *Service) ListSeasonSnapshots(ctx context.Context, req *rankv1.ListSeaso
 	}
 	season, err := s.getSeason(ctx, req.GetSeasonId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query season failed")
+		return nil, errs.Internal(ctx, s.logger, "query season failed", err)
 	}
 	if season == nil {
 		return nil, status.Error(codes.NotFound, "season not found")
@@ -249,7 +251,7 @@ func (s *Service) ListSeasonSnapshots(ctx context.Context, req *rankv1.ListSeaso
 	}
 	rows, total, err := s.repo.ListSnapshots(ctx, season.SeasonID, board, boardKey, page, pageSize)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list season snapshots failed")
+		return nil, errs.Internal(ctx, s.logger, "list season snapshots failed", err)
 	}
 	entries := make([]*rankv1.SnapshotEntry, 0, len(rows))
 	for _, r := range rows {

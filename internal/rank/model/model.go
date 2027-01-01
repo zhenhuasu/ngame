@@ -44,7 +44,7 @@ type Season struct {
 	StageMax int32 `gorm:"column:stage_max" json:"stage_max"`
 	// Modes 用逗号分隔允许的模式（normal/endless/challenge）；空字符串表示全部模式。
 	Modes string `gorm:"column:modes;size:128" json:"modes"`
-	// RewardRulesJSON 是按名次区间发奖的规则数组，见 RewardRule。
+	// RewardRulesJSON 是按名次区间发奖的规则数组，见 reward.RankRule。
 	RewardRulesJSON string    `gorm:"column:reward_rules_json;type:text" json:"reward_rules_json"`
 	TopN            int32     `gorm:"column:top_n" json:"top_n"`
 	Status          string    `gorm:"column:status;size:16;index" json:"status"`

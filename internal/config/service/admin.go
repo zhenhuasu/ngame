@@ -20,6 +20,7 @@ import (
 	"ngame/engine"
 	"ngame/internal/config/model"
 	"ngame/internal/config/repo"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/reward"
 	"ngame/pkg/version"
 )
@@ -561,8 +562,7 @@ func (s *Service) ListConfigs(ctx context.Context, req *configv1.AdminListConfig
 	}
 	entries, err := s.listCurrentEntries(ctx, configType)
 	if err != nil {
-		s.logger.Error("list admin configs", zap.Error(err))
-		return nil, status.Error(codes.Internal, "list configs failed")
+		return nil, errs.Internal(ctx, s.logger, "list configs failed", err)
 	}
 	offset := int(req.GetOffset())
 	if offset < 0 {
@@ -773,7 +773,7 @@ func (s *Service) GetConfig(ctx context.Context, req *configv1.AdminGetConfigReq
 	}
 	entries, err := s.listCurrentEntries(ctx, t)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "load config failed")
+		return nil, errs.Internal(ctx, s.logger, "load config failed", err)
 	}
 	// ListConfigs 已按类型读取当前表；这里匹配主键避免为每种类型再写一套查询。
 	for _, e := range entries {
@@ -808,7 +808,7 @@ func (s *Service) ListConfigVersions(ctx context.Context, req *configv1.AdminLis
 	if t == model.ConfigTypeStage {
 		rows, err := s.repo.ListStageVersions(ctx, num, req.GetBeforeVersion(), limit)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "list stage versions failed")
+			return nil, errs.Internal(ctx, s.logger, "list stage versions failed", err)
 		}
 		for _, r := range rows {
 			reply.Entries = append(reply.Entries, configEntryStage(r.StageID, r.Version, r.ConfigJSON, r.UpdatedAt))
@@ -820,7 +820,7 @@ func (s *Service) ListConfigVersions(ctx context.Context, req *configv1.AdminLis
 	}
 	rows, err := s.repo.ListGenericVersions(ctx, t, key, req.GetBeforeVersion(), limit)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list config versions failed")
+		return nil, errs.Internal(ctx, s.logger, "list config versions failed", err)
 	}
 	for _, r := range rows {
 		reply.Entries = append(reply.Entries, entryFromVersion(r))
@@ -851,7 +851,7 @@ func (s *Service) RollbackConfig(ctx context.Context, req *configv1.AdminRollbac
 	if t == model.ConfigTypeStage {
 		row, err := s.repo.GetStageVersion(ctx, num, req.GetTargetVersion())
 		if err != nil {
-			return nil, status.Error(codes.Internal, "load stage version failed")
+			return nil, errs.Internal(ctx, s.logger, "load stage version failed", err)
 		}
 		if row == nil {
 			return nil, status.Error(codes.NotFound, "target version not found")
@@ -860,7 +860,10 @@ func (s *Service) RollbackConfig(ctx context.Context, req *configv1.AdminRollbac
 		// 需要把源版本号改回新版本号在 publish 中完成，先解析校验 stage_id 一致。
 		var cfg engine.Config
 		if err := json.Unmarshal([]byte(content), &cfg); err != nil || cfg.StageID != num {
-			return nil, status.Error(codes.Internal, "stored stage version is corrupted")
+			if err == nil {
+				err = fmt.Errorf("stage_id mismatch: want=%d got=%d", num, cfg.StageID)
+			}
+			return nil, errs.Internal(ctx, s.logger, "stored stage version is corrupted", err)
 		}
 	} else {
 		if t == model.ConfigTypeSignin && key == "1" {
@@ -868,7 +871,7 @@ func (s *Service) RollbackConfig(ctx context.Context, req *configv1.AdminRollbac
 		}
 		row, err := s.repo.GetConfigVersion(ctx, t, key, req.GetTargetVersion())
 		if err != nil {
-			return nil, status.Error(codes.Internal, "load config version failed")
+			return nil, errs.Internal(ctx, s.logger, "load config version failed", err)
 		}
 		if row == nil {
 			return nil, status.Error(codes.NotFound, "target version not found")
@@ -897,7 +900,8 @@ func (s *Service) publishConfig(ctx context.Context, rawType, rawKey, rawJSON st
 		key = "default"
 	}
 	if action == "rollback" && rawJSON == "" {
-		return nil, status.Error(codes.Internal, "missing rollback content")
+		return nil, errs.Internal(ctx, s.logger, "missing rollback content",
+			fmt.Errorf("missing rollback content: type=%s key=%s", t, key))
 	}
 	build, stageContent, err := s.buildPublishContent(t, key, num, rawJSON)
 	if err != nil {
@@ -918,8 +922,7 @@ func (s *Service) publishConfig(ctx context.Context, rawType, rawKey, rawJSON st
 			return nil, status.Error(codes.Aborted, "config version conflict")
 		}
 		if err != nil {
-			s.logger.Error("publish stage config", zap.String("key", key), zap.Error(err))
-			return nil, status.Error(codes.Internal, "publish config failed")
+			return nil, errs.Internal(ctx, s.logger, "publish config failed", err)
 		}
 		entry = configEntryStage(row.StageID, row.Version, row.ConfigJSON, row.UpdatedAt)
 	} else {
@@ -929,8 +932,7 @@ func (s *Service) publishConfig(ctx context.Context, rawType, rawKey, rawJSON st
 			return nil, status.Error(codes.Aborted, "config version conflict")
 		}
 		if err != nil {
-			s.logger.Error("publish config", zap.String("type", t), zap.String("key", key), zap.Error(err))
-			return nil, status.Error(codes.Internal, "publish config failed")
+			return nil, errs.Internal(ctx, s.logger, "publish config failed", err)
 		}
 		entry = entryFromVersion(*ver)
 	}

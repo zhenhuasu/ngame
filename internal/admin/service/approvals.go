@@ -17,6 +17,7 @@ import (
 	adminv1 "ngame/api/gen/go/admin/v1"
 	"ngame/internal/admin/model"
 	"ngame/internal/admin/repo"
+	"ngame/pkg/grpcx/errs"
 )
 
 // approvalTTL 是待审批单默认有效期，超时后需重新发起申请。
@@ -117,11 +118,11 @@ func (s *Service) createApproval(ctx context.Context, meta *adminv1.AuditMeta, a
 	targetID int64, bizID string, payload any) (*model.Approval, bool, error) {
 	raw, hash, err := approvalPayloadRaw(payload)
 	if err != nil {
-		return nil, false, status.Error(codes.Internal, "encode approval payload failed")
+		return nil, false, errs.Internal(ctx, s.logger, "encode approval payload failed", err)
 	}
 	existing, err := s.repo.GetApprovalByBiz(ctx, action, bizID)
 	if err != nil {
-		return nil, false, status.Error(codes.Internal, "query approval failed")
+		return nil, false, errs.Internal(ctx, s.logger, "query approval failed", err)
 	}
 	if existing != nil {
 		if existing.PayloadHash != hash {
@@ -133,7 +134,7 @@ func (s *Service) createApproval(ctx context.Context, meta *adminv1.AuditMeta, a
 	now := time.Now()
 	approvalID, err := newApprovalID()
 	if err != nil {
-		return nil, false, status.Error(codes.Internal, "generate approval id failed")
+		return nil, false, errs.Internal(ctx, s.logger, "generate approval id failed", err)
 	}
 	row := &model.Approval{
 		ApprovalID:    approvalID,
@@ -159,8 +160,7 @@ func (s *Service) createApproval(ctx context.Context, meta *adminv1.AuditMeta, a
 			}
 			return again, false, nil
 		}
-		s.logger.Error("create approval", zap.String("action", action), zap.String("biz_id", bizID), zap.Error(err))
-		return nil, false, status.Error(codes.Internal, "create approval failed")
+		return nil, false, errs.Internal(ctx, s.logger, "create approval failed", err)
 	}
 	s.recordAction(ctx, meta, "create_approval", "approval", row.ID, map[string]any{
 		"approval_id": row.ApprovalID,
@@ -201,7 +201,7 @@ func (s *Service) loadApprovedApproval(ctx context.Context, action, bizID, appro
 	}
 	row, err := s.repo.GetApprovalByApprovalID(ctx, approvalID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query approval failed")
+		return nil, errs.Internal(ctx, s.logger, "query approval failed", err)
 	}
 	if row == nil {
 		return nil, status.Error(codes.NotFound, "approval not found")
@@ -317,7 +317,7 @@ func (s *Service) ListApprovals(ctx context.Context, req *adminv1.ListApprovalsR
 		Limit:       limit + 1,
 	})
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list approvals failed")
+		return nil, errs.Internal(ctx, s.logger, "list approvals failed", err)
 	}
 	hasMore := len(rows) > limit
 	if hasMore {
@@ -347,7 +347,7 @@ func (s *Service) GetApproval(ctx context.Context, req *adminv1.GetApprovalReque
 	}
 	row, err := s.repo.GetApprovalByApprovalID(ctx, approvalID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query approval failed")
+		return nil, errs.Internal(ctx, s.logger, "query approval failed", err)
 	}
 	if row == nil {
 		return nil, status.Error(codes.NotFound, "approval not found")
@@ -364,7 +364,7 @@ func (s *Service) loadApprovalForDecision(ctx context.Context, meta *adminv1.Aud
 	}
 	row, err := s.repo.GetApprovalByApprovalID(ctx, approvalID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query approval failed")
+		return nil, errs.Internal(ctx, s.logger, "query approval failed", err)
 	}
 	if row == nil {
 		return nil, status.Error(codes.NotFound, "approval not found")
@@ -401,7 +401,7 @@ func (s *Service) ApproveApproval(ctx context.Context, req *adminv1.ApproveAppro
 	changed, err := s.repo.TransitionApprovalStatus(ctx, row.ID, model.ApprovalPending,
 		model.ApprovalApproved, auditMetaOperator(meta), auditMetaOperatorID(meta), comment, now)
 	if err != nil {
-		return fail(status.Error(codes.Internal, "approve failed"))
+		return fail(errs.Internal(ctx, s.logger, "approve failed", err))
 	}
 	if !changed {
 		return fail(status.Error(codes.FailedPrecondition, "approval status changed concurrently"))
@@ -437,7 +437,7 @@ func (s *Service) RejectApproval(ctx context.Context, req *adminv1.RejectApprova
 	changed, err := s.repo.TransitionApprovalStatus(ctx, row.ID, model.ApprovalPending,
 		model.ApprovalRejected, auditMetaOperator(meta), auditMetaOperatorID(meta), comment, now)
 	if err != nil {
-		return fail(status.Error(codes.Internal, "reject failed"))
+		return fail(errs.Internal(ctx, s.logger, "reject failed", err))
 	}
 	if !changed {
 		return fail(status.Error(codes.FailedPrecondition, "approval status changed concurrently"))
@@ -467,7 +467,7 @@ func (s *Service) CancelApproval(ctx context.Context, req *adminv1.CancelApprova
 	}
 	row, err := s.repo.GetApprovalByApprovalID(ctx, approvalID)
 	if err != nil {
-		return fail(status.Error(codes.Internal, "query approval failed"))
+		return fail(errs.Internal(ctx, s.logger, "query approval failed", err))
 	}
 	if row == nil {
 		return fail(status.Error(codes.NotFound, "approval not found"))
@@ -484,7 +484,7 @@ func (s *Service) CancelApproval(ctx context.Context, req *adminv1.CancelApprova
 	changed, err := s.repo.TransitionApprovalStatus(ctx, row.ID, model.ApprovalPending,
 		model.ApprovalCancelled, auditMetaOperator(meta), auditMetaOperatorID(meta), comment, now)
 	if err != nil {
-		return fail(status.Error(codes.Internal, "cancel failed"))
+		return fail(errs.Internal(ctx, s.logger, "cancel failed", err))
 	}
 	if !changed {
 		return fail(status.Error(codes.FailedPrecondition, "approval status changed concurrently"))
@@ -510,11 +510,11 @@ func (s *Service) authorizeCancelApproval(ctx context.Context, meta *adminv1.Aud
 	}
 	roles, err := s.repo.GetAdminUserRoles(ctx, meta.GetOperatorId())
 	if err != nil {
-		return status.Error(codes.Internal, "authorize failed")
+		return errs.Internal(ctx, s.logger, "authorize failed", err)
 	}
 	perms, err := s.repo.GetAdminRolePermissions(ctx, roles)
 	if err != nil {
-		return status.Error(codes.Internal, "authorize failed")
+		return errs.Internal(ctx, s.logger, "authorize failed", err)
 	}
 	if !hasPermission(perms, permApprovalReview) {
 		return status.Error(codes.PermissionDenied, "only requester or reviewer can cancel approval")

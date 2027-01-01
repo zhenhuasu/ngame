@@ -11,6 +11,7 @@ import (
 	adminv1 "ngame/api/gen/go/admin/v1"
 	configv1 "ngame/api/gen/go/config/v1"
 	"ngame/internal/admin/model"
+	"ngame/pkg/grpcx/errs"
 )
 
 // configMaxJSONBytes 与 config 服务侧一致，提前拒绝超大配置避免生成无效审批单。
@@ -122,7 +123,7 @@ func (s *Service) PublishConfig(ctx context.Context, req *adminv1.AdminPublishCo
 		ExpectedVersion: req.GetExpectedVersion(), Reason: reason,
 	}
 	if approvalID == "" && s.policy.configChangeAlways {
-		bizID, err := configApprovalBizID(effective)
+		bizID, err := s.configApprovalBizID(ctx, effective)
 		if err != nil {
 			return fail(err)
 		}
@@ -207,7 +208,7 @@ func (s *Service) RollbackConfig(ctx context.Context, req *adminv1.AdminRollback
 		Reason: reason,
 	}
 	if approvalID == "" && s.policy.configChangeAlways {
-		bizID, err := configApprovalBizID(effective)
+		bizID, err := s.configApprovalBizID(ctx, effective)
 		if err != nil {
 			return fail(err)
 		}
@@ -282,10 +283,10 @@ func validateConfigPublishInput(configType, configKey, rawJSON string, expectedV
 // configApprovalBizID 用冻结 payload 哈希生成稳定 biz_id。
 //
 // 相同请求重试命中同一待审批单；参数变化则生成新审批单，避免复用旧审批绕过内容校验。
-func configApprovalBizID(payload any) (string, error) {
+func (s *Service) configApprovalBizID(ctx context.Context, payload any) (string, error) {
 	_, hash, err := approvalPayloadRaw(payload)
 	if err != nil {
-		return "", status.Error(codes.Internal, "encode approval payload failed")
+		return "", errs.Internal(ctx, s.logger, "encode approval payload failed", err)
 	}
 	return "cfg-" + hash[:40], nil
 }

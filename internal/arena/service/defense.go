@@ -7,7 +7,6 @@ import (
 	"sort"
 	"time"
 
-	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -15,6 +14,7 @@ import (
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	"ngame/engine"
 	"ngame/internal/arena/model"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
 )
@@ -53,11 +53,11 @@ func (s *Service) GetStatus(ctx context.Context, req *arenav1.GetStatusRequest) 
 	}
 	rank, err := s.ratingRank(ctx, rating)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "compute rating rank failed")
+		return nil, errs.Internal(ctx, s.logger, "compute rating rank failed", err)
 	}
 	used, err := s.repo.GetDailyCounter(ctx, season.SeasonID, req.GetPlayerId(), s.today())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query daily counter failed")
+		return nil, errs.Internal(ctx, s.logger, "query daily counter failed", err)
 	}
 	left := season.DailyChallenges - used
 	if left < 0 {
@@ -173,9 +173,7 @@ func (s *Service) SaveDefense(ctx context.Context, req *arenav1.SaveDefenseReque
 	}
 	if err := s.repo.SaveDefense(ctx, row); err != nil {
 		metrics.ArenaDefenseTotal.WithLabelValues("failed").Inc()
-		s.logger.Warn("save arena defense failed",
-			zap.Int64("player_id", req.GetPlayerId()), zap.Int64("season_id", season.SeasonID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "save defense failed")
+		return nil, errs.Internal(ctx, s.logger, "save defense failed", err)
 	}
 	metrics.ArenaDefenseTotal.WithLabelValues("ok").Inc()
 	return defenseToProto(row), nil
@@ -207,7 +205,7 @@ func (s *Service) ownedTowerLevels(ctx context.Context, playerID int64) (map[int
 func (s *Service) ensureCurrentDefense(ctx context.Context, season *model.Season, playerID int64) (*model.Defense, error) {
 	d, err := s.repo.GetCurrentDefense(ctx, season.SeasonID, playerID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query defense failed")
+		return nil, errs.Internal(ctx, s.logger, "query defense failed", err)
 	}
 	if d != nil {
 		return d, nil
@@ -272,7 +270,7 @@ func (s *Service) ensureCurrentDefense(ctx context.Context, season *model.Season
 		if latest, gerr := s.repo.GetCurrentDefense(ctx, season.SeasonID, playerID); gerr == nil && latest != nil {
 			return latest, nil
 		}
-		return nil, status.Error(codes.Internal, "create default defense failed")
+		return nil, errs.Internal(ctx, s.logger, "create default defense failed", err)
 	}
 	return row, nil
 }
@@ -337,15 +335,22 @@ func (s *Service) buildArenaConfig(ctx context.Context, season *model.Season, de
 		return engine.Config{}, 0, err
 	}
 	if base == nil || len(base.Enemies) == 0 || len(base.Towers) == 0 || len(base.Slots) == 0 {
-		return engine.Config{}, 0, status.Error(codes.Internal, "arena stage config incomplete")
+		var cause error
+		if base == nil {
+			cause = fmt.Errorf("stage %d config missing", season.StageID)
+		} else {
+			cause = fmt.Errorf("stage %d config incomplete: enemies=%d towers=%d slots=%d",
+				season.StageID, len(base.Enemies), len(base.Towers), len(base.Slots))
+		}
+		return engine.Config{}, 0, errs.Internal(ctx, s.logger, "arena stage config incomplete", cause)
 	}
 	towers, err := parseDefenseTowers(defense.TowersJSON)
 	if err != nil {
-		return engine.Config{}, 0, status.Error(codes.Internal, "invalid defense towers")
+		return engine.Config{}, 0, errs.Internal(ctx, s.logger, "invalid defense towers", err)
 	}
 	defSkills, err := parseDefenseSkills(defense.SkillIDsJSON)
 	if err != nil {
-		return engine.Config{}, 0, status.Error(codes.Internal, "invalid defense skills")
+		return engine.Config{}, 0, errs.Internal(ctx, s.logger, "invalid defense skills", err)
 	}
 	towerIDs := make(map[int32]engine.TowerConfig, len(base.Towers))
 	for _, t := range base.Towers {
@@ -427,9 +432,7 @@ func (s *Service) buildArenaConfig(ctx context.Context, season *model.Season, de
 		DefenderSkillIntervalTicks: s.cfg.DefenderSkillIntervalTicks,
 	}
 	if err := ec.Validate(); err != nil {
-		s.logger.Error("invalid generated arena config",
-			zap.Int64("season_id", season.SeasonID), zap.Error(err))
-		return engine.Config{}, 0, status.Error(codes.Internal, "invalid arena config")
+		return engine.Config{}, 0, errs.Internal(ctx, s.logger, "invalid arena config", err)
 	}
 	return ec, version, nil
 }

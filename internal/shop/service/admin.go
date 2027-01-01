@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/shop/model"
 	"ngame/internal/shop/repo"
+	"ngame/pkg/grpcx/errs"
 )
 
 const (
@@ -45,7 +47,7 @@ func (s *Service) AdminCloseOrder(ctx context.Context, req *shopv1.AdminCloseSho
 	}
 	order, err := s.repo.GetOrder(ctx, playerID, orderID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query order failed")
+		return nil, errs.Internal(ctx, s.logger, "query order failed", err)
 	}
 	if order == nil {
 		return nil, status.Error(codes.NotFound, "order not found")
@@ -60,14 +62,17 @@ func (s *Service) AdminCloseOrder(ctx context.Context, req *shopv1.AdminCloseSho
 	}
 	changed, err := s.repo.MarkClosed(ctx, playerID, orderID, reason)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "close order failed")
+		return nil, errs.Internal(ctx, s.logger, "close order failed", err)
 	}
 	if changed {
 		s.releaseOrderLimit(ctx, order)
 	}
 	latest, err := s.repo.GetOrder(ctx, playerID, orderID)
 	if err != nil || latest == nil {
-		return nil, status.Error(codes.Internal, "reload order failed")
+		if err == nil {
+			err = fmt.Errorf("order %s not found after reload", orderID)
+		}
+		return nil, errs.Internal(ctx, s.logger, "reload order failed", err)
 	}
 	if latest.Status != model.StatusClosed {
 		return nil, status.Errorf(codes.FailedPrecondition, "order in status %s cannot be closed", latest.Status)
@@ -144,8 +149,7 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *shopv1.AdminRefundS
 	case errors.Is(err, repo.ErrRefundStateConflict):
 		return nil, status.Error(codes.FailedPrecondition, "order status does not allow refund")
 	case err != nil:
-		s.logger.Error("begin shop refund", zap.String("order_id", orderID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "create refund failed")
+		return nil, errs.Internal(ctx, s.logger, "create refund failed", err)
 	}
 	if refund.Status == model.RefundStatusCompleted {
 		latest, _ := s.repo.GetOrder(ctx, playerID, orderID)
@@ -154,7 +158,10 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *shopv1.AdminRefundS
 	// 原订单在 refunding 中，重新读取以拿到快照价格与币种（已在首次创建时固定）。
 	order, err := s.repo.GetOrder(ctx, playerID, orderID)
 	if err != nil || order == nil {
-		return nil, status.Error(codes.Internal, "reload order failed")
+		if err == nil {
+			err = fmt.Errorf("order %s not found after reload", orderID)
+		}
+		return nil, errs.Internal(ctx, s.logger, "reload order failed", err)
 	}
 	// 失败重试时以退款单冻结金额/币种为准，不回读可能已变化的订单字段。
 	if refund.Amount > 0 {
@@ -182,14 +189,16 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *shopv1.AdminRefundS
 		}
 	}
 	if err := s.repo.CompleteRefund(ctx, playerID, refund.RefundID, orderID); err != nil {
-		s.logger.Error("complete shop refund", zap.String("refund_id", refund.RefundID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "complete refund failed")
+		return nil, errs.Internal(ctx, s.logger, "complete refund failed", err)
 	}
 	refund.Status = model.RefundStatusCompleted
 	refund.ErrorMessage = ""
 	latest, err := s.repo.GetOrder(ctx, playerID, orderID)
 	if err != nil || latest == nil {
-		return nil, status.Error(codes.Internal, "reload order failed")
+		if err == nil {
+			err = fmt.Errorf("order %s not found after reload", orderID)
+		}
+		return nil, errs.Internal(ctx, s.logger, "reload order failed", err)
 	}
 	return buildRefundReply(refund, latest, true, !created), nil
 }

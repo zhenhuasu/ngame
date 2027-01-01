@@ -11,6 +11,7 @@ import (
 	adminv1 "ngame/api/gen/go/admin/v1"
 	"ngame/internal/admin/model"
 	"ngame/internal/admin/repo"
+	"ngame/pkg/grpcx/errs"
 )
 
 const (
@@ -52,7 +53,7 @@ func (s *Service) ListRefunds(ctx context.Context, req *adminv1.AdminListRefunds
 	if orderType == "shop" {
 		rows, total, err := s.repo.ListShopRefunds(ctx, filter)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "list shop refunds failed")
+			return nil, errs.Internal(ctx, s.logger, "list shop refunds failed", err)
 		}
 		reply := &adminv1.AdminListRefundsReply{Total: int32(total)}
 		for i := range rows {
@@ -63,7 +64,7 @@ func (s *Service) ListRefunds(ctx context.Context, req *adminv1.AdminListRefunds
 	if orderType == "payment" {
 		rows, total, err := s.repo.ListPaymentRefunds(ctx, filter)
 		if err != nil {
-			return nil, status.Error(codes.Internal, "list payment refunds failed")
+			return nil, errs.Internal(ctx, s.logger, "list payment refunds failed", err)
 		}
 		reply := &adminv1.AdminListRefundsReply{Total: int32(total)}
 		for i := range rows {
@@ -77,11 +78,11 @@ func (s *Service) ListRefunds(ctx context.Context, req *adminv1.AdminListRefunds
 	mergedFilter.Limit = offset + limit
 	shopRows, shopTotal, err := s.repo.ListShopRefunds(ctx, mergedFilter)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list shop refunds failed")
+		return nil, errs.Internal(ctx, s.logger, "list shop refunds failed", err)
 	}
 	payRows, payTotal, err := s.repo.ListPaymentRefunds(ctx, mergedFilter)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list payment refunds failed")
+		return nil, errs.Internal(ctx, s.logger, "list payment refunds failed", err)
 	}
 	records := make([]*adminv1.AdminRefundRecord, 0, len(shopRows)+len(payRows))
 	for i := range shopRows {

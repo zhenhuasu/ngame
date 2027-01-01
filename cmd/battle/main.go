@@ -54,6 +54,13 @@ func main() {
 	if outboxStore == nil {
 		outboxStore = outbox.NewStoreWithTable(db, cfg.MySQL.OutboxTable)
 	}
+	// relay 运行参数：默认两阶段；lease 覆盖单批发布耗时，concurrency>1 时按 partition_key 分片保序。
+	outboxStore.SetRelayOptions(outbox.RelayOptions{
+		Owner:       outbox.DefaultOwner(),
+		Lease:       time.Duration(cfg.Outbox.LeaseSeconds) * time.Second,
+		Concurrency: cfg.Outbox.Concurrency,
+		Legacy:      !cfg.Outbox.TwoPhaseEnabled(),
+	})
 	r := repo.New(db)
 
 	rdb, err := redis.Open(cfg.Redis)
@@ -102,7 +109,7 @@ func main() {
 	}
 
 	// 后台 relay：轮询 outbox 并投递到配置的 broker（本地 NATS / 生产 Kafka），
-	// 多副本间通过 SKIP LOCKED 抢占。
+	// 两阶段模式下多副本通过 SKIP LOCKED + 租约抢占，发布在事务外执行。
 	outbox.Run(ctx, outboxStore, func(c context.Context, subject, key string, payload []byte) error {
 		return mq.Publish(c, subject, key, payload)
 	}, time.Duration(cfg.Outbox.PollIntervalMs)*time.Millisecond, cfg.Outbox.BatchSize, logger)

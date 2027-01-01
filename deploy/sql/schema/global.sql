@@ -74,12 +74,15 @@ CREATE TABLE IF NOT EXISTS outbox_event (
     next_retry_at DATETIME(3)  NOT NULL,
     created_at    DATETIME(3)  NOT NULL,
     published_at  DATETIME(3)  NULL,
+    locked_until  DATETIME(3)  NULL,
+    lock_owner    VARCHAR(64)  NOT NULL DEFAULT '',
     PRIMARY KEY (id),
     KEY idx_outbox_event_subject (subject),
     KEY idx_outbox_event_status (status),
     KEY idx_outbox_event_next_retry_at (next_retry_at),
     KEY idx_outbox_status_retry (status, next_retry_at),
-    KEY idx_outbox_published_at (published_at)
+    KEY idx_outbox_published_at (published_at),
+    KEY idx_outbox_claim (status, next_retry_at, locked_until)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- 阶段一：关卡目录、塔养成、虚拟商店与道具效果配置（global keyspace）

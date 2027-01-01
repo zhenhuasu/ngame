@@ -15,6 +15,7 @@ import (
 	playerv1 "ngame/api/gen/go/player/v1"
 	"ngame/internal/arena/model"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 )
 
@@ -33,7 +34,7 @@ func (s *Service) ListOpponents(ctx context.Context, req *arenav1.ListOpponentsR
 	limit := normalizeLimit(int(req.GetLimit()), int(s.cfg.OpponentCount), 50)
 	rows, err := s.repo.ListRatings(ctx, season.SeasonID, limit+1)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list opponents failed")
+		return nil, errs.Internal(ctx, s.logger, "list opponents failed", err)
 	}
 	out := make([]*arenav1.OpponentInfo, 0, limit)
 	for i := range rows {
@@ -128,14 +129,14 @@ func (s *Service) StartChallenge(ctx context.Context, req *arenav1.StartChalleng
 	}
 	configJSON, err := json.Marshal(effective)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "marshal arena config failed")
+		return nil, errs.Internal(ctx, s.logger, "marshal arena config failed", err)
 	}
 	day := s.today()
 	now := s.now()
 	_, allowed, err := s.repo.IncrementDailyCounter(ctx, season.SeasonID, req.GetPlayerId(), day, season.DailyChallenges, now)
 	if err != nil {
 		metrics.ArenaChallengesTotal.WithLabelValues("failed").Inc()
-		return nil, status.Error(codes.Internal, "increment daily challenge counter failed")
+		return nil, errs.Internal(ctx, s.logger, "increment daily challenge counter failed", err)
 	}
 	if !allowed {
 		metrics.ArenaChallengesTotal.WithLabelValues("rejected").Inc()
@@ -174,8 +175,7 @@ func (s *Service) StartChallenge(ctx context.Context, req *arenav1.StartChalleng
 	if err := s.repo.CreateChallenge(ctx, ch); err != nil {
 		_ = s.repo.DecrementDailyCounter(ctx, season.SeasonID, req.GetPlayerId(), day, now)
 		metrics.ArenaChallengesTotal.WithLabelValues("failed").Inc()
-		s.logger.Error("create arena challenge failed", zap.Int64("challenge_id", challengeID), zap.Error(err))
-		return nil, status.Error(codes.Internal, "create challenge failed")
+		return nil, errs.Internal(ctx, s.logger, "create challenge failed", err)
 	}
 	metrics.ArenaChallengesTotal.WithLabelValues("ok").Inc()
 	configOut := started.GetConfigJson()
@@ -200,7 +200,7 @@ func (s *Service) GetChallenge(ctx context.Context, req *arenav1.GetChallengeReq
 	}
 	ch, err := s.repo.GetChallenge(ctx, req.GetChallengeId())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "query challenge failed")
+		return nil, errs.Internal(ctx, s.logger, "query challenge failed", err)
 	}
 	if ch == nil {
 		return nil, status.Error(codes.NotFound, "challenge not found")
@@ -227,7 +227,7 @@ func (s *Service) ListReports(ctx context.Context, req *arenav1.ListReportsReque
 	limit := normalizeLimit(int(req.GetLimit()), 20, 100)
 	rows, err := s.repo.ListChallengesByPlayer(ctx, req.GetPlayerId(), seasonID, normalizeRole(req.GetRole()), limit)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list arena reports failed")
+		return nil, errs.Internal(ctx, s.logger, "list arena reports failed", err)
 	}
 	out := make([]*arenav1.ArenaChallenge, 0, len(rows))
 	for i := range rows {
@@ -245,7 +245,7 @@ func (s *Service) GetRank(ctx context.Context, req *arenav1.GetRankRequest) (*ar
 	limit := normalizeLimit(int(req.GetLimit()), 20, int(s.cfg.LeaderboardSize))
 	rows, err := s.repo.ListRatings(ctx, season.SeasonID, limit)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "list arena rank failed")
+		return nil, errs.Internal(ctx, s.logger, "list arena rank failed", err)
 	}
 	reply := &arenav1.GetRankReply{SeasonId: season.SeasonID}
 	for i := range rows {

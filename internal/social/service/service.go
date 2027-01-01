@@ -11,7 +11,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -39,6 +38,7 @@ import (
 	"ngame/pkg/config"
 	"ngame/pkg/idgen"
 	"ngame/pkg/metrics"
+	"ngame/pkg/opsauth"
 )
 
 // Service 实现 social.v1.Social 服务。
@@ -53,7 +53,7 @@ type Service struct {
 	battle    battlev1.BattleClient
 	player    playerv1.PlayerClient
 	account   accountv1.AccountClient
-	admin     adminv1.AdminClient
+	ops       *opsauth.Authorizer
 	inventory inventoryv1.InventoryClient
 	mq        broker.Broker
 	cfg       config.SocialConfig
@@ -95,7 +95,7 @@ func New(
 		battle:    battle,
 		player:    player,
 		account:   account,
-		admin:     admin,
+		ops:       opsauth.New(admin, logger, "social"),
 		inventory: inventory,
 		mq:        mq,
 		cfg:       cfg,
@@ -240,64 +240,6 @@ func (s *Service) allowRedisQuota(ctx context.Context, key string, limit, ttlSec
 		return true, err
 	}
 	return res <= limit, nil
-}
-
-// authorizeAdmin 调用 admin 服务做服务端权限二次校验。
-//
-// operator_id=0 代表静态 break-glass token 或内部任务，沿用 admin 服务约定放行；
-// 携带会话管理员时必须二次校验，防止绕过网关直调内部 gRPC 越权。
-func (s *Service) authorizeAdmin(ctx context.Context, operatorID int64, operator, permission string) error {
-	if operatorID <= 0 {
-		return nil
-	}
-	if s.admin == nil {
-		return status.Error(codes.Unavailable, "admin service unavailable")
-	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	reply, err := s.admin.AuthorizeAdmin(callCtx, &adminv1.AuthorizeAdminRequest{
-		OperatorId: operatorID, Operator: operator, Permission: permission,
-	})
-	if err != nil {
-		if st, ok := status.FromError(err); ok && st.Code() == codes.PermissionDenied {
-			return status.Error(codes.PermissionDenied, "permission "+permission+" required")
-		}
-		return status.Error(codes.Unavailable, "authorize admin failed")
-	}
-	if !reply.GetOk() {
-		return status.Error(codes.PermissionDenied, "permission "+permission+" required")
-	}
-	return nil
-}
-
-// recordAdminAudit 将社交管理端写操作补写 admin_audit_log；审计失败只记日志，不改变业务结果。
-func (s *Service) recordAdminAudit(ctx context.Context, action, targetType string, targetID int64, operator string, operatorID int64, requestID string, params map[string]any, opErr error) {
-	if s.admin == nil {
-		return
-	}
-	result := "success"
-	errMsg := ""
-	if opErr != nil {
-		result = "failed"
-		errMsg = opErr.Error()
-	}
-	body := "{}"
-	if len(params) > 0 {
-		if raw, err := json.Marshal(params); err == nil {
-			body = string(raw)
-		}
-	}
-	// 审计写入脱离请求取消，避免客户端断开导致成功操作漏审计。
-	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-	defer cancel()
-	if _, err := s.admin.RecordAudit(auditCtx, &adminv1.RecordAuditRequest{
-		Action: action, TargetType: targetType, TargetId: targetID,
-		Operator: operator, OperatorId: operatorID, ParamsJson: body,
-		Result: result, ErrorMessage: errMsg, RequestId: requestID,
-	}); err != nil {
-		s.logger.Warn("record social admin audit failed",
-			zap.String("action", action), zap.Error(err))
-	}
 }
 
 // accountStatus 查询账号封禁与禁言状态。

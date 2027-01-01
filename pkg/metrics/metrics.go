@@ -108,6 +108,13 @@ var (
 		Buckets: []float64{0.002, 0.01, 0.05, 0.1, 0.5, 1, 5},
 	})
 
+	// OutboxPendingEvents 是最近一次 relay 轮询观察到的 pending 事件积压数量，
+	// 用于剩余积压告警；持续增长通常表示下游不可用或发布速度不足。
+	OutboxPendingEvents = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "outbox_pending_events",
+		Help: "Number of pending outbox events observed by the latest relay poll.",
+	})
+
 	// ClickHouseRowsTotal 统计分析数据写入/丢弃行数，按表与结果区分。
 	ClickHouseRowsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "clickhouse_rows_total",
