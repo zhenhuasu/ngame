@@ -33,6 +33,7 @@ import (
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 	"ngame/pkg/metrics"
@@ -310,7 +311,7 @@ func (s *Service) RunCompensator(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.CompensateOnce(ctx)
+			_ = s.CompensateOnce(ctx)
 		}
 	}
 }
@@ -318,13 +319,18 @@ func (s *Service) RunCompensator(ctx context.Context) {
 // CompensateOnce 扫描超时订单并推进：
 //   - created 超时：先尝试幂等补扣款（wallet 幂等键保证已扣过不会重复扣），余额不足或超过重试上限关闭并归还限购；
 //   - charged 超时：重试幂等发货，超过重试上限标记 failed 并记录告警，等待对账/人工补偿。
-func (s *Service) CompensateOnce(ctx context.Context) {
+//
+// 返回本轮扫描或推进订单遇到的错误，供 WorkerGroup 统计连续失败；
+// 单笔订单失败不会中断同批其他订单的处理。
+func (s *Service) CompensateOnce(ctx context.Context) error {
+	var errsList []error
 	now := time.Now()
 	createdBefore := now.Add(-time.Duration(s.cfg.CreatedTimeoutSeconds) * time.Second)
 	orders, err := s.repo.ListStaleOrders(ctx, model.StatusCreated, createdBefore, s.cfg.CompensateBatchSize)
 	if err != nil {
 		s.logger.Error("scan stale created shop orders", zap.Error(err))
 		metrics.ShopCompensateTotal.WithLabelValues("failed").Inc()
+		errsList = append(errsList, err)
 	}
 	for i := range orders {
 		order := &orders[i]
@@ -333,6 +339,7 @@ func (s *Service) CompensateOnce(ctx context.Context) {
 			s.logger.Warn("compensate created order failed",
 				zap.String("order_id", order.ID), zap.Int64("player_id", order.PlayerID), zap.Error(perr))
 			metrics.ShopCompensateTotal.WithLabelValues("failed").Inc()
+			errsList = append(errsList, perr)
 			if updated != nil && updated.RetryCount >= int32(s.cfg.CompensateMaxRetries) {
 				if closed, cerr := s.repo.MarkClosed(ctx, order.PlayerID, order.ID, "compensate timeout"); cerr == nil && closed {
 					s.releaseOrderLimit(ctx, order)
@@ -351,6 +358,7 @@ func (s *Service) CompensateOnce(ctx context.Context) {
 	if err != nil {
 		s.logger.Error("scan stale charging shop orders", zap.Error(err))
 		metrics.ShopCompensateTotal.WithLabelValues("failed").Inc()
+		errsList = append(errsList, err)
 	}
 	for i := range charging {
 		order := &charging[i]
@@ -359,6 +367,7 @@ func (s *Service) CompensateOnce(ctx context.Context) {
 			s.logger.Error("compensate charging order failed, manual check required",
 				zap.String("order_id", order.ID), zap.Int64("player_id", order.PlayerID), zap.Error(perr))
 			metrics.ShopCompensateTotal.WithLabelValues("failed").Inc()
+			errsList = append(errsList, perr)
 			if updated != nil && updated.RetryCount >= int32(s.cfg.CompensateMaxRetries) {
 				if changed, ferr := s.repo.MarkFailed(ctx, order.PlayerID, order.ID, "charge failed after retries"); ferr == nil && changed {
 					s.logger.Error("charging order marked failed, needs reconcile",
@@ -377,6 +386,7 @@ func (s *Service) CompensateOnce(ctx context.Context) {
 	if err != nil {
 		s.logger.Error("scan stale charged shop orders", zap.Error(err))
 		metrics.ShopCompensateTotal.WithLabelValues("failed").Inc()
+		errsList = append(errsList, err)
 	}
 	for i := range charged {
 		order := &charged[i]
@@ -385,6 +395,7 @@ func (s *Service) CompensateOnce(ctx context.Context) {
 			s.logger.Error("compensate charged order failed, manual check required",
 				zap.String("order_id", order.ID), zap.Int64("player_id", order.PlayerID), zap.Error(perr))
 			metrics.ShopCompensateTotal.WithLabelValues("failed").Inc()
+			errsList = append(errsList, perr)
 			if updated != nil && updated.RetryCount >= int32(s.cfg.CompensateMaxRetries) {
 				if changed, ferr := s.repo.MarkFailed(ctx, order.PlayerID, order.ID, "delivery failed after retries"); ferr == nil && changed {
 					s.logger.Error("charged order marked failed, needs reconcile",
@@ -397,6 +408,7 @@ func (s *Service) CompensateOnce(ctx context.Context) {
 			metrics.ShopCompensateTotal.WithLabelValues("retry_deliver").Inc()
 		}
 	}
+	return errors.Join(errsList...)
 }
 
 // processOrder 把订单推进到终态或可继续状态，返回最新订单。
@@ -481,7 +493,7 @@ func (s *Service) charge(ctx context.Context, order *model.Order) error {
 		if s.wallet == nil {
 			return fmt.Errorf("wallet client unavailable")
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.wallet.Debit(callCtx, &walletv1.DebitRequest{
 			PlayerId: order.PlayerID,
 			Amount:   order.Price,
@@ -489,7 +501,6 @@ func (s *Service) charge(ctx context.Context, order *model.Order) error {
 			BizId:    "shop:" + order.ID,
 			Currency: order.Currency,
 		})
-		cancel()
 		if err != nil {
 			if st, ok := status.FromError(err); ok && st.Code() == codes.FailedPrecondition {
 				return errInsufficientBalance
@@ -519,7 +530,7 @@ func (s *Service) deliver(ctx context.Context, order *model.Order) error {
 		if s.player == nil {
 			return fmt.Errorf("player client unavailable")
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
 			PlayerId: order.PlayerID,
 			Gold:     rw.Gold,
@@ -527,7 +538,6 @@ func (s *Service) deliver(ctx context.Context, order *model.Order) error {
 			Exp:      rw.Exp,
 			BizId:    bizID,
 		})
-		cancel()
 		if err != nil {
 			return fmt.Errorf("grant reward: %w", err)
 		}
@@ -536,14 +546,13 @@ func (s *Service) deliver(ctx context.Context, order *model.Order) error {
 		if s.inventory == nil {
 			return fmt.Errorf("inventory client unavailable")
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.inventory.AddItem(callCtx, &inventoryv1.AddItemRequest{
 			PlayerId: order.PlayerID,
 			ItemId:   it.ItemID,
 			Count:    it.Count,
 			BizId:    fmt.Sprintf("%s:item:%d", bizID, it.ItemID),
 		})
-		cancel()
 		if err != nil {
 			return fmt.Errorf("grant item %d: %w", it.ItemID, err)
 		}
@@ -616,8 +625,7 @@ func (s *Service) loadProducts(ctx context.Context) ([]*configv1.ShopProductInfo
 	var list []*configv1.ShopProductInfo
 	found, err := s.products.GetOrLoadJSON(ctx, "all", &list,
 		func(ctx context.Context) (any, bool, error) {
-			callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			reply, err := s.configCli.GetShopProducts(callCtx, &configv1.GetShopProductsRequest{})
 			if err != nil {
 				return nil, false, err

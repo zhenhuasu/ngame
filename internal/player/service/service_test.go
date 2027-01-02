@@ -2,16 +2,12 @@ package service
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
@@ -19,6 +15,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/player/model"
 	"ngame/internal/player/repo"
+	"ngame/internal/testkit"
 	"ngame/pkg/config"
 )
 
@@ -76,12 +73,7 @@ func (f *fakeStageConfig) GetStageMeta(_ context.Context, req *configv1.GetStage
 
 // TestCheckStageUnlock 验证前置关卡与星级条件的解锁判断。
 func TestCheckStageUnlock(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "player.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "player.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -117,12 +109,7 @@ func TestCheckStageUnlock(t *testing.T) {
 
 // TestClaimStageReward 验证首通/星级奖励的条件校验、幂等发放与重复领取不重复入账。
 func TestClaimStageReward(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "player.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "player.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)

@@ -15,6 +15,7 @@ import (
 	playerv1 "ngame/api/gen/go/player/v1"
 	"ngame/internal/arena/model"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 )
@@ -55,14 +56,14 @@ func (s *Service) ListOpponents(ctx context.Context, req *arenav1.ListOpponentsR
 			continue
 		}
 		info := &arenav1.OpponentInfo{
-			PlayerId:       row.PlayerID,
-			Nickname:       s.playerNickname(ctx, row.PlayerID),
-			Rating:         row.Rating,
+			PlayerId: row.PlayerID,
+			Nickname: s.playerNickname(ctx, row.PlayerID),
+			Rating:   row.Rating,
+			// rows 已按 rating DESC, player_id ASC 从全量榜截取，且 limit+1 覆盖跳过自己的情况，
+			// 因此下标 +1 就是真实名次，无需逐个对手再查 CountHigherRating（消除 N+1）。
+			Rank:           int32(i + 1),
 			DefenseVersion: def.Version,
 			StageId:        def.StageID,
-		}
-		if rank, rerr := s.ratingRank(ctx, row); rerr == nil {
-			info.Rank = rank
 		}
 		if towers, terr := parseDefenseTowers(def.TowersJSON); terr == nil {
 			for _, t := range towers {
@@ -84,8 +85,7 @@ func (s *Service) playerNickname(ctx context.Context, playerID int64) string {
 	if s.player == nil || playerID <= 0 {
 		return ""
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	profile, err := s.player.GetProfile(callCtx, &playerv1.GetProfileRequest{PlayerId: playerID})
 	if err != nil {
 		metrics.ArenaDependencyDegradedTotal.WithLabelValues("player").Inc()
@@ -149,13 +149,12 @@ func (s *Service) StartChallenge(ctx context.Context, req *arenav1.StartChalleng
 	}
 	challengeID := s.ids.Next()
 	seed := s.randomSeed()
-	callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	started, err := s.battle.StartArena(callCtx, &battlev1.StartArenaRequest{
 		PlayerId: req.GetPlayerId(), ArenaChallengeId: challengeID,
 		DefenderId: req.GetOpponentId(), Seed: seed,
 		ConfigVersion: configVersion, ConfigJson: string(configJSON),
 	})
-	cancel()
 	if err != nil || started.GetBattleId() == "" {
 		_ = s.repo.DecrementDailyCounter(ctx, season.SeasonID, req.GetPlayerId(), day, now)
 		metrics.ArenaChallengesTotal.WithLabelValues("failed").Inc()
@@ -236,7 +235,7 @@ func (s *Service) ListReports(ctx context.Context, req *arenav1.ListReportsReque
 	return &arenav1.ListReportsReply{Reports: out}, nil
 }
 
-// GetRank 返回赛季积分排行榜与玩家自身排名（DB 为权威，Redis ZSet 同步加速）。
+// GetRank 返回赛季积分排行榜与玩家自身排名，直接以 arena_player_rating 为唯一权威源。
 func (s *Service) GetRank(ctx context.Context, req *arenav1.GetRankRequest) (*arenav1.GetRankReply, error) {
 	season, err := s.resolveSeason(ctx, req.GetSeasonId())
 	if err != nil {
@@ -355,13 +354,8 @@ func (s *Service) HandleChallengeSettled(ctx context.Context, evt event.ArenaCha
 		metrics.ArenaSettledTotal.WithLabelValues("duplicate").Inc()
 		return nil
 	}
-	// 重新读取结算后的积分，用于同步 ZSet 与异常胜率检测。
+	// 重新读取结算后的攻击方积分，用于异常胜率检测；排名与榜单统一查询 DB，不再维护额外 ZSet。
 	attackerRating, _ := s.repo.GetRating(ctx, ch.SeasonID, ch.AttackerID)
-	var defenderRating *model.PlayerRating
-	if ch.DefenderID > 0 && ch.DefenderID != ch.AttackerID {
-		defenderRating, _ = s.repo.GetRating(ctx, ch.SeasonID, ch.DefenderID)
-	}
-	s.updateLeaderboard(ctx, ch.SeasonID, attackerRating, defenderRating)
 	s.detectAnomaly(ctx, evt, ch, attackerRating)
 	metrics.ArenaSettledTotal.WithLabelValues("ok").Inc()
 	return nil

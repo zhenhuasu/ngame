@@ -35,8 +35,13 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
+// AggregateOnce 执行一轮抢主聚合，供 WorkerGroup 周期调用。
+func (s *Service) AggregateOnce(ctx context.Context) error {
+	return s.aggregateOnce(ctx)
+}
+
 // aggregateOnce 抢主并执行一轮聚合；未抢到锁或发生错误时保留上一份快照。
-func (s *Service) aggregateOnce(ctx context.Context) {
+func (s *Service) aggregateOnce(ctx context.Context) error {
 	start := time.Now()
 	defer func() {
 		metrics.PresenceAggregateDuration.Observe(time.Since(start).Seconds())
@@ -46,10 +51,10 @@ func (s *Service) aggregateOnce(ctx context.Context) {
 	if err != nil {
 		metrics.PresenceAggregateFailures.Inc()
 		s.logger.Warn("presence aggregate lock failed", zap.Error(err))
-		return
+		return err
 	}
 	if !ok {
-		return
+		return nil
 	}
 	defer release()
 
@@ -57,21 +62,27 @@ func (s *Service) aggregateOnce(ctx context.Context) {
 	if err != nil {
 		metrics.PresenceAggregateFailures.Inc()
 		s.logger.Warn("presence aggregate failed", zap.Error(err))
-		return
+		return err
 	}
 	if err := s.backend.SaveSnapshot(ctx, snap); err != nil {
 		metrics.PresenceAggregateFailures.Inc()
 		s.logger.Warn("presence save snapshot failed", zap.Error(err))
-		return
+		return err
 	}
 	s.setSnapshot(snap)
 	s.updateMetrics(snap)
+	return nil
+}
+
+// RefreshOnce 从 Redis 刷新快照到本地缓存，供 WorkerGroup 周期调用。
+func (s *Service) RefreshOnce(ctx context.Context) error {
+	return s.refreshOnce(ctx)
 }
 
 // refreshOnce 从 Redis 读取最新快照到本地缓存，供本副本的查询请求直接使用。
 //
 // 读取失败只记录指标并保留旧快照，过期判定会随时间自动把 stale 置为 true。
-func (s *Service) refreshOnce(ctx context.Context) {
+func (s *Service) refreshOnce(ctx context.Context) error {
 	loadCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	snap, err := s.backend.LoadSnapshot(loadCtx)
@@ -79,12 +90,13 @@ func (s *Service) refreshOnce(ctx context.Context) {
 		metrics.PresenceAggregateFailures.Inc()
 		s.logger.Debug("presence load snapshot failed", zap.Error(err))
 		s.updateMetrics(s.cachedSnapshot())
-		return
+		return err
 	}
 	if snap != nil {
 		s.setSnapshot(snap)
 	}
 	s.updateMetrics(s.cachedSnapshot())
+	return nil
 }
 
 // cachedSnapshot 只读取本地缓存，不触发 Redis 回源，用于刷新失败时保留旧快照指标。

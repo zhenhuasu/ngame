@@ -1046,26 +1046,35 @@ func (s *Service) RunReloader(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			maxID, err := s.repo.MaxReleaseID(ctx)
-			if err != nil {
-				s.logger.Warn("check config release failed", zap.Error(err))
-				continue
-			}
-			s.mu.RLock()
-			last := s.lastReleaseID
-			s.mu.RUnlock()
-			if maxID <= last {
-				continue
-			}
-			loadCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			err = s.Load(loadCtx)
-			cancel()
-			if err != nil {
-				// 重载失败保留旧内存缓存，下个周期继续重试，避免把已发布配置先清空。
-				s.logger.Error("reload config on release signal failed", zap.Int64("release_id", maxID), zap.Error(err))
-			}
+			_ = s.ReloadOnce(ctx)
 		}
 	}
+}
+
+// ReloadOnce 执行一轮发布流水检查，发现新版本时重载内存缓存。
+//
+// 由 WorkerGroup 周期调用；返回本轮数据库/重载错误用于累计连续失败指标，
+// 失败时保留旧内存缓存，下个周期继续重试。
+func (s *Service) ReloadOnce(ctx context.Context) error {
+	maxID, err := s.repo.MaxReleaseID(ctx)
+	if err != nil {
+		s.logger.Warn("check config release failed", zap.Error(err))
+		return err
+	}
+	s.mu.RLock()
+	last := s.lastReleaseID
+	s.mu.RUnlock()
+	if maxID <= last {
+		return nil
+	}
+	loadCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := s.Load(loadCtx); err != nil {
+		// 重载失败保留旧内存缓存，下个周期继续重试，避免把已发布配置先清空。
+		s.logger.Error("reload config on release signal failed", zap.Int64("release_id", maxID), zap.Error(err))
+		return err
+	}
+	return nil
 }
 
 // onConflictDoNothing 返回 gorm 的忽略冲突 clause，供版本基线回填幂等写入。

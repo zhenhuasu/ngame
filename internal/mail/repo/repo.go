@@ -119,7 +119,7 @@ func (r *Repository) ListByPlayer(ctx context.Context, playerID int64) ([]MailVi
 // 不存在时返回 (nil, nil, nil)。
 func (r *Repository) GetPlayerMail(ctx context.Context, playerID, mailID int64) (*model.PlayerMail, *model.Mail, error) {
 	var pm model.PlayerMail
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND mail_id = ?", playerID, mailID).
 		First(&pm).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -130,7 +130,7 @@ func (r *Repository) GetPlayerMail(ctx context.Context, playerID, mailID int64) 
 	}
 	var m model.Mail
 	// 带上 player_id 条件既校验归属，也确保 Vitess 路由到同一分片。
-	if err := r.db.WithContext(ctx).
+	if err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("id = ? AND player_id = ?", mailID, playerID).
 		First(&m).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -212,7 +212,7 @@ func (r *Repository) ListActiveGlobalMails(ctx context.Context, now int64) ([]mo
 // GetGlobalMail 按 ID 查询全服邮件；不存在返回 (nil, nil)。
 func (r *Repository) GetGlobalMail(ctx context.Context, id int64) (*model.GlobalMail, error) {
 	var m model.GlobalMail
-	err := r.global.WithContext(ctx).Where("id = ?", id).First(&m).Error
+	err := mysql.Primary(r.global.WithContext(ctx)).Where("id = ?", id).First(&m).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

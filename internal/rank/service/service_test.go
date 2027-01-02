@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,9 +15,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
@@ -27,6 +23,7 @@ import (
 	"ngame/internal/rank/model"
 	"ngame/internal/rank/repo"
 	"ngame/internal/rank/store"
+	"ngame/internal/testkit"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
 	"ngame/pkg/idgen"
@@ -256,12 +253,7 @@ type testRankEnv struct {
 // newTestRankEnv 构造基于 sqlite 与内存 fake 的 rank 服务，注入可控时钟验证赛季窗口与到期结算。
 func newTestRankEnv(t *testing.T, now time.Time) *testRankEnv {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "rank.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "rank.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)

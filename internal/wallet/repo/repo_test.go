@@ -3,25 +3,18 @@ package repo
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
+
+	"ngame/internal/testkit"
 )
 
-// memDB 为每个测试创建独立的 SQLite 文件库，避免内存库共享连接时的事务可见性问题。
+// memDB 为每个测试创建独立的 SQLite 文件库并迁移账本表，统一复用 testkit 的清理逻辑。
 func memDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "wallet.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	r := New(db)
-	if err := r.AutoMigrate(); err != nil {
+	db := testkit.OpenSQLite(t, "wallet.db")
+	if err := New(db).AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	return db
@@ -98,5 +91,46 @@ func TestMultiCurrencyLedger(t *testing.T) {
 	// 两种账本分离：金币流水不落到钻石表
 	if err := db.Table("diamond_ledger").Where("biz_id = ?", "g1").Count(&cnt).Error; err != nil || cnt != 0 {
 		t.Fatalf("gold ledger leaked into diamond table: cnt=%d err=%v", cnt, err)
+	}
+}
+
+// TestGetBalanceReadsPrimaryUnderReplicationLag 验证 DATA-2：主从延迟时余额查询仍走主库。
+//
+// 主库余额为 100，从库预置旧值 50；普通 dbresolver 读命中从库（证明分流生效），
+// 而仓储 GetBalance 通过 mysql.Primary 强制读主库返回最新 100。
+func TestGetBalanceReadsPrimaryUnderReplicationLag(t *testing.T) {
+	pair := testkit.OpenSQLiteWithReplica(t, "wallet_lag")
+	if err := New(pair.Primary).AutoMigrate(); err != nil {
+		t.Fatalf("migrate primary: %v", err)
+	}
+	if err := New(pair.Replica).AutoMigrate(); err != nil {
+		t.Fatalf("migrate replica: %v", err)
+	}
+	ctx := context.Background()
+	if bal, _, err := New(pair.Primary).Credit(ctx, 1, 100, "test", "lag-primary", "gold"); err != nil || bal != 100 {
+		t.Fatalf("seed primary: bal=%d err=%v", bal, err)
+	}
+	if bal, _, err := New(pair.Replica).Credit(ctx, 1, 50, "test", "lag-replica", "gold"); err != nil || bal != 50 {
+		t.Fatalf("seed replica: bal=%d err=%v", bal, err)
+	}
+
+	// 直接普通读应路由到从库，确认 dbresolver 分流确实生效。
+	var stale struct {
+		Balance int64 `gorm:"column:balance"`
+	}
+	if err := pair.Resolved.Table("gold_account").Select("balance").
+		Where("player_id = ?", 1).Take(&stale).Error; err != nil {
+		t.Fatalf("plain resolved read: %v", err)
+	}
+	if stale.Balance != 50 {
+		t.Fatalf("plain read should hit stale replica, got %d", stale.Balance)
+	}
+
+	got, err := New(pair.Resolved).GetBalance(ctx, 1, "gold")
+	if err != nil {
+		t.Fatalf("get balance: %v", err)
+	}
+	if got != 100 {
+		t.Fatalf("sensitive balance read returned stale %d, want primary 100", got)
 	}
 }

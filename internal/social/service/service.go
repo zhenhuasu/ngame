@@ -34,8 +34,10 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/social/model"
 	"ngame/internal/social/repo"
+	socialstore "ngame/internal/social/store"
 	"ngame/pkg/broker"
 	"ngame/pkg/config"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/idgen"
 	"ngame/pkg/metrics"
 	"ngame/pkg/opsauth"
@@ -46,7 +48,7 @@ type Service struct {
 	socialv1.UnimplementedSocialServer
 
 	repo      *repo.Repository
-	rdb       redis.UniversalClient
+	store     *socialstore.Store
 	ids       *idgen.Snowflake
 	wallet    walletv1.WalletClient
 	configCli configv1.ConfigClient
@@ -88,7 +90,7 @@ func New(
 	cfg = normalizeConfig(cfg)
 	return &Service{
 		repo:      r,
-		rdb:       rdb,
+		store:     socialstore.New(rdb),
 		ids:       ids,
 		wallet:    wallet,
 		configCli: configCli,
@@ -219,27 +221,14 @@ func (s *Service) validateMessage(raw, field string, minRunes, maxRunes int) (st
 	return content, ""
 }
 
-// incrWithTTL 是 Redis 原子递增并首次设置过期的 Lua 脚本，
-// 避免 INCR 与 EXPIRE 之间进程宕机导致计数 key 永不过期。
-var incrWithTTL = redis.NewScript(`
-local cur = redis.call('INCR', KEYS[1])
-if cur == 1 then
-  redis.call('EXPIRE', KEYS[1], ARGV[1])
-end
-return cur
-`)
-
 // allowRedisQuota 用 Redis 做每日配额快速拒绝；Redis 不可用时降级放行，由 DB 唯一键/计数兜底。
 func (s *Service) allowRedisQuota(ctx context.Context, key string, limit, ttlSeconds int) (bool, error) {
-	if s.rdb == nil || limit <= 0 {
-		return true, nil
-	}
-	res, err := incrWithTTL.Run(ctx, s.rdb, []string{key}, ttlSeconds).Int()
+	allowed, err := s.store.AllowQuota(ctx, key, limit, ttlSeconds)
 	if err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
 		return true, err
 	}
-	return res <= limit, nil
+	return allowed, nil
 }
 
 // accountStatus 查询账号封禁与禁言状态。
@@ -249,8 +238,7 @@ func (s *Service) accountStatus(ctx context.Context, playerID int64) (bool, erro
 	if s.account == nil {
 		return false, nil
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	sess, err := s.account.GetSession(callCtx, &accountv1.GetSessionRequest{PlayerId: playerID})
 	if err != nil {
 		return false, err
@@ -269,8 +257,7 @@ func (s *Service) playerName(ctx context.Context, playerID int64) string {
 	if s.player == nil || playerID <= 0 {
 		return ""
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	profile, err := s.player.GetProfile(callCtx, &playerv1.GetProfileRequest{PlayerId: playerID})
 	if err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("player").Inc()
@@ -345,8 +332,7 @@ func (s *Service) playerProfile(ctx context.Context, playerID int64) (*playerv1.
 	if s.player == nil || playerID <= 0 {
 		return nil, status.Error(codes.Unavailable, "player service unavailable")
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	profile, err := s.player.GetProfile(callCtx, &playerv1.GetProfileRequest{PlayerId: playerID})
 	if err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("player").Inc()

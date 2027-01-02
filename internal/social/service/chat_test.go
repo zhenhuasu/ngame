@@ -11,6 +11,8 @@ import (
 
 	socialv1 "ngame/api/gen/go/social/v1"
 	"ngame/internal/social/repo"
+	socialstore "ngame/internal/social/store"
+	"ngame/internal/testkit"
 	"ngame/pkg/config"
 )
 
@@ -107,7 +109,8 @@ func TestChatListSinceIDAndCache(t *testing.T) {
 	d := newTestDeps(t)
 	ctx := context.Background()
 	d.seedPlayer(1001, 1002)
-	d.svc.rdb = newFakeRedis()
+	fr := testkit.NewFakeRedis()
+	d.svc.store = socialstore.New(fr)
 
 	m1, err := d.svc.SendChatMessage(ctx, &socialv1.SendChatMessageRequest{PlayerId: 1001, Content: "第一条"})
 	if err != nil {
@@ -133,12 +136,12 @@ func TestChatListSinceIDAndCache(t *testing.T) {
 		t.Fatalf("limited list unexpected: %+v err=%v", limited, err)
 	}
 	// Redis 异常时缓存读取降级，回退数据库仍能返回消息
-	d.svc.rdb.(*fakeRedis).err = status.Error(codes.Unavailable, "redis down")
+	fr.Err = status.Error(codes.Unavailable, "redis down")
 	fallback, err := d.svc.ListChatMessages(ctx, &socialv1.ListChatMessagesRequest{PlayerId: 1001, SinceId: m1.GetId()})
 	if err != nil || len(fallback.GetMessages()) != 1 || fallback.GetMessages()[0].GetId() != m2.GetId() {
 		t.Fatalf("db fallback list unexpected: %+v err=%v", fallback, err)
 	}
-	d.svc.rdb.(*fakeRedis).err = nil
+	fr.Err = nil
 
 	// 公会频道隔离：非成员无法拉取
 	if _, err := d.svc.ListChatMessages(ctx, &socialv1.ListChatMessagesRequest{PlayerId: 1001, Channel: "guild"}); status.Code(err) != codes.FailedPrecondition {
@@ -173,8 +176,8 @@ func TestChatRateLimitAndDegrade(t *testing.T) {
 	d := newTestDepsWithConfig(t, config.SocialConfig{ChatRateLimitPerMinute: 2})
 	ctx := context.Background()
 	d.seedPlayer(1001)
-	fr := newFakeRedis()
-	d.svc.rdb = fr
+	fr := testkit.NewFakeRedis()
+	d.svc.store = socialstore.New(fr)
 
 	for i := 0; i < 2; i++ {
 		if _, err := d.svc.SendChatMessage(ctx, &socialv1.SendChatMessageRequest{PlayerId: 1001, Content: "消息"}); err != nil {
@@ -185,7 +188,7 @@ func TestChatRateLimitAndDegrade(t *testing.T) {
 		t.Fatalf("third send want ResourceExhausted, got %v", err)
 	}
 	// Redis 故障时降级放行：仍可落库发送
-	fr.err = status.Error(codes.Unavailable, "redis down")
+	fr.Err = status.Error(codes.Unavailable, "redis down")
 	if _, err := d.svc.SendChatMessage(ctx, &socialv1.SendChatMessageRequest{PlayerId: 1001, Content: "降级消息"}); err != nil {
 		t.Fatalf("send with redis down should degrade and succeed: %v", err)
 	}
@@ -375,8 +378,8 @@ func TestChatCacheGapFallsBackToDB(t *testing.T) {
 	d := newTestDeps(t)
 	ctx := context.Background()
 	d.seedPlayer(1001)
-	fr := newFakeRedis()
-	d.svc.rdb = fr
+	fr := testkit.NewFakeRedis()
+	d.svc.store = socialstore.New(fr)
 	m1, err := d.svc.SendChatMessage(ctx, &socialv1.SendChatMessageRequest{PlayerId: 1001, Content: "一"})
 	if err != nil {
 		t.Fatalf("send m1: %v", err)
@@ -390,10 +393,10 @@ func TestChatCacheGapFallsBackToDB(t *testing.T) {
 		t.Fatalf("send m3: %v", err)
 	}
 	// 模拟缓存只保留最新一条消息（LTRIM/淘汰后最早消息丢失）
-	key := chatRecentKey(chatChannelWorld, 0)
-	fr.mu.Lock()
-	fr.lists[key] = append([]string(nil), fr.lists[key][2:]...)
-	fr.mu.Unlock()
+	key := socialstore.ChatRecentKey(chatChannelWorld, 0)
+	fr.Mu.Lock()
+	fr.Lists[key] = append([]string(nil), fr.Lists[key][2:]...)
+	fr.Mu.Unlock()
 	// since_id=0 必须回查 DB 返回完整历史（含已被缓存裁剪的 m1）
 	all, err := d.svc.ListChatMessages(ctx, &socialv1.ListChatMessagesRequest{PlayerId: 1001, SinceId: 0})
 	if err != nil || len(all.GetMessages()) != 3 || all.GetMessages()[0].GetId() != m1.GetId() || all.GetMessages()[2].GetId() != m3.GetId() {

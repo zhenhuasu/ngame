@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/social/model"
+	"ngame/pkg/mysql"
 )
 
 // Boss 状态常量。
@@ -31,7 +32,7 @@ func (r *Repository) CreateBoss(ctx context.Context, row *model.BossInstance) er
 // GetBoss 按 ID 查询 Boss；不存在返回 (nil, nil)。
 func (r *Repository) GetBoss(ctx context.Context, bossID string) (*model.BossInstance, error) {
 	var row model.BossInstance
-	err := r.db.WithContext(ctx).Where("boss_id = ?", bossID).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("boss_id = ?", bossID).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -185,7 +186,7 @@ func (r *Repository) CreateBossChallenge(ctx context.Context, row *model.BossCha
 // CountBossChallengesByDate 统计玩家某日对指定 Boss 的挑战次数。
 func (r *Repository) CountBossChallengesByDate(ctx context.Context, bossID string, playerID int64, date string) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&model.BossChallenge{}).
+	err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.BossChallenge{}).
 		Where("boss_id = ? AND player_id = ? AND challenge_date = ?", bossID, playerID, date).Count(&count).Error
 	return count, err
 }
@@ -193,7 +194,7 @@ func (r *Repository) CountBossChallengesByDate(ctx context.Context, bossID strin
 // GetBossChallenge 按 ID 查询挑战；不存在返回 (nil, nil)。
 func (r *Repository) GetBossChallenge(ctx context.Context, id int64) (*model.BossChallenge, error) {
 	var row model.BossChallenge
-	err := r.db.WithContext(ctx).Where("id = ?", id).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("id = ?", id).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -215,7 +216,7 @@ func (r *Repository) CreateBossReward(ctx context.Context, row *model.BossReward
 // GetBossRewardByBizID 按业务幂等键查询奖励记录。
 func (r *Repository) GetBossRewardByBizID(ctx context.Context, bizID string) (*model.BossReward, error) {
 	var row model.BossReward
-	err := r.db.WithContext(ctx).Where("biz_id = ?", bizID).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("biz_id = ?", bizID).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

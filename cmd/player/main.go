@@ -121,7 +121,7 @@ func main() {
 
 	if err := node.ServeGRPC("player", func(s *grpc.Server) {
 		playerv1.RegisterPlayerServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

@@ -2,19 +2,16 @@ package service
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	configv1 "ngame/api/gen/go/config/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
 	"ngame/internal/player/repo"
+	"ngame/internal/testkit"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
 )
@@ -50,12 +47,7 @@ func (f *retentionConfigClient) GetGuideConfig(context.Context, *configv1.GetGui
 // newRetentionService 构造带 SQLite 的 player 服务；时钟固定在周一便于验证周期切换。
 func newRetentionService(t *testing.T, cfgCli configv1.ConfigClient) (*Service, *repo.Repository) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "player.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "player.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)

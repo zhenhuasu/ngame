@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/arena/model"
+	"ngame/pkg/mysql"
 )
 
 // Repository 封装竞技场业务表的读写。
@@ -56,7 +57,7 @@ func (r *Repository) CreateSeason(ctx context.Context, season *model.Season) err
 // GetSeason 按 ID 查询赛季，不存在返回 (nil, nil)。
 func (r *Repository) GetSeason(ctx context.Context, seasonID int64) (*model.Season, error) {
 	var s model.Season
-	err := r.db.WithContext(ctx).Where("season_id = ?", seasonID).First(&s).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("season_id = ?", seasonID).First(&s).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -136,7 +137,7 @@ func (r *Repository) SaveDefense(ctx context.Context, d *model.Defense) error {
 // GetCurrentDefense 返回玩家当前赛季生效的防守快照，无则返回 (nil, nil)。
 func (r *Repository) GetCurrentDefense(ctx context.Context, seasonID, playerID int64) (*model.Defense, error) {
 	var d model.Defense
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND season_id = ? AND is_current = ?", playerID, seasonID, true).
 		Order("version DESC").First(&d).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -151,7 +152,7 @@ func (r *Repository) GetCurrentDefense(ctx context.Context, seasonID, playerID i
 // GetDefenseVersion 返回指定版本的防守快照，无则返回 (nil, nil)。
 func (r *Repository) GetDefenseVersion(ctx context.Context, seasonID, playerID int64, version int32) (*model.Defense, error) {
 	var d model.Defense
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND season_id = ? AND version = ?", playerID, seasonID, version).
 		First(&d).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -223,7 +224,7 @@ func (r *Repository) DecrementDailyCounter(ctx context.Context, seasonID, player
 // GetDailyCounter 查询玩家当日已用次数，无记录返回 0。
 func (r *Repository) GetDailyCounter(ctx context.Context, seasonID, playerID int64, day string) (int32, error) {
 	var row model.DailyCounter
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("season_id = ? AND player_id = ? AND counter_day = ?", seasonID, playerID, day).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -245,7 +246,7 @@ func (r *Repository) CreateChallenge(ctx context.Context, ch *model.Challenge) e
 // GetChallenge 查询挑战，不存在返回 (nil, nil)。
 func (r *Repository) GetChallenge(ctx context.Context, challengeID int64) (*model.Challenge, error) {
 	var ch model.Challenge
-	err := r.db.WithContext(ctx).Where("challenge_id = ?", challengeID).First(&ch).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("challenge_id = ?", challengeID).First(&ch).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -299,7 +300,7 @@ func (r *Repository) ListChallengesByPlayer(ctx context.Context, playerID, seaso
 // GetRating 查询玩家赛季积分，无记录返回 nil。
 func (r *Repository) GetRating(ctx context.Context, seasonID, playerID int64) (*model.PlayerRating, error) {
 	var row model.PlayerRating
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("season_id = ? AND player_id = ?", seasonID, playerID).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -331,18 +332,29 @@ func (r *Repository) ListRatings(ctx context.Context, seasonID int64, limit int)
 }
 
 // CountHigherRating 返回积分严格高于给定值（同分按 player_id 更小视为在前）的玩家数。
+//
+// 拆成两个纯范围条件分别计数：两者都能命中 (season_id, rating, player_id) 复合索引，
+// 避免 OR 条件在部分 MySQL 版本退化为扫描整个赛季分区。
 func (r *Repository) CountHigherRating(ctx context.Context, seasonID, playerID int64, rating int32) (int64, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Model(&model.PlayerRating{}).
-		Where("season_id = ? AND (rating > ? OR (rating = ? AND player_id < ?))", seasonID, rating, rating, playerID).
-		Count(&count).Error
-	return count, err
+	var higher int64
+	if err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.PlayerRating{}).
+		Where("season_id = ? AND rating > ?", seasonID, rating).
+		Count(&higher).Error; err != nil {
+		return 0, err
+	}
+	var sameRatingBefore int64
+	if err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.PlayerRating{}).
+		Where("season_id = ? AND rating = ? AND player_id < ?", seasonID, rating, playerID).
+		Count(&sameRatingBefore).Error; err != nil {
+		return 0, err
+	}
+	return higher + sameRatingBefore, nil
 }
 
 // SumDefenseWinToday 统计防守方当日防守成功获得的积分总量，用于每日防守收益上限。
 func (r *Repository) SumDefenseWinToday(ctx context.Context, seasonID, playerID int64, dayStart, dayEnd time.Time) (int32, error) {
 	var total int32
-	err := r.db.WithContext(ctx).Model(&model.RatingLog{}).
+	err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.RatingLog{}).
 		Where("season_id = ? AND player_id = ? AND reason = ? AND created_at >= ? AND created_at < ?",
 			seasonID, playerID, "defense_win", dayStart, dayEnd).
 		Select("COALESCE(SUM(delta), 0)").Scan(&total).Error
@@ -458,7 +470,7 @@ func (r *Repository) InsertSnapshots(ctx context.Context, rows []model.SeasonSna
 // GetSeasonReward 查询赛季奖励记录，无则返回 nil。
 func (r *Repository) GetSeasonReward(ctx context.Context, seasonID, playerID int64) (*model.SeasonReward, error) {
 	var row model.SeasonReward
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("season_id = ? AND player_id = ?", seasonID, playerID).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil

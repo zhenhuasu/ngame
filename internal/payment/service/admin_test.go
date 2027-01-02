@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,15 +10,14 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	paymentv1 "ngame/api/gen/go/payment/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/payment/channel"
 	"ngame/internal/payment/model"
 	"ngame/internal/payment/repo"
+	"ngame/internal/testkit"
 	"ngame/pkg/idgen"
 )
 
@@ -108,12 +106,7 @@ type paymentFixture struct {
 // newPaymentFixture 组装独立 SQLite 文件库与内存钱包的 payment 服务。
 func newPaymentFixture(t *testing.T, ch channel.Channel, wallet *fakeWallet) *paymentFixture {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "payment.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "payment.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)

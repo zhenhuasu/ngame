@@ -768,7 +768,7 @@ CREATE TABLE IF NOT EXISTS arena_player_rating (
     defense_losses INT         NOT NULL DEFAULT 0,
     updated_at     DATETIME(3) NULL,
     PRIMARY KEY (player_id, season_id),
-    KEY idx_arena_rating_season (season_id, rating, player_id)
+    KEY idx_arena_rating_season (season_id, rating DESC, player_id ASC)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- 积分变动幂等流水：(challenge_id, player_id) 唯一防止重复结算加分；

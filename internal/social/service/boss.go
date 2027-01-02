@@ -21,26 +21,14 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/social/model"
 	"ngame/internal/social/repo"
+	socialstore "ngame/internal/social/store"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
-	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
 	"ngame/pkg/opsauth"
 	"ngame/pkg/reward"
 )
-
-// Boss HP/排行在 Redis 中的键前缀。DB 保存 HP 快照，Redis 异常时降级读取 DB。
-const (
-	bossHPKeyPrefix   = "social:boss:hp:"
-	bossRankKeyPrefix = "social:boss:rank:"
-	bossStateTTL      = 7 * 24 * 3600
-)
-
-// bossUpdateScript 原子同步 Boss HP 快照与伤害排行。
-//
-// HP 只允许下调（取当前 Redis 值与新值较小者），避免乱序/重试把血量回写变大；
-// 排行使用 ZINCRBY 按玩家累计伤害。两条命令在同一 Lua 脚本内执行避免半更新。
-var bossUpdateScript = newBossLua()
 
 // bossReward 是 Boss 奖励配置结构；在 pkg/reward 基础上扩展体力字段。
 type bossReward struct {
@@ -191,20 +179,16 @@ func (s *Service) ListBossRank(ctx context.Context, req *socialv1.ListBossRankRe
 	if limit > s.cfg.BossRankSize {
 		limit = s.cfg.BossRankSize
 	}
-	if s.rdb != nil {
-		zs, err := s.rdb.ZRevRangeWithScores(ctx, bossRankKeyPrefix+req.GetBossId(), 0, int64(limit-1)).Result()
-		if err != nil {
-			metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
-		} else if len(zs) > 0 {
-			out := make([]*socialv1.BossRankEntry, 0, len(zs))
-			for i, z := range zs {
-				playerID, _ := strconv.ParseInt(fmt.Sprint(z.Member), 10, 64)
-				out = append(out, &socialv1.BossRankEntry{
-					Rank: int32(i + 1), PlayerId: playerID, Damage: int64(z.Score),
-				})
-			}
-			return &socialv1.ListBossRankReply{Entries: out}, nil
+	if entries, err := s.store.ListBossRank(ctx, req.GetBossId(), limit); err != nil {
+		metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
+	} else if len(entries) > 0 {
+		out := make([]*socialv1.BossRankEntry, 0, len(entries))
+		for i, entry := range entries {
+			out = append(out, &socialv1.BossRankEntry{
+				Rank: int32(i + 1), PlayerId: entry.PlayerID, Damage: entry.Damage,
+			})
 		}
+		return &socialv1.ListBossRankReply{Entries: out}, nil
 	}
 	rows, err := s.repo.ListBossDamageRank(ctx, req.GetBossId(), limit)
 	if err != nil {
@@ -259,17 +243,16 @@ func (s *Service) StartBossChallenge(ctx context.Context, req *socialv1.StartBos
 	}
 	date := s.today()
 	// Redis 先快速占一次配额，避免并发开局同时穿透到 DB；失败时归还。
-	quotaKey := "quota:boss_challenge:" + bossID + ":" + itoa(playerID) + ":" + date
+	quotaKey := socialstore.BossChallengeQuotaKey(bossID, playerID, date)
+	held, allowed, qerr := s.store.TryConsumeQuota(ctx, quotaKey, int(limit), 86400)
 	quotaHeld := false
-	if s.rdb != nil {
-		if res, err := incrWithTTL.Run(ctx, s.rdb, []string{quotaKey}, 86400).Int(); err != nil {
-			metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
-		} else if res > int(limit) {
-			metrics.SocialBossDamageTotal.WithLabelValues("rejected").Inc()
-			return nil, status.Error(codes.ResourceExhausted, "boss challenge daily limit reached")
-		} else {
-			quotaHeld = true
-		}
+	if qerr != nil {
+		metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
+	} else if !allowed {
+		metrics.SocialBossDamageTotal.WithLabelValues("rejected").Inc()
+		return nil, status.Error(codes.ResourceExhausted, "boss challenge daily limit reached")
+	} else {
+		quotaHeld = held
 	}
 	count, err := s.repo.CountBossChallengesByDate(ctx, bossID, playerID, date)
 	if err != nil {
@@ -283,11 +266,10 @@ func (s *Service) StartBossChallenge(ctx context.Context, req *socialv1.StartBos
 	}
 	challengeID64 := s.ids.Next()
 	challengeID := strconv.FormatInt(challengeID64, 10)
-	callCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierHeavy)
 	reply, err := s.battle.Start(callCtx, &battlev1.StartRequest{
 		PlayerId: playerID, StageId: boss.StageID, BossId: bossID, ChallengeId: challengeID,
 	})
-	cancel()
 	if err != nil {
 		s.releaseRedisQuota(ctx, quotaKey, quotaHeld)
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("battle").Inc()
@@ -317,10 +299,10 @@ func (s *Service) StartBossChallenge(ctx context.Context, req *socialv1.StartBos
 
 // releaseRedisQuota 在开局失败时归还已占用的 Redis 配额；失败只记日志。
 func (s *Service) releaseRedisQuota(ctx context.Context, key string, held bool) {
-	if !held || s.rdb == nil {
+	if !held {
 		return
 	}
-	if err := s.rdb.Decr(ctx, key).Err(); err != nil {
+	if err := s.store.ReleaseQuota(ctx, key); err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
 	}
 }
@@ -396,11 +378,10 @@ func calculateBossDamage(boss *model.BossInstance, stars, killed int32, won bool
 
 // syncBossRedis 用 Lua 原子更新 Boss HP 快照与玩家伤害排行；Redis 异常仅打降级点。
 func (s *Service) syncBossRedis(ctx context.Context, bossID string, playerID, damage, hp int64) {
-	if s.rdb == nil {
+	if !s.store.Enabled() {
 		return
 	}
-	keys := []string{bossHPKeyPrefix + bossID, bossRankKeyPrefix + bossID}
-	if err := bossUpdateScript.Run(ctx, s.rdb, keys, hp, damage, bossStateTTL, itoa(playerID)).Err(); err != nil {
+	if err := s.store.UpdateBossDamage(ctx, bossID, playerID, damage, hp, socialstore.BossStateTTLSeconds); err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
 	}
 }
@@ -408,12 +389,8 @@ func (s *Service) syncBossRedis(ctx context.Context, bossID string, playerID, da
 // bossPB 将 Boss 模型转换为 proto，并尽量使用 Redis 当前 HP（只取更小值防止缓存偏大）。
 func (s *Service) bossPB(ctx context.Context, b *model.BossInstance) *socialv1.BossInfo {
 	hp := b.HP
-	if s.rdb != nil {
-		if raw, err := s.rdb.Get(ctx, bossHPKeyPrefix+b.BossID).Result(); err == nil {
-			if v, err := strconv.ParseInt(raw, 10, 64); err == nil && v >= 0 && v < hp {
-				hp = v
-			}
-		}
+	if v, ok, err := s.store.BossHP(ctx, b.BossID); err == nil && ok && v >= 0 && v < hp {
+		hp = v
 	}
 	return &socialv1.BossInfo{
 		BossId: b.BossID, Scope: b.Scope, GuildId: b.GuildID, Name: b.Name,
@@ -588,19 +565,15 @@ func (s *Service) settleBoss(ctx context.Context, bossID string) (*socialv1.Boss
 	if boss.HP > 0 && (boss.EndAt <= 0 || nowUnix < boss.EndAt) {
 		return nil, status.Error(codes.FailedPrecondition, "boss still active")
 	}
-	var release func()
-	if s.rdb != nil {
-		rel, ok, err := lock.Acquire(ctx, s.rdb, "lock:social:boss_settle:"+bossID, 30*time.Second)
-		if err != nil {
-			return nil, status.Error(codes.Unavailable, "acquire boss settle lock failed")
-		}
-		if !ok {
-			metrics.SocialBossSettleTotal.WithLabelValues("locked").Inc()
-			return nil, status.Error(codes.Aborted, "boss settlement in progress")
-		}
-		release = rel
-		defer release()
+	release, ok, err := s.store.AcquireBossSettleLock(ctx, bossID, 30*time.Second)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "acquire boss settle lock failed")
 	}
+	if !ok {
+		metrics.SocialBossSettleTotal.WithLabelValues("locked").Inc()
+		return nil, status.Error(codes.Aborted, "boss settlement in progress")
+	}
+	defer release()
 	// 锁内重读，避免并发结算基于过期状态重复发奖。
 	boss, err = s.repo.GetBoss(ctx, bossID)
 	if err != nil {
@@ -779,12 +752,11 @@ func (s *Service) grantBossReward(ctx context.Context, row *model.BossReward) er
 			if cur.amount <= 0 {
 				continue
 			}
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 				PlayerId: row.PlayerID, Amount: cur.amount, BizType: "boss_reward",
 				BizId: row.BizID + ":" + cur.currency, Currency: cur.currency,
 			})
-			cancel()
 			if err != nil {
 				return fmt.Errorf("credit %s: %w", cur.currency, err)
 			}
@@ -794,11 +766,10 @@ func (s *Service) grantBossReward(ctx context.Context, row *model.BossReward) er
 		if s.player == nil {
 			return errors.New("player client unavailable")
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
 			PlayerId: row.PlayerID, Exp: rw.Exp, BizId: row.BizID + ":exp",
 		})
-		cancel()
 		if err != nil {
 			return fmt.Errorf("grant exp: %w", err)
 		}
@@ -807,12 +778,11 @@ func (s *Service) grantBossReward(ctx context.Context, row *model.BossReward) er
 		if s.inventory == nil {
 			return errors.New("inventory client unavailable")
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.inventory.AddItem(callCtx, &inventoryv1.AddItemRequest{
 			PlayerId: row.PlayerID, ItemId: it.ItemID, Count: it.Count,
 			BizId: fmt.Sprintf("%s:item:%d", row.BizID, it.ItemID),
 		})
-		cancel()
 		if err != nil {
 			return fmt.Errorf("grant item %d: %w", it.ItemID, err)
 		}
@@ -821,13 +791,16 @@ func (s *Service) grantBossReward(ctx context.Context, row *model.BossReward) er
 }
 
 // RunBossSettlementOnce 执行一轮后台维护：到期/零血 Boss 结算、失败奖励重试、过期聊天清理。
-// 由 cmd/social 定时调用；每个子任务独立容错，避免单点失败影响其余维护。
-func (s *Service) RunBossSettlementOnce(ctx context.Context) {
+// 由 WorkerGroup 定时调用；每个子任务独立容错，避免单点失败影响其余维护。
+// 返回本轮错误用于累计连续失败指标，锁竞争等预期跳过不算失败。
+func (s *Service) RunBossSettlementOnce(ctx context.Context) error {
+	var errsList []error
 	nowUnix := s.now().Unix()
 	candidates, err := s.repo.ListBossSettleCandidates(ctx, nowUnix, 20)
 	if err != nil {
 		metrics.SocialBossSettleTotal.WithLabelValues("failed").Inc()
 		s.logger.Warn("list boss settle candidates failed", zap.Error(err))
+		errsList = append(errsList, err)
 	} else {
 		for _, b := range candidates {
 			if _, err := s.settleBoss(ctx, b.BossID); err != nil {
@@ -835,6 +808,7 @@ func (s *Service) RunBossSettlementOnce(ctx context.Context) {
 					metrics.SocialBossSettleTotal.WithLabelValues("failed").Inc()
 					s.logger.Warn("settle boss candidate failed",
 						zap.String("boss_id", b.BossID), zap.Error(err))
+					errsList = append(errsList, err)
 				}
 			}
 		}
@@ -842,12 +816,14 @@ func (s *Service) RunBossSettlementOnce(ctx context.Context) {
 	pending, err := s.repo.ListPendingBossRewards(ctx, 100)
 	if err != nil {
 		s.logger.Warn("list pending boss rewards failed", zap.Error(err))
+		errsList = append(errsList, err)
 	} else {
 		for i := range pending {
 			row := &pending[i]
 			// 结算时新创建的奖励可能刚刚发出，重试仍以各自 biz_id 幂等保障。
 			if err := s.grantBossReward(ctx, row); err != nil {
 				metrics.SocialBossRewardTotal.WithLabelValues("failed").Inc()
+				errsList = append(errsList, err)
 				continue
 			}
 			metrics.SocialBossRewardTotal.WithLabelValues("ok").Inc()
@@ -856,7 +832,9 @@ func (s *Service) RunBossSettlementOnce(ctx context.Context) {
 	retention := s.now().AddDate(0, 0, -s.cfg.ChatRetentionDays)
 	if n, err := s.repo.DeleteChatMessagesBefore(ctx, retention, 500); err != nil {
 		s.logger.Warn("cleanup chat messages failed", zap.Error(err))
+		errsList = append(errsList, err)
 	} else if n > 0 {
 		s.logger.Info("cleaned up expired chat messages", zap.Int64("rows", n))
 	}
+	return errors.Join(errsList...)
 }

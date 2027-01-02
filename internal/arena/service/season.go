@@ -15,7 +15,6 @@ import (
 	arenav1 "ngame/api/gen/go/arena/v1"
 	"ngame/internal/arena/model"
 	"ngame/pkg/grpcx/errs"
-	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
 	"ngame/pkg/opsauth"
 	"ngame/pkg/reward"
@@ -275,17 +274,14 @@ func (s *Service) AdminSettleSeason(ctx context.Context, req *arenav1.AdminSettl
 
 // settleWithLock 获取赛季结算分布式锁后执行幂等结算；锁不可用（单测 rdb=nil）时直接执行。
 func (s *Service) settleWithLock(ctx context.Context, seasonID int64) (rewarded, rows int, already bool, err error) {
-	if s.rdb != nil {
-		key := fmt.Sprintf("lock:arena:season_settle:%d", seasonID)
-		release, ok, lerr := lock.Acquire(ctx, s.rdb, key, time.Duration(s.cfg.SettlementLockTTLSeconds)*time.Second)
-		if lerr != nil {
-			return 0, 0, false, fmt.Errorf("acquire arena settle lock: %w", lerr)
-		}
-		if !ok {
-			return 0, 0, false, errArenaSettleLocked
-		}
-		defer release()
+	release, ok, lerr := s.store.AcquireSeasonSettleLock(ctx, seasonID, time.Duration(s.cfg.SettlementLockTTLSeconds)*time.Second)
+	if lerr != nil {
+		return 0, 0, false, fmt.Errorf("acquire arena settle lock: %w", lerr)
 	}
+	if !ok {
+		return 0, 0, false, errArenaSettleLocked
+	}
+	defer release()
 	season, err := s.repo.GetSeason(ctx, seasonID)
 	if err != nil {
 		return 0, 0, false, err
@@ -424,7 +420,7 @@ func (s *Service) grantSeasonReward(ctx context.Context, playerID int64, bizID s
 func (s *Service) RunSettlement(ctx context.Context) {
 	interval := time.Duration(s.cfg.SettlementIntervalSeconds) * time.Second
 	s.logger.Info("arena settlement task started", zap.Duration("interval", interval))
-	s.settleDueOnce(ctx)
+	_ = s.SettleDueOnce(ctx)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -432,15 +428,20 @@ func (s *Service) RunSettlement(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.settleDueOnce(ctx)
+			_ = s.SettleDueOnce(ctx)
 		}
 	}
 }
 
-// settleDueOnce 执行一轮到期赛季结算与未完成奖励重试。
-func (s *Service) settleDueOnce(ctx context.Context) {
+// SettleDueOnce 执行一轮到期赛季结算与未完成奖励重试。
+//
+// 返回本轮遇到的错误（多个错误合并）供 WorkerGroup 累计连续失败指标；
+// 单个赛季失败不会中断其他赛季或奖励重试，原有日志与指标保持不变。
+func (s *Service) SettleDueOnce(ctx context.Context) error {
+	var errsList []error
 	if due, err := s.repo.ListDueSeasons(ctx, s.now().Unix()); err != nil {
 		s.logger.Warn("list due arena seasons failed", zap.Error(err))
+		errsList = append(errsList, err)
 	} else {
 		for i := range due {
 			seasonID := due[i].SeasonID
@@ -453,6 +454,7 @@ func (s *Service) settleDueOnce(ctx context.Context) {
 			if serr != nil {
 				metrics.ArenaSeasonSettleTotal.WithLabelValues("failed").Inc()
 				s.logger.Error("settle arena season failed", zap.Int64("season_id", seasonID), zap.Error(serr))
+				errsList = append(errsList, serr)
 				continue
 			}
 			if already {
@@ -469,7 +471,8 @@ func (s *Service) settleDueOnce(ctx context.Context) {
 	pending, err := s.repo.ListPendingSeasonRewards(ctx, 0, 100)
 	if err != nil {
 		s.logger.Warn("list pending arena rewards failed", zap.Error(err))
-		return
+		errsList = append(errsList, err)
+		return errors.Join(errsList...)
 	}
 	for i := range pending {
 		row := &pending[i]
@@ -481,9 +484,16 @@ func (s *Service) settleDueOnce(ctx context.Context) {
 		if gerr := s.grantSeasonReward(ctx, row.PlayerID, row.BizID, rw); gerr != nil {
 			metrics.ArenaSeasonRewardTotal.WithLabelValues("failed").Inc()
 			_ = s.repo.FailSeasonReward(ctx, row.SeasonID, row.PlayerID, gerr.Error(), s.now())
+			errsList = append(errsList, gerr)
 			continue
 		}
 		metrics.ArenaSeasonRewardTotal.WithLabelValues("ok").Inc()
 		_ = s.repo.CompleteSeasonReward(ctx, row.SeasonID, row.PlayerID, s.now())
 	}
+	return errors.Join(errsList...)
+}
+
+// settleDueOnce 保留给既有单测使用，语义等同于 SettleDueOnce。
+func (s *Service) settleDueOnce(ctx context.Context) {
+	_ = s.SettleDueOnce(ctx)
 }

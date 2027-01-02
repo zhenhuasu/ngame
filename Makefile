@@ -1,7 +1,7 @@
 # 本地开发辅助入口。生产使用 deploy/k8s 或自有 CI。
 SERVICES := gateway account player config battle rank presence inventory mail payment wallet shop analytics admin social arena
 
-.PHONY: build test vet proto tidy up up-middleware phase2-up down up-observability obs-up obs-down run-% smoke k8s-apply
+.PHONY: build test vet proto proto-breaking proto-check validate-configs tools tidy up up-middleware phase2-up down up-observability obs-up obs-down run-% smoke k8s-apply
 
 build:
 	go build ./...
@@ -19,27 +19,41 @@ tidy:
 	go mod tidy
 	cd engine && go mod tidy
 
-# 重新生成 protobuf 代码。需要 protoc、protoc-gen-go、protoc-gen-go-grpc 在 PATH 中。
-proto:
-	PATH="$$(go env GOPATH)/bin:$$PATH" protoc -I api/proto \
-		--go_out=api/gen/go --go_opt=paths=source_relative \
-		--go-grpc_out=api/gen/go --go-grpc_opt=paths=source_relative \
-		api/proto/common/v1/common.proto \
-		api/proto/account/v1/account.proto \
-		api/proto/player/v1/player.proto \
-		api/proto/config/v1/config.proto \
-		api/proto/config/v1/config_admin.proto \
-		api/proto/battle/v1/battle.proto \
-		api/proto/rank/v1/rank.proto \
-		api/proto/presence/v1/presence.proto \
-		api/proto/inventory/v1/inventory.proto \
-		api/proto/mail/v1/mail.proto \
-		api/proto/payment/v1/payment.proto \
-		api/proto/wallet/v1/wallet.proto \
-		api/proto/shop/v1/shop.proto \
-		api/proto/admin/v1/admin.proto \
-		api/proto/social/v1/social.proto \
-		api/proto/arena/v1/arena.proto
+# protobuf 工具链固定版本：生成与破坏性检查统一使用 buf，避免依赖本机 protoc 版本。
+BUF_VERSION ?= v1.76.0
+PROTOC_GEN_GO_VERSION ?= v1.36.12
+PROTOC_GEN_GO_GRPC_VERSION ?= v1.6.2
+BIN_DIR := $(CURDIR)/bin
+BUF := $(BIN_DIR)/buf
+# buf breaking 对比基准；PR 检查时以 origin/main 为准，可用 BREAKING_AGAINST 覆盖。
+BREAKING_AGAINST ?= .git\#branch=origin/main
+
+# 安装锁定版本的 buf 与 protoc 插件到 bin/（已加入 .gitignore）。
+tools:
+	GOBIN=$(BIN_DIR) go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
+	GOBIN=$(BIN_DIR) go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
+	GOBIN=$(BIN_DIR) go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
+
+# 重新生成 protobuf 代码（按 buf.yaml 扫描 api/proto，buf.gen.yaml 输出到 api/gen/go）。
+proto: tools
+	PATH="$(BIN_DIR):$$PATH" $(BUF) generate
+
+# 检查 proto 契约只增不改（破坏性变更直接失败）。
+proto-breaking: tools
+	$(BUF) breaking --against '$(BREAKING_AGAINST)'
+
+# 校验生成物与 proto 源一致：重新生成后 api/gen/go 不得出现任何改动。
+proto-check: tools
+	$(MAKE) proto
+	@if [ -n "$$(git status --porcelain -- api/gen/go)" ]; then \
+		echo "api/gen/go is out of date; run make proto and commit generated files"; \
+		git diff -- api/gen/go; \
+		exit 1; \
+	fi
+
+# 校验 configs/ 与 deploy/ 下全部 YAML/JSON 文件语法。
+validate-configs:
+	go test ./pkg/config -run TestYAMLAndJSONConfigsValid -count=1
 
 up:
 	docker compose -f deploy/docker-compose.yml up -d --build

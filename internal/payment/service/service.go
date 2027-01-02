@@ -19,6 +19,7 @@ import (
 	"ngame/internal/payment/repo"
 	"ngame/pkg/broker"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 )
@@ -242,8 +243,7 @@ func (s *Service) creditGold(ctx context.Context, o *model.Order) error {
 	if s.wallet == nil || o.Gold <= 0 {
 		return nil
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 		PlayerId: o.PlayerID,
 		Amount:   o.Gold,

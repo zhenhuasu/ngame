@@ -2,12 +2,9 @@ package reconcile
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
+	"ngame/internal/testkit"
 )
 
 // TestNewDefaults 验证 Runner 在未配置批次时的默认值，并保证 globalDB 回退到 db。
@@ -23,12 +20,7 @@ func TestNewDefaults(t *testing.T) {
 
 // TestCheckDiamondBalance 验证钻石账户余额与最新流水 balance_after 不一致时能被对账发现。
 func TestCheckDiamondBalance(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "rec.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "rec.db")
 	for _, q := range []string{
 		`CREATE TABLE diamond_account (player_id INTEGER PRIMARY KEY, balance INTEGER, updated_at DATETIME)`,
 		`CREATE TABLE diamond_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, player_id INTEGER, biz_type TEXT, biz_id TEXT, amount INTEGER, balance_after INTEGER, created_at DATETIME)`,

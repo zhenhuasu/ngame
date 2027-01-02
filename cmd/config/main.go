@@ -51,7 +51,7 @@ func main() {
 	if reloadInterval <= 0 {
 		reloadInterval = 2 * time.Second
 	}
-	go svc.RunReloader(rt.Ctx, reloadInterval)
+	rt.Workers.Every("config-reloader", reloadInterval, false, svc.ReloadOnce)
 
 	node, err := app.OpenNode(cfg, logger)
 	if err != nil {
@@ -63,7 +63,7 @@ func main() {
 		configv1.RegisterConfigServer(s, svc)
 		// ConfigAdmin 与 ConfigServer 共用同一实例，发布/回滚后可立即刷新本实例缓存。
 		configv1.RegisterConfigAdminServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

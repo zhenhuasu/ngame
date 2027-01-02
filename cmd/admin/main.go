@@ -106,7 +106,7 @@ func main() {
 
 	if err := node.ServeGRPC("admin", func(s *grpc.Server) {
 		adminv1.RegisterAdminServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

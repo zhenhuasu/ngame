@@ -19,6 +19,7 @@ import (
 	"ngame/internal/gateway/session"
 	"ngame/pkg/app"
 	"ngame/pkg/circuitbreaker"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/ratelimit"
 	"ngame/pkg/redis"
 	"ngame/pkg/registry"
@@ -44,7 +45,7 @@ func main() {
 	registry.InitResolver(etcdCli)
 
 	breaker := circuitbreaker.New(cfg.CircuitBreaker)
-	clients, err := client.Dial(cfg.Env, logger, breaker)
+	clients, err := client.DialWithPolicy(cfg.Env, logger, breaker, grpcx.NewTimeoutPolicy(cfg.RPC))
 	if err != nil {
 		logger.Fatal("dial downstreams", zap.Error(err))
 	}

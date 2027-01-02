@@ -30,6 +30,8 @@ type MySQLConfig struct {
 	MaxOpen     int    `yaml:"max_open"`
 	MaxIdle     int    `yaml:"max_idle"`
 	MaxLifetime int    `yaml:"max_lifetime"` // 连接最长存活秒数
+	// ConnMaxIdleTimeSeconds 控制空闲连接最长保留时间（秒），0 表示沿用驱动默认行为。
+	ConnMaxIdleTimeSeconds int `yaml:"conn_max_idle_time_seconds"`
 	// AutoMigrate 控制服务启动时是否执行 gorm AutoMigrate。
 	// 线上 schema 唯一真源是 deploy/sql/migrations 与 schema/*.sql，AutoMigrate 仅用于本地开发与单测；
 	// 未配置时默认 false，避免生产漏配时启动执行隐式 DDL，本地配置需显式 auto_migrate: true。
@@ -56,6 +58,27 @@ type RedisConfig struct {
 	Username   string   `yaml:"username"`
 	Password   string   `yaml:"password"`
 	DB         int      `yaml:"db"`
+	// 以下连接池与超时字段为 0 时沿用 go-redis 默认值：
+	// pool_size 是单实例/每个 Sentinel 节点连接池上限，Cluster 模式下按节点生效；
+	// min_idle_conns 保持最小空闲连接数，避免流量突增时大量建连；
+	// dial_timeout_ms / read_timeout_ms / write_timeout_ms 统一约束建连与读写耗时。
+	PoolSize       int `yaml:"pool_size"`
+	MinIdleConns   int `yaml:"min_idle_conns"`
+	DialTimeoutMS  int `yaml:"dial_timeout_ms"`
+	ReadTimeoutMS  int `yaml:"read_timeout_ms"`
+	WriteTimeoutMS int `yaml:"write_timeout_ms"`
+}
+
+// RPCConfig 配置下游 gRPC 调用的分级超时。
+//
+// 调用方未显式设置 deadline 时，统一按方法级覆盖 > 调用层 tier > default_timeout_ms 解析；
+// 各字段为 0 时由 pkg/grpcx 填充安全默认值（default/heavy=5s、fast=1s、normal=3s）。
+type RPCConfig struct {
+	DefaultTimeoutMS int            `yaml:"default_timeout_ms"`
+	FastTimeoutMS    int            `yaml:"fast_timeout_ms"`
+	NormalTimeoutMS  int            `yaml:"normal_timeout_ms"`
+	HeavyTimeoutMS   int            `yaml:"heavy_timeout_ms"`
+	MethodTimeoutsMS map[string]int `yaml:"method_timeouts_ms"`
 }
 
 // NATSConfig 消息队列配置。
@@ -435,6 +458,7 @@ type Config struct {
 	Etcd              EtcdConfig              `yaml:"etcd"`
 	MySQL             MySQLConfig             `yaml:"mysql"`
 	Redis             RedisConfig             `yaml:"redis"`
+	RPC               RPCConfig               `yaml:"rpc"`
 	NATS              NATSConfig              `yaml:"nats"`
 	MQ                MQConfig                `yaml:"mq"`
 	Kafka             KafkaConfig             `yaml:"kafka"`

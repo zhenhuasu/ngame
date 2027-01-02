@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -13,9 +12,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	battlev1 "ngame/api/gen/go/battle/v1"
 	configv1 "ngame/api/gen/go/config/v1"
@@ -25,6 +21,7 @@ import (
 	"ngame/internal/battle/model"
 	"ngame/internal/battle/repo"
 	"ngame/internal/battle/state"
+	"ngame/internal/testkit"
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
@@ -157,12 +154,7 @@ func (f *fakeBattleRedis) Eval(ctx context.Context, _ string, keys []string, arg
 // newStartTestService 构造支持 Start/Settle 的 battle 服务，使用真实 SQLite 与内存 Redis 替身。
 func newStartTestService(t *testing.T, socialCli socialv1.SocialClient) (*Service, *fakeBroker, *fakeBattleConfig) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "battle.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "battle.db")
 	r := repo.New(db)
 	// 直接用 GORM AutoMigrate：repo.AutoMigrate 里的索引维护依赖 MySQL information_schema。
 	if err := db.AutoMigrate(&model.BattleRecord{}, &model.RiskEvent{}); err != nil {

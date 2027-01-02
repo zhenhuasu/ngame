@@ -17,6 +17,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/shop/model"
 	"ngame/internal/shop/repo"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 )
 
@@ -169,7 +170,7 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *shopv1.AdminRefundS
 			s.failShopRefund(ctx, refund, "wallet service unavailable")
 			return nil, status.Error(codes.Unavailable, "wallet service unavailable")
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, werr := s.wallet.Refund(callCtx, &walletv1.RefundRequest{
 			PlayerId:        playerID,
 			Currency:        refund.Currency,
@@ -178,7 +179,6 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *shopv1.AdminRefundS
 			RefundBizId:     "shop:" + orderID,
 			Amount:          refund.Amount,
 		})
-		cancel()
 		if werr != nil {
 			s.failShopRefund(ctx, refund, werr.Error())
 			// 保留下游状态码：余额不足/原流水不存在统一为 FailedPrecondition，便于管理端准确审计。

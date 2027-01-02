@@ -22,6 +22,7 @@ import (
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 	"ngame/pkg/reward"
@@ -134,8 +135,7 @@ func (s *Service) GetProfile(ctx context.Context, req *playerv1.GetProfileReques
 
 // fetchWalletBalance 以短超时查询 wallet 指定币种余额，避免 wallet 抖动拖慢资料接口。
 func (s *Service) fetchWalletBalance(ctx context.Context, playerID int64, currency string) (int64, error) {
-	callCtx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	resp, err := s.wallet.GetBalance(callCtx, &walletv1.GetBalanceRequest{
 		PlayerId: playerID, Currency: currency,
 	})
@@ -169,11 +169,10 @@ func (s *Service) AddReward(ctx context.Context, req *playerv1.AddRewardRequest)
 	gold, diamond := req.GetGold(), req.GetDiamond()
 	if s.wallet != nil {
 		if gold > 0 {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 				PlayerId: playerID, Amount: gold, BizType: "player_reward", BizId: bizID, Currency: "gold",
 			})
-			cancel()
 			if err != nil {
 				s.logger.Error("credit wallet gold", zap.Int64("player_id", playerID), zap.Error(err))
 				return nil, status.Error(codes.Unavailable, "credit gold failed")
@@ -181,11 +180,10 @@ func (s *Service) AddReward(ctx context.Context, req *playerv1.AddRewardRequest)
 			gold = 0
 		}
 		if diamond > 0 {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 				PlayerId: playerID, Amount: diamond, BizType: "player_reward", BizId: bizID, Currency: "diamond",
 			})
-			cancel()
 			if err != nil {
 				s.logger.Error("credit wallet diamond", zap.Int64("player_id", playerID), zap.Error(err))
 				return nil, status.Error(codes.Unavailable, "credit diamond failed")
@@ -414,21 +412,19 @@ func (s *Service) grantReward(ctx context.Context, playerID int64, bizType, bizI
 	}
 	if s.wallet != nil {
 		if rw.Gold > 0 {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 				PlayerId: playerID, Amount: rw.Gold, BizType: bizType, BizId: bizID, Currency: "gold",
 			})
-			cancel()
 			if err != nil {
 				return fmt.Errorf("credit gold: %w", err)
 			}
 		}
 		if rw.Diamond > 0 {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 				PlayerId: playerID, Amount: rw.Diamond, BizType: bizType, BizId: bizID, Currency: "diamond",
 			})
-			cancel()
 			if err != nil {
 				return fmt.Errorf("credit diamond: %w", err)
 			}
@@ -447,14 +443,13 @@ func (s *Service) grantReward(ctx context.Context, playerID int64, bizType, bizI
 		if s.inventory == nil {
 			return fmt.Errorf("inventory client unavailable")
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.inventory.AddItem(callCtx, &inventoryv1.AddItemRequest{
 			PlayerId: playerID,
 			ItemId:   it.ItemID,
 			Count:    it.Count,
 			BizId:    fmt.Sprintf("%s:item:%d", bizID, it.ItemID),
 		})
-		cancel()
 		if err != nil {
 			return fmt.Errorf("grant item %d: %w", it.ItemID, err)
 		}
@@ -467,8 +462,7 @@ func (s *Service) getStageMeta(ctx context.Context, stageID int32) (*configv1.St
 	if s.configCli == nil {
 		return nil, status.Error(codes.Unavailable, "config service unavailable")
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	meta, err := s.configCli.GetStageMeta(callCtx, &configv1.GetStageMetaRequest{StageId: stageID})
 	if err != nil {
 		if st, ok := status.FromError(err); ok {
@@ -498,14 +492,13 @@ func (s *Service) HandleSettled(ctx context.Context, evt event.BattleSettled) er
 	}
 	if evt.Gold > 0 {
 		if s.wallet != nil {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 				PlayerId: evt.PlayerID,
 				Amount:   evt.Gold,
 				BizType:  "battle_reward",
 				BizId:    evt.BattleID,
 			})
-			cancel()
 			if err != nil {
 				return err
 			}

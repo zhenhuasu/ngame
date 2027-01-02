@@ -13,6 +13,7 @@ import (
 
 	accountv1 "ngame/api/gen/go/account/v1"
 	"ngame/pkg/config"
+	redisx "ngame/pkg/redis"
 )
 
 // fakeLoginGuard 是内存版登录失败守卫，便于模拟阈值、解锁与 Redis 故障。
@@ -235,7 +236,7 @@ func TestLoginGuardKeysHashed(t *testing.T) {
 	lockKey := loginLockKey("alice")
 	sum := sha256.Sum256([]byte("alice"))
 	wantHash := hex.EncodeToString(sum[:])
-	if failKey != loginFailKeyPrefix+wantHash || lockKey != loginLockKeyPrefix+wantHash {
+	if failKey != loginFailKeyPrefix+wantHash+"}" || lockKey != loginLockKeyPrefix+wantHash+"}" {
 		t.Fatalf("keys not derived from sha256: fail=%s lock=%s", failKey, lockKey)
 	}
 	if strings.Contains(failKey, "alice") || strings.Contains(lockKey, "alice") {
@@ -257,5 +258,15 @@ func TestNormalizeAccountSecurityDefaults(t *testing.T) {
 	})
 	if custom.maxFailures != 2 || custom.failWindow.Seconds() != 30 || custom.lockTTL.Seconds() != 60 || !custom.failClosed {
 		t.Fatalf("custom unexpected: %+v", custom)
+	}
+}
+
+// TestLoginGuardKeysShareClusterSlot 验证失败计数与锁定 key 同槽，保证登录锁定 Lua 在 Cluster 下可用。
+func TestLoginGuardKeysShareClusterSlot(t *testing.T) {
+	failKey := loginFailKey("alice")
+	lockKey := loginLockKey("alice")
+	if !redisx.SameSlot(failKey, lockKey) {
+		t.Fatalf("login guard keys must share slot: fail=%s slot=%d lock=%s slot=%d",
+			failKey, redisx.HashSlot(failKey), lockKey, redisx.HashSlot(lockKey))
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/shop/model"
+	"ngame/pkg/mysql"
 )
 
 // ErrLimitExceeded 表示限购额度不足；事务会回滚，订单与限购计数均不落库。
@@ -34,7 +35,7 @@ func (r *Repository) AutoMigrate() error {
 // 同时按 player_id 查询避免玩家越权读取他人订单。
 func (r *Repository) GetOrder(ctx context.Context, playerID int64, orderID string) (*model.Order, error) {
 	var o model.Order
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND id = ?", playerID, orderID).
 		First(&o).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -49,7 +50,7 @@ func (r *Repository) GetOrder(ctx context.Context, playerID int64, orderID strin
 // GetOrderByBiz 按 (player_id, biz_id) 查询订单，用于客户端幂等重放。
 func (r *Repository) GetOrderByBiz(ctx context.Context, playerID int64, bizID string) (*model.Order, error) {
 	var o model.Order
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND biz_id = ?", playerID, bizID).
 		First(&o).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -294,7 +295,7 @@ func (r *Repository) MarkCharging(ctx context.Context, playerID int64, orderID s
 // GetRefundByOrder 按 (player_id, order_id) 查询退款单，不存在返回 (nil, nil)。
 func (r *Repository) GetRefundByOrder(ctx context.Context, playerID int64, orderID string) (*model.Refund, error) {
 	var rf model.Refund
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND order_id = ?", playerID, orderID).Take(&rf).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil

@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/payment/model"
+	"ngame/pkg/mysql"
 )
 
 // Repository 封装订单与回调表操作。
@@ -35,7 +36,7 @@ func (r *Repository) CreateOrder(ctx context.Context, o *model.Order) error {
 // GetOrder 查询订单，不存在返回 (nil, nil)。
 func (r *Repository) GetOrder(ctx context.Context, orderID string) (*model.Order, error) {
 	var o model.Order
-	err := r.db.WithContext(ctx).Where("id = ?", orderID).First(&o).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("id = ?", orderID).First(&o).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

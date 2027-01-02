@@ -20,6 +20,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/inventory/repo"
 	"ngame/pkg/cache"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
@@ -367,8 +368,7 @@ func (s *Service) chargeTower(ctx context.Context, playerID int64, cost int64, c
 		if s.wallet == nil {
 			return fmt.Errorf("wallet client unavailable")
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.wallet.Debit(callCtx, &walletv1.DebitRequest{
 			PlayerId: playerID,
 			Amount:   cost,
@@ -408,7 +408,7 @@ func (s *Service) grantUseEffect(ctx context.Context, playerID int64, bizID stri
 		if s.player == nil {
 			return fmt.Errorf("player client unavailable")
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
 			PlayerId: playerID,
 			Gold:     rw.Gold,
@@ -416,7 +416,6 @@ func (s *Service) grantUseEffect(ctx context.Context, playerID int64, bizID stri
 			Exp:      rw.Exp,
 			BizId:    bizID,
 		})
-		cancel()
 		if err != nil {
 			return fmt.Errorf("player reward: %w", err)
 		}
@@ -440,8 +439,7 @@ func (s *Service) getTowerConfig(ctx context.Context, towerID int32) (*configv1.
 			if s.configCli == nil {
 				return nil, false, status.Error(codes.Unavailable, "config service unavailable")
 			}
-			callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			reply, err := s.configCli.GetTowerLevels(callCtx, &configv1.GetTowerLevelsRequest{})
 			if err != nil {
 				return nil, false, err
@@ -470,8 +468,7 @@ func (s *Service) getItemConfig(ctx context.Context, itemID int32) (*configv1.It
 	var info *configv1.ItemConfigInfo
 	found, err := s.itemConfig.GetOrLoadJSON(ctx, strconv.Itoa(int(itemID)), &info,
 		func(ctx context.Context) (any, bool, error) {
-			callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			reply, err := s.configCli.GetItemConfig(callCtx, &configv1.GetItemConfigRequest{ItemId: itemID})
 			if err != nil {
 				if st, ok := status.FromError(err); ok && st.Code() == codes.NotFound {

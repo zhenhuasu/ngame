@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"go.uber.org/zap"
@@ -16,6 +15,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/social/model"
 	"ngame/internal/social/repo"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 )
@@ -554,11 +554,10 @@ func (s *Service) DonateGuild(ctx context.Context, req *socialv1.DonateGuildRequ
 	if s.wallet == nil {
 		return nil, status.Error(codes.Unavailable, "wallet service unavailable")
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	_, err = s.wallet.Debit(callCtx, &walletv1.DebitRequest{
 		PlayerId: playerID, Amount: row.Gold, BizType: guildDonateBizType, BizId: row.BizID, Currency: "gold",
 	})
-	cancel()
 	if err != nil {
 		if st, ok := status.FromError(err); ok && st.Code() == codes.FailedPrecondition {
 			_ = s.repo.UpdateGuildDonationStatus(ctx, row.ID, repo.DonationFailed)
@@ -641,8 +640,7 @@ func (s *Service) walletGoldBalance(ctx context.Context, playerID int64) int64 {
 	if s.wallet == nil {
 		return 0
 	}
-	callCtx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	resp, err := s.wallet.GetBalance(callCtx, &walletv1.GetBalanceRequest{PlayerId: playerID, Currency: "gold"})
 	if err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("wallet").Inc()

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,9 +9,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
@@ -21,6 +18,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/shop/model"
 	"ngame/internal/shop/repo"
+	"ngame/internal/testkit"
 	"ngame/pkg/config"
 	"ngame/pkg/idgen"
 )
@@ -119,12 +117,7 @@ type shopFixture struct {
 // newShopFixture 用 SQLite + 假下游客户端组装可跑完整状态机的服务实例。
 func newShopFixture(t *testing.T, products []*configv1.ShopProductInfo) *shopFixture {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "shop.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "shop.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)

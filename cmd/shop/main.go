@@ -4,6 +4,7 @@ package main
 import (
 	"flag"
 	"log"
+	"time"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -89,11 +90,15 @@ func main() {
 	)
 
 	// 后台补偿：超时未扣款/未发货订单重试推进，多副本执行依赖幂等接口与条件更新
-	go svc.RunCompensator(ctx)
+	compensateInterval := time.Duration(cfg.Shop.CompensateIntervalSec) * time.Second
+	if compensateInterval <= 0 {
+		compensateInterval = 10 * time.Second
+	}
+	rt.Workers.Every("shop-compensator", compensateInterval, false, svc.CompensateOnce)
 
 	if err := node.ServeGRPC("shop", func(s *grpc.Server) {
 		shopv1.RegisterShopServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

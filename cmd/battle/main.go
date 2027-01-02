@@ -145,7 +145,7 @@ func main() {
 
 	if err := node.ServeGRPC("battle", func(s *grpc.Server) {
 		battlev1.RegisterBattleServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

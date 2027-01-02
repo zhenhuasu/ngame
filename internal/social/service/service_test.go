@@ -2,22 +2,15 @@ package service
 
 import (
 	"context"
-	"path/filepath"
-	"sort"
-	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	accountv1 "ngame/api/gen/go/account/v1"
 	adminv1 "ngame/api/gen/go/admin/v1"
@@ -27,6 +20,7 @@ import (
 	playerv1 "ngame/api/gen/go/player/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/social/repo"
+	"ngame/internal/testkit"
 	"ngame/pkg/config"
 	"ngame/pkg/idgen"
 )
@@ -308,12 +302,7 @@ func newTestDeps(t *testing.T) *testDeps {
 
 func newTestDepsWithConfig(t *testing.T, cfg config.SocialConfig) *testDeps {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "social.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "social.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("auto migrate: %v", err)
@@ -342,272 +331,4 @@ func (d *testDeps) seedPlayer(ids ...int64) {
 		d.account.sessions[id] = &accountv1.SessionInfo{PlayerId: id, Exists: true, Status: 0}
 		d.player.profiles[id] = &playerv1.PlayerProfile{PlayerId: id, Nickname: "玩家" + itoa(id), Level: 10}
 	}
-}
-
-// fakeRedis 是只实现社交服务实际用到命令的内存版 Redis 替身，
-// 用于在无外部依赖的单测中验证配额计数、缓存列表与 Boss Lua 脚本结果。
-type fakeRedis struct {
-	redis.UniversalClient
-	mu       sync.Mutex
-	counters map[string]int64
-	lists    map[string][]string
-	kv       map[string]string
-	zsets    map[string]map[string]int64
-	err      error
-}
-
-func newFakeRedis() *fakeRedis {
-	return &fakeRedis{
-		counters: map[string]int64{},
-		lists:    map[string][]string{},
-		kv:       map[string]string{},
-		zsets:    map[string]map[string]int64{},
-	}
-}
-
-func (f *fakeRedis) EvalSha(ctx context.Context, _ string, _ []string, _ ...interface{}) *redis.Cmd {
-	cmd := redis.NewCmd(ctx)
-	cmd.SetErr(redis.ErrNoScript)
-	return cmd
-}
-
-// Eval 按脚本内容区分两类 Lua：聊天/配额 INCR 脚本与 Boss HP/排行脚本。
-func (f *fakeRedis) Eval(ctx context.Context, script string, keys []string, args ...interface{}) *redis.Cmd {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	cmd := redis.NewCmd(ctx)
-	if f.err != nil {
-		cmd.SetErr(f.err)
-		return cmd
-	}
-	if len(keys) == 0 {
-		cmd.SetVal(int64(0))
-		return cmd
-	}
-	// 分布式锁释放脚本：token 一致才删除 key。
-	if strings.Contains(script, "del") {
-		var deleted int64
-		if cur, ok := f.kv[keys[0]]; ok && cur == toString(args[0]) {
-			delete(f.kv, keys[0])
-			deleted = 1
-		}
-		cmd.SetVal(deleted)
-		return cmd
-	}
-	if strings.Contains(script, "ZINCRBY") {
-		hp, _ := strconv.ParseInt(toString(args[0]), 10, 64)
-		damage, _ := strconv.ParseInt(toString(args[1]), 10, 64)
-		player := toString(args[3])
-		if curRaw, ok := f.kv[keys[0]]; ok {
-			if cur, err := strconv.ParseInt(curRaw, 10, 64); err == nil && cur < hp {
-				hp = cur
-			}
-		}
-		f.kv[keys[0]] = strconv.FormatInt(hp, 10)
-		if damage > 0 {
-			if f.zsets[keys[1]] == nil {
-				f.zsets[keys[1]] = map[string]int64{}
-			}
-			f.zsets[keys[1]][player] += damage
-		}
-		cmd.SetVal(hp)
-		return cmd
-	}
-	f.counters[keys[0]]++
-	cmd.SetVal(f.counters[keys[0]])
-	return cmd
-}
-
-func toString(v interface{}) string {
-	switch x := v.(type) {
-	case string:
-		return x
-	case int:
-		return strconv.Itoa(x)
-	case int64:
-		return strconv.FormatInt(x, 10)
-	case int32:
-		return strconv.FormatInt(int64(x), 10)
-	case uint64:
-		return strconv.FormatUint(x, 10)
-	default:
-		return ""
-	}
-}
-
-func (f *fakeRedis) Del(ctx context.Context, keys ...string) *redis.IntCmd {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.err != nil {
-		return redis.NewIntResult(0, f.err)
-	}
-	var n int64
-	for _, k := range keys {
-		if _, ok := f.lists[k]; ok {
-			delete(f.lists, k)
-			n++
-		}
-		if _, ok := f.kv[k]; ok {
-			delete(f.kv, k)
-			n++
-		}
-	}
-	return redis.NewIntResult(n, nil)
-}
-
-func (f *fakeRedis) Decr(ctx context.Context, key string) *redis.IntCmd {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.err != nil {
-		return redis.NewIntResult(0, f.err)
-	}
-	f.counters[key]--
-	return redis.NewIntResult(f.counters[key], nil)
-}
-
-func (f *fakeRedis) Get(ctx context.Context, key string) *redis.StringCmd {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.err != nil {
-		return redis.NewStringResult("", f.err)
-	}
-	if v, ok := f.kv[key]; ok {
-		return redis.NewStringResult(v, nil)
-	}
-	return redis.NewStringResult("", redis.Nil)
-}
-
-func (f *fakeRedis) LRange(ctx context.Context, key string, start, stop int64) *redis.StringSliceCmd {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.err != nil {
-		return redis.NewStringSliceResult(nil, f.err)
-	}
-	items := append([]string(nil), f.lists[key]...)
-	if len(items) == 0 {
-		return redis.NewStringSliceResult([]string{}, nil)
-	}
-	l := int64(len(items))
-	if start < 0 {
-		start = l + start
-	}
-	if stop < 0 {
-		stop = l + stop
-	}
-	if start < 0 {
-		start = 0
-	}
-	if stop >= l {
-		stop = l - 1
-	}
-	if start > stop || start >= l {
-		return redis.NewStringSliceResult([]string{}, nil)
-	}
-	return redis.NewStringSliceResult(items[start:stop+1], nil)
-}
-
-func (f *fakeRedis) SetNX(ctx context.Context, key string, value interface{}, expiration time.Duration) *redis.BoolCmd {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.err != nil {
-		return redis.NewBoolResult(false, f.err)
-	}
-	if _, ok := f.kv[key]; ok {
-		return redis.NewBoolResult(false, nil)
-	}
-	f.kv[key] = toString(value)
-	return redis.NewBoolResult(true, nil)
-}
-
-func (f *fakeRedis) ZRevRangeWithScores(ctx context.Context, key string, start, stop int64) *redis.ZSliceCmd {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.err != nil {
-		return redis.NewZSliceCmdResult(nil, f.err)
-	}
-	zset := f.zsets[key]
-	members := make([]string, 0, len(zset))
-	for m := range zset {
-		members = append(members, m)
-	}
-	sort.Slice(members, func(i, j int) bool {
-		if zset[members[i]] != zset[members[j]] {
-			return zset[members[i]] > zset[members[j]]
-		}
-		return members[i] < members[j]
-	})
-	result := make([]redis.Z, 0, len(members))
-	for _, m := range members {
-		result = append(result, redis.Z{Score: float64(zset[m]), Member: m})
-	}
-	if start < 0 {
-		start = 0
-	}
-	if int(start) >= len(result) || start > stop {
-		return redis.NewZSliceCmdResult([]redis.Z{}, nil)
-	}
-	end := stop
-	if int(end) >= len(result) {
-		end = int64(len(result) - 1)
-	}
-	return redis.NewZSliceCmdResult(result[start:end+1], nil)
-}
-
-func (f *fakeRedis) Pipeline() redis.Pipeliner {
-	return &fakePipeliner{r: f}
-}
-
-// fakePipeliner 让缓存写入命令立即落到 fakeRedis，Exec 仅返回收集到的错误。
-type fakePipeliner struct {
-	redis.Pipeliner
-	r    *fakeRedis
-	errs []error
-}
-
-func (p *fakePipeliner) RPush(ctx context.Context, key string, values ...interface{}) *redis.IntCmd {
-	p.r.mu.Lock()
-	defer p.r.mu.Unlock()
-	if p.r.err != nil {
-		return redis.NewIntResult(0, p.r.err)
-	}
-	for _, v := range values {
-		p.r.lists[key] = append(p.r.lists[key], toString(v))
-	}
-	return redis.NewIntResult(int64(len(p.r.lists[key])), nil)
-}
-
-func (p *fakePipeliner) LTrim(ctx context.Context, key string, start, stop int64) *redis.StatusCmd {
-	p.r.mu.Lock()
-	defer p.r.mu.Unlock()
-	if p.r.err != nil {
-		return redis.NewStatusResult("", p.r.err)
-	}
-	items := p.r.lists[key]
-	l := int64(len(items))
-	if start < 0 {
-		start = l + start
-	}
-	if start < 0 {
-		start = 0
-	}
-	if stop < 0 {
-		stop = l + stop
-	}
-	if start > stop || start >= l {
-		p.r.lists[key] = nil
-	} else {
-		if stop >= l {
-			stop = l - 1
-		}
-		p.r.lists[key] = items[start : stop+1]
-	}
-	return redis.NewStatusResult("OK", nil)
-}
-
-func (p *fakePipeliner) Expire(ctx context.Context, key string, expiration time.Duration) *redis.BoolCmd {
-	return redis.NewBoolResult(true, nil)
-}
-
-func (p *fakePipeliner) Exec(ctx context.Context) ([]redis.Cmder, error) {
-	return nil, nil
 }

@@ -2,20 +2,18 @@ package service
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	accountv1 "ngame/api/gen/go/account/v1"
 	"ngame/internal/account/model"
 	"ngame/internal/account/repo"
+	"ngame/internal/testkit"
 	"ngame/pkg/auth"
 	"ngame/pkg/config"
 	"ngame/pkg/idgen"
@@ -23,12 +21,7 @@ import (
 
 func newTestService(t *testing.T) (*Service, *repo.Repository, *gorm.DB) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "account.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "account.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)

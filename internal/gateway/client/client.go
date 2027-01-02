@@ -48,6 +48,11 @@ type Clients struct {
 // gRPC 是懒连接，Dial 本身不会阻塞等待服务可用。
 // breaker 用于按方法熔断，nil 表示不熔断。
 func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Clients, error) {
+	return DialWithPolicy(env, logger, breaker, grpcx.DefaultTimeoutPolicy())
+}
+
+// DialWithPolicy 使用指定超时策略建立全部下游连接，网关启动时注入配置生成的策略。
+func DialWithPolicy(env string, logger *zap.Logger, breaker *circuitbreaker.Manager, policy grpcx.TimeoutPolicy) (*Clients, error) {
 	var conns []*grpc.ClientConn
 	cleanup := func() {
 		for _, conn := range conns {
@@ -55,7 +60,7 @@ func Dial(env string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*Cli
 		}
 	}
 	dial := func(service string) (*grpc.ClientConn, error) {
-		return grpcx.Dial(registry.Target(env, service), logger, breaker)
+		return grpcx.DialWithPolicy(registry.Target(env, service), logger, breaker, policy)
 	}
 	mustDial := func(service string) (*grpc.ClientConn, error) {
 		conn, err := dial(service)

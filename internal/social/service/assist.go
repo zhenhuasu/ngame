@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -10,6 +9,7 @@ import (
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	socialv1 "ngame/api/gen/go/social/v1"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 )
@@ -32,9 +32,8 @@ func (s *Service) ResolveAssist(ctx context.Context, req *socialv1.ResolveAssist
 	if s.configCli == nil {
 		return nil, status.Error(codes.Unavailable, "config service unavailable")
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	cfg, err := s.configCli.GetAssistConfig(callCtx, &configv1.GetAssistConfigRequest{})
-	cancel()
 	if err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("config").Inc()
 		return nil, status.Error(codes.Unavailable, "load assist config failed")
@@ -68,9 +67,8 @@ func (s *Service) ResolveAssist(ctx context.Context, req *socialv1.ResolveAssist
 	if s.inventory == nil {
 		return nil, status.Error(codes.Unavailable, "inventory service unavailable")
 	}
-	invCtx, invCancel := context.WithTimeout(ctx, 2*time.Second)
+	invCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	towers, err := s.inventory.GetTowers(invCtx, &inventoryv1.GetTowersRequest{PlayerId: ownerID})
-	invCancel()
 	if err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("inventory").Inc()
 		return nil, status.Error(codes.Unavailable, "inventory service unavailable")

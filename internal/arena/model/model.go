@@ -131,11 +131,11 @@ type DailyCounter struct {
 // TableName 指定表名。
 func (DailyCounter) TableName() string { return "arena_daily_counter" }
 
-// PlayerRating 是玩家赛季积分与胜负统计，积分以 DB 为权威、Redis ZSet 为读加速。
+// PlayerRating 是玩家赛季积分与胜负统计，积分与排名统一以 DB 为权威数据源。
 type PlayerRating struct {
 	PlayerID      int64     `gorm:"column:player_id;primaryKey;autoIncrement:false"`
-	SeasonID      int64     `gorm:"column:season_id;primaryKey;autoIncrement:false;index"`
-	Rating        int32     `gorm:"column:rating;index"`
+	SeasonID      int64     `gorm:"column:season_id;primaryKey;autoIncrement:false;index:idx_arena_rating_season,priority:1"`
+	Rating        int32     `gorm:"column:rating;index:idx_arena_rating_season,priority:2,sort:desc"`
 	Wins          int32     `gorm:"column:wins"`
 	Losses        int32     `gorm:"column:losses"`
 	DefenseWins   int32     `gorm:"column:defense_wins"`

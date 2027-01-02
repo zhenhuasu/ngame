@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,9 +10,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	accountv1 "ngame/api/gen/go/account/v1"
 	adminv1 "ngame/api/gen/go/admin/v1"
@@ -23,6 +20,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/admin/model"
 	"ngame/internal/admin/repo"
+	"ngame/internal/testkit"
 )
 
 // fakeWalletClient 记录 Credit 请求，用于断言 GM 发奖透传的金额、币种与幂等键。
@@ -172,12 +170,7 @@ type testDeps struct {
 // newTestDeps 使用临时 sqlite 文件创建 admin 服务与 fake 下游，避免测试间数据串扰。
 func newTestDeps(t *testing.T) *testDeps {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "admin.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "admin.db")
 	r := repo.New(db, db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("auto migrate: %v", err)

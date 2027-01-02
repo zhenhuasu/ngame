@@ -2,29 +2,21 @@ package service
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	walletv1 "ngame/api/gen/go/wallet/v1"
+	"ngame/internal/testkit"
 	"ngame/internal/wallet/repo"
 )
 
 // newTestService 组装使用独立 SQLite 文件的 wallet 服务。
 func newTestService(t *testing.T) *Service {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "wallet_svc.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "wallet_svc.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)

@@ -26,6 +26,7 @@ import (
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 	"ngame/pkg/metrics"
@@ -306,13 +307,12 @@ func (s *Service) claimPersonalMail(ctx context.Context, playerID int64, pm *mod
 	}
 
 	if m.Diamond > 0 {
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
 			PlayerId: playerID,
 			Diamond:  m.Diamond,
 			BizId:    bizID + ":diamond",
 		})
-		cancel()
 		if err != nil {
 			s.logger.Error("grant mail diamond", zap.Int64("mail_id", m.ID), zap.Error(err))
 			return nil, status.Error(codes.Unavailable, "grant diamond failed")
@@ -337,14 +337,13 @@ func (s *Service) claimPersonalMail(ctx context.Context, playerID int64, pm *mod
 				return nil, status.Error(codes.Unavailable, "request item grant failed")
 			}
 		} else {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.inventory.AddItem(callCtx, &inventoryv1.AddItemRequest{
 				PlayerId: playerID,
 				ItemId:   m.ItemID,
 				Count:    m.ItemCount,
 				BizId:    bizID,
 			})
-			cancel()
 			if err != nil {
 				s.logger.Error("grant mail item", zap.Int64("mail_id", m.ID), zap.Error(err))
 				return nil, status.Error(codes.Unavailable, "grant item failed")
@@ -446,53 +445,48 @@ func (s *Service) grantGlobalReward(ctx context.Context, playerID int64, bizID s
 	}
 	if s.wallet != nil {
 		if rw.Gold > 0 {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 				PlayerId: playerID, Amount: rw.Gold, BizType: "global_mail_claim", BizId: bizID, Currency: "gold",
 			})
-			cancel()
 			if err != nil {
 				return fmt.Errorf("credit gold: %w", err)
 			}
 		}
 		if rw.Diamond > 0 {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 				PlayerId: playerID, Amount: rw.Diamond, BizType: "global_mail_claim", BizId: bizID, Currency: "diamond",
 			})
-			cancel()
 			if err != nil {
 				return fmt.Errorf("credit diamond: %w", err)
 			}
 		}
 	} else {
 		if rw.Gold > 0 {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
 				PlayerId: playerID, Gold: rw.Gold, BizId: bizID + ":gold",
 			})
-			cancel()
 			if err != nil {
 				return fmt.Errorf("grant gold: %w", err)
 			}
 		}
 		if rw.Diamond > 0 {
-			callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
 				PlayerId: playerID, Diamond: rw.Diamond, BizId: bizID + ":diamond",
 			})
-			cancel()
 			if err != nil {
 				return fmt.Errorf("grant diamond: %w", err)
 			}
 		}
 	}
 	if rw.Exp > 0 {
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.player.AddReward(callCtx, &playerv1.AddRewardRequest{
 			PlayerId: playerID, Exp: rw.Exp, BizId: bizID + ":exp",
 		})
-		cancel()
 		if err != nil {
 			return fmt.Errorf("grant exp: %w", err)
 		}
@@ -517,14 +511,13 @@ func (s *Service) grantGlobalReward(ctx context.Context, playerID int64, bizID s
 		if s.inventory == nil {
 			return fmt.Errorf("inventory client unavailable")
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.inventory.AddItem(callCtx, &inventoryv1.AddItemRequest{
 			PlayerId: playerID,
 			ItemId:   it.ItemID,
 			Count:    it.Count,
 			BizId:    itemBizID,
 		})
-		cancel()
 		if err != nil {
 			return fmt.Errorf("grant item %d: %w", it.ItemID, err)
 		}
@@ -534,8 +527,7 @@ func (s *Service) grantGlobalReward(ctx context.Context, playerID int64, bizID s
 
 // grantGold 通过 wallet 账本发金币；wallet 未配置时回退到 player 幂等奖励流水。
 func (s *Service) grantGold(ctx context.Context, playerID int64, m *model.Mail, bizID string) error {
-	callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	if s.wallet != nil {
 		_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 			PlayerId: playerID,

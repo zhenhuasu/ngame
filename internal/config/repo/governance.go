@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/config/model"
+	"ngame/pkg/mysql"
 )
 
 // ListLatestConfigVersions 返回某配置类型每个 config_key 的最新版本快照。
@@ -16,7 +17,7 @@ import (
 // 兼容 SQLite/MySQL 且避免依赖窗口函数；治理配置当前生效值直接以最新版本为准。
 func (r *Repository) ListLatestConfigVersions(ctx context.Context, configType string) ([]model.ConfigVersion, error) {
 	var rows []model.ConfigVersion
-	if err := r.db.WithContext(ctx).
+	if err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("config_type = ?", configType).
 		Order("config_key ASC, version DESC").
 		Find(&rows).Error; err != nil {

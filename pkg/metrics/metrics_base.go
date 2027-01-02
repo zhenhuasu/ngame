@@ -1,0 +1,131 @@
+package metrics
+
+import (
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+)
+
+var (
+	// HTTPRequestsTotal 统计网关 HTTP 请求数。
+	HTTPRequestsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "http_requests_total",
+		Help: "Total number of HTTP requests.",
+	}, []string{"service", "method", "path", "code"})
+
+	// HTTPDuration 统计网关 HTTP 请求耗时。
+	HTTPDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "http_request_duration_seconds",
+		Help:    "HTTP request latency in seconds.",
+		Buckets: prometheus.DefBuckets,
+	}, []string{"service", "method", "path"})
+
+	// GRPCRequestsTotal 统计内部 gRPC 调用数。
+	GRPCRequestsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "grpc_requests_total",
+		Help: "Total number of gRPC requests.",
+	}, []string{"method", "code"})
+
+	// GRPCDuration 统计内部 gRPC 调用耗时。
+	GRPCDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "grpc_request_duration_seconds",
+		Help:    "gRPC request latency in seconds.",
+		Buckets: prometheus.DefBuckets,
+	}, []string{"method"})
+
+	// NATSConsumedTotal 统计 NATS 消息消费结果。
+	NATSConsumedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "nats_consumed_total",
+		Help: "Total NATS messages consumed by subject and result.",
+	}, []string{"subject", "result"})
+
+	// MQConsumedTotal 统计消息消费结果，兼容 NATS 与 Kafka 两种驱动。
+	MQConsumedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "mq_consumed_total",
+		Help: "Total messages consumed by driver, subject and result.",
+	}, []string{"driver", "subject", "result"})
+
+	// MQConsumeDuration 统计单条消息业务处理耗时，便于发现慢消费与分区阻塞。
+	MQConsumeDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "mq_consume_duration_seconds",
+		Help:    "Message handler duration in seconds by driver, subject and result.",
+		Buckets: []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5},
+	}, []string{"driver", "subject", "result"})
+
+	// MQPublishedTotal 统计消息发布结果，用于发现 Broker 抖动。
+	MQPublishedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "mq_published_total",
+		Help: "Total messages published by driver, subject and result.",
+	}, []string{"driver", "subject", "result"})
+
+	// MQConsumeDuration 与 MQPublishDuration 分开，避免发布同步等待与消费处理混淆。
+	MQPublishDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "mq_publish_duration_seconds",
+		Help:    "Message publish duration in seconds by driver and subject.",
+		Buckets: []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5},
+	}, []string{"driver", "subject"})
+
+	// OutboxRelayFailedTotal 统计 outbox 单条事件发布失败次数。
+	OutboxRelayFailedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "outbox_relay_failed_total",
+		Help: "Total outbox events that failed to publish.",
+	}, []string{"subject"})
+
+	// OutboxRelayLag 统计事件从写入 outbox 到成功发布的延迟。
+	// 该延迟包含消费积压等待时间，比单次发布耗时更适合做积压告警。
+	OutboxRelayLag = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "outbox_relay_lag_seconds",
+		Help:    "Latency from outbox event creation to successful publish in seconds.",
+		Buckets: []float64{0.05, 0.1, 0.5, 1, 5, 15, 60, 300},
+	}, []string{"subject"})
+
+	// OutboxBatchDuration 统计单批 outbox relay 用时（含事务与发布）。
+	OutboxBatchDuration = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name:    "outbox_relay_batch_duration_seconds",
+		Help:    "Duration of one outbox relay batch in seconds.",
+		Buckets: []float64{0.002, 0.01, 0.05, 0.1, 0.5, 1, 5},
+	})
+
+	// OutboxPendingEvents 是最近一次 relay 轮询观察到的 pending 事件积压数量，
+	// 用于剩余积压告警；持续增长通常表示下游不可用或发布速度不足。
+	OutboxPendingEvents = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "outbox_pending_events",
+		Help: "Number of pending outbox events observed by the latest relay poll.",
+	})
+
+	// ClickHouseRowsTotal 统计分析数据写入/丢弃行数，按表与结果区分。
+	ClickHouseRowsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "clickhouse_rows_total",
+		Help: "ClickHouse analytics rows by table and result (written|dropped|failed).",
+	}, []string{"table", "result"})
+
+	// ReconcileMismatches 是最近一次对账发现的不一致数量，按检查项区分。
+	ReconcileMismatches = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "reconcile_mismatches",
+		Help: "Number of data consistency mismatches found by the latest reconcile run.",
+	}, []string{"check"})
+
+	// ReconcileDuration 统计一次完整对账耗时。
+	ReconcileDuration = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name:    "reconcile_duration_seconds",
+		Help:    "Duration of one reconcile run in seconds.",
+		Buckets: []float64{0.1, 0.5, 1, 5, 30, 120, 600},
+	})
+
+	// RateLimitRejectedTotal 统计限流拒绝数。
+	RateLimitRejectedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "ratelimit_rejected_total",
+		Help: "Total requests rejected by rate limiter.",
+	}, []string{"dimension"})
+
+	// CircuitBreakerState 暴露熔断器状态：0=closed 1=half-open 2=open。
+	CircuitBreakerState = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "circuitbreaker_state",
+		Help: "Circuit breaker state (0=closed, 1=half-open, 2=open).",
+	}, []string{"target"})
+
+	// RiskEventsTotal 统计风控事件。
+	RiskEventsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "risk_events_total",
+		Help: "Total risk events by type.",
+	}, []string{"type"})
+)

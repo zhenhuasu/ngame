@@ -9,12 +9,13 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/social/model"
+	"ngame/pkg/mysql"
 )
 
 // GetFriendRequestByPair 查询指定方向的历史申请；不存在返回 (nil, nil)。
 func (r *Repository) GetFriendRequestByPair(ctx context.Context, from, to int64) (*model.FriendRequest, error) {
 	var row model.FriendRequest
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("from_player_id = ? AND to_player_id = ?", from, to).
 		Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -29,7 +30,7 @@ func (r *Repository) GetFriendRequestByPair(ctx context.Context, from, to int64)
 // GetFriendRequest 按 ID 查询好友申请。
 func (r *Repository) GetFriendRequest(ctx context.Context, id int64) (*model.FriendRequest, error) {
 	var row model.FriendRequest
-	err := r.db.WithContext(ctx).Where("id = ?", id).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("id = ?", id).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -87,7 +88,7 @@ func (r *Repository) ListFriendRequests(ctx context.Context, playerID int64, dir
 // AreFriends 判断两个玩家是否已是好友。
 func (r *Repository) AreFriends(ctx context.Context, a, b int64) (bool, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&model.FriendRelation{}).
+	err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.FriendRelation{}).
 		Where("player_id = ? AND friend_id = ?", a, b).Count(&count).Error
 	return count > 0, err
 }
@@ -126,14 +127,14 @@ func (r *Repository) ListFriendRelations(ctx context.Context, playerID int64, li
 // CountFriends 返回好友数量，用于检查好友上限。
 func (r *Repository) CountFriends(ctx context.Context, playerID int64) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&model.FriendRelation{}).Where("player_id = ?", playerID).Count(&count).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.FriendRelation{}).Where("player_id = ?", playerID).Count(&count).Error
 	return count, err
 }
 
 // IsBlacklisted 判断 owner 是否已拉黑 target。
 func (r *Repository) IsBlacklisted(ctx context.Context, owner, target int64) (bool, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&model.FriendBlacklist{}).
+	err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.FriendBlacklist{}).
 		Where("player_id = ? AND blocked_player_id = ?", owner, target).Count(&count).Error
 	return count > 0, err
 }
@@ -179,7 +180,7 @@ func (r *Repository) ListBlacklist(ctx context.Context, playerID int64, limit in
 // GetFriendGiftByDaily 查询当日双方赠礼记录；不存在返回 (nil, nil)。
 func (r *Repository) GetFriendGiftByDaily(ctx context.Context, from, to int64, date string) (*model.FriendGift, error) {
 	var row model.FriendGift
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("from_player_id = ? AND to_player_id = ? AND gift_date = ?", from, to, date).
 		Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -207,7 +208,7 @@ func (r *Repository) CreateFriendGift(ctx context.Context, row *model.FriendGift
 // GetFriendGift 按 ID 查询赠礼。
 func (r *Repository) GetFriendGift(ctx context.Context, id int64) (*model.FriendGift, error) {
 	var row model.FriendGift
-	err := r.db.WithContext(ctx).Where("id = ?", id).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("id = ?", id).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -226,7 +227,7 @@ func (r *Repository) UpdateFriendGiftStatus(ctx context.Context, id int64, statu
 // CountFriendGiftsBySenderDate 统计玩家作为赠送方在某日的赠礼次数（任意状态都占配额，防止刷接口）。
 func (r *Repository) CountFriendGiftsBySenderDate(ctx context.Context, playerID int64, date string) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&model.FriendGift{}).
+	err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.FriendGift{}).
 		Where("from_player_id = ? AND gift_date = ?", playerID, date).Count(&count).Error
 	return count, err
 }
@@ -234,7 +235,7 @@ func (r *Repository) CountFriendGiftsBySenderDate(ctx context.Context, playerID 
 // CountFriendGiftsByReceiverDate 统计玩家作为接收方在某日收到的赠礼次数（排除 failed 以便重试）。
 func (r *Repository) CountFriendGiftsByReceiverDate(ctx context.Context, playerID int64, date string) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&model.FriendGift{}).
+	err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.FriendGift{}).
 		Where("to_player_id = ? AND gift_date = ? AND status <> ?", playerID, date, "failed").Count(&count).Error
 	return count, err
 }
@@ -264,7 +265,7 @@ func (r *Repository) ListFriendGifts(ctx context.Context, playerID int64, receiv
 // CountFriendRequestsBySenderSince 统计发送方在指定时间之后创建/重发的好友申请数，用于每日申请限额。
 func (r *Repository) CountFriendRequestsBySenderSince(ctx context.Context, fromPlayerID int64, since time.Time) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&model.FriendRequest{}).
+	err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.FriendRequest{}).
 		Where("from_player_id = ? AND updated_at >= ?", fromPlayerID, since).Count(&count).Error
 	return count, err
 }

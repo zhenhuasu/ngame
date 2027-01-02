@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/player/model"
+	"ngame/pkg/mysql"
 )
 
 // Repository 封装玩家与进度的数据操作。
@@ -33,7 +34,7 @@ func (r *Repository) AutoMigrate() error {
 // GetPlayer 查询玩家资料。未找到返回 (nil, nil)。
 func (r *Repository) GetPlayer(ctx context.Context, id int64) (*model.Player, error) {
 	var p model.Player
-	err := r.db.WithContext(ctx).Where("id = ?", id).First(&p).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("id = ?", id).First(&p).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -108,7 +109,7 @@ func (r *Repository) AddRewardIdempotent(ctx context.Context, id, gold, diamond,
 // GetProgress 查询某个玩家在某个关卡的进度。未找到返回 (nil, nil)。
 func (r *Repository) GetProgress(ctx context.Context, playerID int64, stageID int32) (*model.StageProgress, error) {
 	var p model.StageProgress
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND stage_id = ?", playerID, stageID).
 		First(&p).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -133,7 +134,7 @@ func (r *Repository) UpdateProgress(ctx context.Context, p *model.StageProgress)
 // ListProgress 返回玩家全部关卡进度。
 func (r *Repository) ListProgress(ctx context.Context, playerID int64) ([]model.StageProgress, error) {
 	var rows []model.StageProgress
-	err := r.db.WithContext(ctx).Where("player_id = ?", playerID).
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("player_id = ?", playerID).
 		Order("stage_id ASC").Find(&rows).Error
 	return rows, err
 }
@@ -141,7 +142,7 @@ func (r *Repository) ListProgress(ctx context.Context, playerID int64) ([]model.
 // ListRewardClaims 返回玩家全部关卡奖励领取记录。
 func (r *Repository) ListRewardClaims(ctx context.Context, playerID int64) ([]model.StageRewardClaim, error) {
 	var rows []model.StageRewardClaim
-	err := r.db.WithContext(ctx).Where("player_id = ?", playerID).
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("player_id = ?", playerID).
 		Order("stage_id ASC, claim_type ASC").Find(&rows).Error
 	return rows, err
 }

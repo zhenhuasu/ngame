@@ -9,6 +9,7 @@ import (
 	"context"
 	"flag"
 	"log"
+	"time"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -114,15 +115,19 @@ func main() {
 		logger.Fatal("subscribe arena.challenge_settled", zap.Error(err))
 	}
 
-	// 后台赛季结算与失败奖励重试。
-	go svc.RunSettlement(ctx)
+	// 后台赛季结算与失败奖励重试：交由 WorkerGroup 统一取消与等待，退出时不会截断在途事务。
+	settleInterval := time.Duration(cfg.Arena.SettlementIntervalSeconds) * time.Second
+	if settleInterval <= 0 {
+		settleInterval = 5 * time.Second
+	}
+	rt.Workers.Every("arena-settlement", settleInterval, true, svc.SettleDueOnce)
 
 	logger.Info("arena service initialized",
 		zap.Int("settlement_interval_seconds", cfg.Arena.SettlementIntervalSeconds))
 
 	if err := node.ServeGRPC("arena", func(s *grpc.Server) {
 		arenav1.RegisterArenaServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

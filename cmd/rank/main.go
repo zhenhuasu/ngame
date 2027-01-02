@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"log"
+	"time"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -102,11 +103,15 @@ func main() {
 	}
 
 	// 后台结算循环：按周期刷新赛季缓存并扫描到期赛季，多副本通过分布式锁选主。
-	go svc.RunSettlement(ctx)
+	settleInterval := time.Duration(cfg.Rank.SettlementIntervalSeconds) * time.Second
+	if settleInterval <= 0 {
+		settleInterval = 5 * time.Second
+	}
+	rt.Workers.Every("rank-settlement", settleInterval, true, svc.SettleOnce)
 
 	if err := node.ServeGRPC("rank", func(s *grpc.Server) {
 		rankv1.RegisterRankServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

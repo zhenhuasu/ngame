@@ -60,7 +60,7 @@ func main() {
 
 	if err := node.ServeGRPC("wallet", func(s *grpc.Server) {
 		walletv1.RegisterWalletServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

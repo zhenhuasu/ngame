@@ -20,6 +20,7 @@ import (
 	"ngame/pkg/auth"
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/metrics"
 )
 
@@ -29,8 +30,6 @@ const (
 	// defaultLocalTTL/defaultRedisTTL 是未配置时的默认缓存时长。
 	defaultLocalTTL = 5 * time.Second
 	defaultRedisTTL = 30 * time.Second
-	// accountTimeout 限制单次会话回源耗时，防止 account 抖动拖慢网关。
-	accountTimeout = 2 * time.Second
 )
 
 var (
@@ -142,8 +141,7 @@ func (v *Validator) load(ctx context.Context, playerID int64) (sessionState, boo
 			return state, false, err
 		}
 	}
-	callCtx, cancel := context.WithTimeout(ctx, accountTimeout)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierFast)
 	info, err := v.account.GetSession(callCtx, &accountv1.GetSessionRequest{PlayerId: playerID})
 	if err != nil {
 		// 下游故障（含超时/熔断）视为元数据不可用，由调用方 fail-open 并打点。

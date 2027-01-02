@@ -2,22 +2,19 @@ package service
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	configv1 "ngame/api/gen/go/config/v1"
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/inventory/repo"
+	"ngame/internal/testkit"
 )
 
 // fakeTowerWallet 模拟 wallet 扣款：按币种维护余额并按 biz_id 幂等去重。
@@ -94,12 +91,7 @@ type inventoryFixture struct {
 // newInventoryFixture 用 SQLite 与假下游组装 inventory 服务。
 func newInventoryFixture(t *testing.T, cfg *fakeInventoryConfig) *inventoryFixture {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "inv.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "inv.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)

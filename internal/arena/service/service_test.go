@@ -5,19 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	adminv1 "ngame/api/gen/go/admin/v1"
 	arenav1 "ngame/api/gen/go/arena/v1"
@@ -29,6 +24,7 @@ import (
 	"ngame/engine"
 	"ngame/internal/arena/model"
 	"ngame/internal/arena/repo"
+	"ngame/internal/testkit"
 	"ngame/pkg/broker"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
@@ -214,81 +210,6 @@ func (f *fakeBroker) Close() {}
 var _ broker.Broker = (*fakeBroker)(nil)
 
 // fakeRedis 实现限流/锁/排行所需的最小 Redis 命令集：分布式锁 SetNX+Eval 与 ZAdd。
-type fakeRedis struct {
-	redis.UniversalClient
-	mu    sync.Mutex
-	kv    map[string]string
-	zsets map[string]map[string]float64
-	fail  bool
-}
-
-func newFakeRedis() *fakeRedis {
-	return &fakeRedis{kv: map[string]string{}, zsets: map[string]map[string]float64{}}
-}
-
-func (f *fakeRedis) SetNX(ctx context.Context, key string, value interface{}, expiration time.Duration) *redis.BoolCmd {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	cmd := redis.NewBoolCmd(ctx)
-	if f.fail {
-		cmd.SetErr(errors.New("redis boom"))
-		return cmd
-	}
-	if _, ok := f.kv[key]; ok {
-		cmd.SetVal(false)
-		return cmd
-	}
-	f.kv[key] = fmt.Sprint(value)
-	cmd.SetVal(true)
-	return cmd
-}
-
-func (f *fakeRedis) EvalSha(ctx context.Context, _ string, _ []string, _ ...interface{}) *redis.Cmd {
-	cmd := redis.NewCmd(ctx)
-	cmd.SetErr(redis.ErrNoScript)
-	return cmd
-}
-
-func (f *fakeRedis) Eval(ctx context.Context, _ string, keys []string, _ ...interface{}) *redis.Cmd {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	cmd := redis.NewCmd(ctx)
-	if len(keys) == 0 {
-		cmd.SetVal(int64(0))
-		return cmd
-	}
-	if _, ok := f.kv[keys[0]]; ok {
-		delete(f.kv, keys[0])
-		cmd.SetVal(int64(1))
-		return cmd
-	}
-	cmd.SetVal(int64(0))
-	return cmd
-}
-
-func (f *fakeRedis) ZAdd(ctx context.Context, key string, members ...redis.Z) *redis.IntCmd {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	cmd := redis.NewIntCmd(ctx)
-	if f.fail {
-		cmd.SetErr(errors.New("redis boom"))
-		return cmd
-	}
-	if f.zsets[key] == nil {
-		f.zsets[key] = map[string]float64{}
-	}
-	var added int64
-	for _, m := range members {
-		member := fmt.Sprint(m.Member)
-		if _, ok := f.zsets[key][member]; !ok {
-			added++
-		}
-		f.zsets[key][member] = m.Score
-	}
-	cmd.SetVal(added)
-	return cmd
-}
-
 // ===== 测试环境 =====
 
 // testDeps 聚合 arena 服务单测所需的内存 DB、替身客户端与固定时钟。
@@ -302,10 +223,9 @@ type testDeps struct {
 	battle *fakeBattle
 	admin  *fakeAdmin
 	mq     *fakeBroker
-	rdb    *fakeRedis
+	rdb    *testkit.FakeRedis
 
-	nowMu sync.Mutex
-	fixed time.Time
+	clock *testkit.Clock
 }
 
 // newTestDeps 构造使用 sqlite 临时文件与默认配置的测试环境。
@@ -317,12 +237,7 @@ func newTestDeps(t *testing.T) *testDeps {
 // newTestDepsWithConfig 允许测试覆盖竞技场配置（如反作弊阈值与每日次数）。
 func newTestDepsWithConfig(t *testing.T, cfg config.ArenaConfig) *testDeps {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "arena.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "arena.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("auto migrate: %v", err)
@@ -340,24 +255,18 @@ func newTestDepsWithConfig(t *testing.T, cfg config.ArenaConfig) *testDeps {
 		battle: &fakeBattle{},
 		admin:  &fakeAdmin{perms: map[int64]map[string]bool{}},
 		mq:     &fakeBroker{},
-		rdb:    newFakeRedis(),
+		rdb:    testkit.NewFakeRedis(),
 	}
-	d.fixed = time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	d.clock = testkit.NewClock(time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC))
 	d.svc = New(r, d.rdb, idgen.NewSnowflake(1), d.wallet, d.config, d.battle, d.player,
 		d.inv, d.admin, d.mq, cfg, zap.NewNop())
-	d.svc.now = func() time.Time {
-		d.nowMu.Lock()
-		defer d.nowMu.Unlock()
-		return d.fixed
-	}
+	d.svc.now = d.clock.Now
 	return d
 }
 
 // advance 推进测试时钟，用于验证每日次数、每日防守上限与赛季到期。
 func (d *testDeps) advance(delta time.Duration) {
-	d.nowMu.Lock()
-	defer d.nowMu.Unlock()
-	d.fixed = d.fixed.Add(delta)
+	d.clock.Advance(delta)
 }
 
 // seedTowers 为玩家写入库存防御塔。
@@ -622,8 +531,12 @@ func TestSettleChallengeRatingsIdempotencyAndRisk(t *testing.T) {
 	if b == nil || b.Rating != 1000 || b.DefenseLosses != 1 || b.Losses != 0 {
 		t.Fatalf("defender rating after loss unexpected: %+v", b)
 	}
-	if got := d.rdb.zsets[leaderboardKey(season.SeasonId)]["1001"]; got != 1020 {
-		t.Fatalf("leaderboard attacker score want 1020 got %v", got)
+	// 排名直接以 DB 为权威，不再维护只写不读的 Redis ZSet。
+	d.rdb.Mu.Lock()
+	zsetCount := len(d.rdb.ZSets)
+	d.rdb.Mu.Unlock()
+	if zsetCount != 0 {
+		t.Fatalf("unexpected arena leaderboard zset writes: %d", zsetCount)
 	}
 	settled, _ := d.repo.GetChallenge(ctx, r1.GetChallengeId())
 	if settled.Status != model.ChallengeStatusSettled || !settled.AttackerWon || settled.AttackerRatingDelta != 20 {
@@ -1020,7 +933,7 @@ func TestSeasonSettleLockBusy(t *testing.T) {
 	season := d.createSeason(t, d.activeSeasonReq("S-lock", 10))
 	d.advance(2 * time.Hour)
 	// 预置锁 key 模拟其它实例持锁。
-	d.rdb.kv[fmt.Sprintf("lock:arena:season_settle:%d", season.SeasonId)] = "other-instance"
+	d.rdb.KV[fmt.Sprintf("lock:arena:season_settle:%d", season.SeasonId)] = "other-instance"
 	if _, err := d.svc.AdminSettleSeason(ctx, &arenav1.AdminSettleSeasonRequest{
 		SeasonId: season.SeasonId, OperatorId: 6001, Operator: "writer",
 	}); status.Code(err) != codes.Aborted {

@@ -18,6 +18,7 @@
 - 阶段三批次 C：账号登录失败锁定与管理员解锁、客户端版本强更（`client_version` 配置 + 网关中间件 + `42600`）、功能开关（`feature_flag` 配置 + Region/白名单/百分比灰度 + 本地/Redis 短缓存）
 - 阶段三批次 D：社交服务 `social`（独立 gRPC 9112 / metrics 9214）：好友与黑名单、体力互赠（wallet 第三币种 `stamina`）、公会与每日捐献、助战解析（配置化助战白名单/等级上限/每日次数）、聊天短轮询与敏感词/禁言/举报治理、公会/世界 Boss（服务端校验战斗结果累计伤害、Redis Lua 同步 HP/排行、分布式锁幂等结算）；网关功能开关 `social.friend/guild/chat/assist/boss` 与 `/api/v1/friends|guilds|chat|bosses|admin/social` 路由，非核心链路异常降级
 - 阶段三 5.2：异步竞技场服务 `arena`（独立 gRPC 9114 / metrics 9216）：真实阵容攻防（引擎 `ModeArena`/`ActionDeploy`，进攻方军费部署兵种与技能、防守塔自动攻击并被摧毁、超时守方胜）、防守阵容版本化快照（塔等级以 inventory 真实库存为准）、有效配置锁定进 battle 并强制完整重放、`arena.challenge_settled` 异步幂等结算积分/战报/排行、赛季设置默认积分（胜 +20 / 负 -10 保底 0、防守成功 +5 每日上限 50）与赛季结算发奖、异常胜率/短时击破风控；网关 `arena.pvp` 功能开关与 `/api/v1/arena/*`、管理端 `/api/v1/admin/arena/seasons*`（`ops:read/ops:write` 与二次鉴权/审计）
+- 架构优化（批次 1、2 已落地，详见 `doc/optimization-plan.md`）：outbox 两阶段 relay 与 `auto_migrate` 默认关闭；后台任务统一生命周期、优雅退出与 metrics 端口 `/readyz`；gateway proto 响应 descriptor 直接编码；竞技场排名 SQL/复合索引优化并移除只写不读的 Redis ZSet；Redis/MySQL 连接池与 RPC 超时分级可配；`mysql.Primary` 强一致读规范；`pkg/metrics` 按域拆分；arena/social Redis store 下沉；`internal/testkit`、benchmark 与 buf/CI 门禁
 - 可复用基础库：`pkg/`（app/config/log/mysql/redis/natsx/kafka/broker/clickhouse/grpcx/httpx/registry/lock/idgen/auth/errcode/metrics/tracing/ratelimit/circuitbreaker/risk/event/cache/outbox/maintenance）
 
 ## 服务与端口
@@ -78,6 +79,7 @@ make up-middleware
 
 > `mysql.auto_migrate` 未配置时默认 `false`（启动不执行任何 DDL）；`configs/local/*.yaml` 显式开启 `true` 便于本地首次启动自动建表，`configs/prod/*.yaml` 显式关闭。
 > 线上/pre 环境的 schema 唯一真源是 `deploy/sql/schema/*.sql`（存量升级按序执行 `deploy/sql/migrations/*.sql`），model 与 schema 的列漂移由 `pkg/schemadrift` 单测拦截。
+> 连接池与超时均为可选配置（0/缺省回落默认值）：Redis 支持 `redis.pool_size`、`min_idle_conns`、`dial_timeout_ms`、`read_timeout_ms`、`write_timeout_ms`；下游 gRPC 支持 `rpc.default_timeout_ms`、`fast_timeout_ms`、`normal_timeout_ms`、`heavy_timeout_ms` 与按完整方法名覆盖的 `rpc.method_timeouts_ms`（默认 5s/1s/3s/5s）；MySQL 支持 `conn_max_idle_time_seconds` 等连接池项。强一致读使用 `mysql.Primary`；超时预算、后台任务指标与 metrics 端口 `/readyz` 说明见 `doc/optimization-plan.md` 与 `doc/observability.md`。
 
 每条命令一个终端（本地依赖默认指向 127.0.0.1）：
 
@@ -169,7 +171,7 @@ make smoke    # 或 go run ./cmd/smoke -gateway http://127.0.0.1:8080
 2. 客户端用 `engine.Run(seed, config, actions)` 本地模拟，实时渲染。
 3. `POST /api/v1/battle/settle`：上报操作序列与声称结果；服务端按当前校验模式（`full` / `sample` / `rule`）重放比对或做规则不变量校验，失败则记录风控事件。
 4. 校验通过后通过 outbox/broker 发布 `battle.settled`，player/rank 异步消费，Boss 挑战结算事件同时由 social 按服务端校验结果计算伤害并幂等累计；并发布 `battle.recorded` 供 analytics 写入 ClickHouse；校验失败则拒绝并留痕。
-5. 竞技场：`POST /api/v1/arena/challenges` 由 arena 生成有效配置（赛季关卡配置 + 对手防守快照 + Arena 参数）并经 `battle.StartArena` 锁定；客户端同样用 `engine.Run` 模拟后经 `POST /api/v1/battle/settle` 上报，battle 强制完整重放，只发布 `arena.challenge_settled`（不发布普通 `battle.settled`）；arena 消费后更新挑战、战报、积分（胜 +20 / 负 -10 保底 0、防守 +5 每日上限 50）与 Redis ZSet，校验失败事件则把挑战收敛为 `failed`。
+5. 竞技场：`POST /api/v1/arena/challenges` 由 arena 生成有效配置（赛季关卡配置 + 对手防守快照 + Arena 参数）并经 `battle.StartArena` 锁定；客户端同样用 `engine.Run` 模拟后经 `POST /api/v1/battle/settle` 上报，battle 强制完整重放，只发布 `arena.challenge_settled`（不发布普通 `battle.settled`）；arena 消费后更新挑战、战报、积分（胜 +20 / 负 -10 保底 0、防守 +5 每日上限 50）；排行榜与自身名次直接查询 `arena_player_rating`（不再维护 Redis ZSet），校验失败事件则把挑战收敛为 `failed`。
 6. 充值：创建订单 → Mock 支付/渠道回调 → 发布 `payment.succeeded` → mail 消费发到账邮件 → 玩家领取后 player 加金币、inventory 加道具。
 
 ## 测试
@@ -178,10 +180,21 @@ make smoke    # 或 go run ./cmd/smoke -gateway http://127.0.0.1:8080
 make build
 make test     # 含 engine 确定性单测、verify 规则单测、熔断/风控/支付渠道等单测
 make vet
-make proto    # 重新生成 protobuf 代码
+make proto           # 用固定版本 buf/插件重新生成 protobuf 代码（make tools 安装到 bin/）
+make proto-breaking  # 校验 proto 只增不改（对比 origin/main）
+make proto-check     # 校验 api/gen/go 生成物与 proto 源一致
+make validate-configs # 校验 configs/ 与 deploy/ 下全部 YAML/JSON 语法
 
 # schema 单一真源 drift 检查：model 列集合必须与 deploy/sql/schema/*.sql 完全一致
 go test ./pkg/schemadrift -count=1
+
+# 全量测试、竞态测试与 engine 独立 module 测试（CI 见 .github/workflows/ci.yml）
+go test ./... -count=1
+go test -race -count=1 ./pkg/app/... ./pkg/outbox/... ./pkg/grpcx/... ./pkg/redis/... ./pkg/mysql/... ./internal/gateway/... ./internal/arena/... ./internal/social/... ./internal/battle/...
+cd engine && go test ./... -count=1
+
+# 响应序列化 benchmark 基线（social / arena / admin fast vs legacy）
+go test ./pkg/httpx -run '^$' -bench '^BenchmarkProtoToMap$' -benchmem
 ```
 
 ## 文档
@@ -189,11 +202,11 @@ go test ./pkg/schemadrift -count=1
 - `doc/architecture.md`：总体架构、服务拆分、通信与部署
 - `doc/battle.md`：客户端模拟 + 服务端校验协议与确定性约束
 - `doc/data-model.md`：MySQL 表、Redis key、NATS 事件、gRPC 接口
-- `doc/observability.md`：指标清单、链路追踪埋点、Prometheus/Tempo/Grafana 与 K8s 监控
+- `doc/observability.md`：指标清单、`/readyz` 与后台任务健康、序列化性能基线、链路追踪埋点、Prometheus/Tempo/Grafana 与 K8s 监控
 - `doc/stability.md`：两级限流、熔断状态机、异步容错与故障演练
 - `doc/risk.md`：抽样降级模式、动态配置、规则校验与风控事件
 - `doc/services.md`：inventory / mail / payment / shop / wallet / presence / account / admin / social / arena 接口、状态机、幂等、阶段一玩法扩展、GM 后台/审计、批次 C 账号安全/版本治理、批次 D 社交与 5.2 异步竞技场
 - `doc/feature-roadmap.md`：阶段一可玩闭环（P0）实施与验收标记、后续阶段规划
 - `doc/roadmap.md`：里程碑、阶段三/四已完成/未完成项与验收标准
-- `doc/optimization-plan.md`：整体架构可靠性、性能、代码质量与可读性、代码包组织、重复代码合并的优化方案与分阶段验收（第一批含 outbox 两阶段改造与 `auto_migrate` 默认关闭）
+- `doc/optimization-plan.md`：整体架构可靠性、性能、代码质量与可读性、代码包组织、重复代码合并的优化方案与分阶段验收（含批次 1、2 实施记录、benchmark/超时预算/连接池基线）
 - `deploy/vitess/README.md`：Vitess 分片、vschema、SQL schema 与存量迁移说明

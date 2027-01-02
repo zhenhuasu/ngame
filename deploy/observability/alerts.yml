@@ -428,3 +428,22 @@ groups:
         annotations:
           summary: "竞技场挑战开局被拒速率异常"
           description: "result={{ $labels.result }} 超过 20/s，可能为每日次数耗尽、赛季不可用或客户端异常重试。"
+  - name: ngame-workers
+    rules:
+      - alert: NgameWorkerNotRunning
+        expr: min by (worker) (app_worker_running) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "后台任务已退出"
+          description: "worker={{ $labels.worker }} 运行标记为 0，后台结算/补偿/清理循环可能已失效，实例 /readyz 返回 503。"
+
+      - alert: NgameWorkerConsecutiveFailures
+        expr: max by (worker) (app_worker_consecutive_failures) >= 3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "后台任务连续失败"
+          description: "worker={{ $labels.worker }} 连续失败 {{ $value }} 轮，请检查对应下游依赖与任务日志。"

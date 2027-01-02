@@ -63,7 +63,7 @@ func main() {
 
 	if err := node.ServeGRPC("account", func(s *grpc.Server) {
 		accountv1.RegisterAccountServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

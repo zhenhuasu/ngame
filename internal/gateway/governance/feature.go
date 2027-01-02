@@ -147,8 +147,7 @@ func (g *Governor) loadFeatureFlags(ctx context.Context) ([]flagData, error) {
 	if g.config == nil {
 		return nil, errConfigUnavailable
 	}
-	callCtx, cancel := rpcContext(ctx)
-	defer cancel()
+	callCtx := rpcContext(ctx)
 	reply, err := g.config.ListFeatureFlags(callCtx, &configv1.ListFeatureFlagsRequest{})
 	if err != nil {
 		return nil, err

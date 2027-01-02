@@ -97,7 +97,7 @@ func main() {
 
 	if err := node.ServeGRPC("inventory", func(s *grpc.Server) {
 		inventoryv1.RegisterInventoryServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

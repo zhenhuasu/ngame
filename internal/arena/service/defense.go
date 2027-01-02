@@ -14,8 +14,8 @@ import (
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	"ngame/engine"
 	"ngame/internal/arena/model"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
-	"ngame/pkg/lock"
 	"ngame/pkg/metrics"
 )
 
@@ -160,17 +160,14 @@ func (s *Service) SaveDefense(ctx context.Context, req *arenav1.SaveDefenseReque
 		CreatedAt: s.now(),
 	}
 	// 同一玩家并发保存时用分布式锁串行计算版本号，DB 唯一键作为最终兜底。
-	if s.rdb != nil {
-		key := fmt.Sprintf("lock:arena:defense:%d:%d", season.SeasonID, req.GetPlayerId())
-		release, ok, lerr := lock.Acquire(ctx, s.rdb, key, 5*time.Second)
-		if lerr != nil {
-			return nil, status.Error(codes.Unavailable, "acquire defense lock failed")
-		}
-		if !ok {
-			return nil, status.Error(codes.Aborted, "defense save in progress")
-		}
-		defer release()
+	release, ok, lerr := s.store.AcquireDefenseLock(ctx, season.SeasonID, req.GetPlayerId(), 5*time.Second)
+	if lerr != nil {
+		return nil, status.Error(codes.Unavailable, "acquire defense lock failed")
 	}
+	if !ok {
+		return nil, status.Error(codes.Aborted, "defense save in progress")
+	}
+	defer release()
 	if err := s.repo.SaveDefense(ctx, row); err != nil {
 		metrics.ArenaDefenseTotal.WithLabelValues("failed").Inc()
 		return nil, errs.Internal(ctx, s.logger, "save defense failed", err)
@@ -184,8 +181,7 @@ func (s *Service) ownedTowerLevels(ctx context.Context, playerID int64) (map[int
 	if s.inventory == nil {
 		return nil, status.Error(codes.Unavailable, "inventory service unavailable")
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	reply, err := s.inventory.GetTowers(callCtx, &inventoryv1.GetTowersRequest{PlayerId: playerID})
 	if err != nil {
 		metrics.ArenaDependencyDegradedTotal.WithLabelValues("inventory").Inc()

@@ -1,0 +1,11 @@
+# buf 代码生成配置：插件与 buf 版本在 Makefile 中通过固定版本安装（make tools）。
+version: v2
+plugins:
+  - local: protoc-gen-go
+    out: api/gen/go
+    opt:
+      - paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: api/gen/go
+    opt:
+      - paths=source_relative

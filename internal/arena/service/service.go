@@ -4,7 +4,7 @@
 //   - 防守方在赛季内保存版本化防守快照，塔等级以 inventory 真实数据为准；
 //   - 挑战开局由 arena 生成完整有效的 engine.Config（Mode=arena，含防守快照），
 //     锁定进 battle 战斗态，结算时 battle 强制完整重放并发布 arena.challenge_settled；
-//   - arena 消费该事件（durable consumer、DB 唯一键幂等）更新积分、战报与 Redis ZSet；
+//   - arena 消费该事件（durable consumer、DB 唯一键幂等）更新积分与战报，排名直接查询 DB；
 //   - 赛季结算由分布式锁选主，奖励先落幂等记录再调用 wallet/player/inventory 发奖。
 package service
 
@@ -32,9 +32,11 @@ import (
 	"ngame/engine"
 	"ngame/internal/arena/model"
 	"ngame/internal/arena/repo"
+	arenastore "ngame/internal/arena/store"
 	"ngame/pkg/broker"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 	"ngame/pkg/metrics"
@@ -46,7 +48,7 @@ type Service struct {
 	arenav1.UnimplementedArenaServer
 
 	repo      *repo.Repository
-	rdb       redis.UniversalClient
+	store     *arenastore.Store
 	ids       *idgen.Snowflake
 	wallet    walletv1.WalletClient
 	configCli configv1.ConfigClient
@@ -85,7 +87,7 @@ func New(
 	}
 	return &Service{
 		repo:      r,
-		rdb:       rdb,
+		store:     arenastore.New(rdb),
 		ids:       ids,
 		wallet:    wallet,
 		configCli: configCli,
@@ -255,44 +257,12 @@ func (s *Service) ratingRank(ctx context.Context, row *model.PlayerRating) (int3
 	return int32(higher) + 1, nil
 }
 
-// leaderboardKey 返回赛季积分 ZSet 的 Redis key。
-func leaderboardKey(seasonID int64) string {
-	return fmt.Sprintf("arena:season:%d:rank", seasonID)
-}
-
-// updateLeaderboard 将玩家最新积分同步到 Redis ZSet（失败仅告警，不阻断结算，DB 为权威）。
-func (s *Service) updateLeaderboard(ctx context.Context, seasonID int64, ratings ...*model.PlayerRating) {
-	if s.rdb == nil {
-		return
-	}
-	members := make([]redis.Z, 0, len(ratings))
-	for _, r := range ratings {
-		if r == nil || r.SeasonID != seasonID {
-			continue
-		}
-		members = append(members, redis.Z{
-			Score:  float64(r.Rating),
-			Member: strconv.FormatInt(r.PlayerID, 10),
-		})
-	}
-	if len(members) == 0 {
-		return
-	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	if err := s.rdb.ZAdd(callCtx, leaderboardKey(seasonID), members...).Err(); err != nil {
-		metrics.ArenaDependencyDegradedTotal.WithLabelValues("redis").Inc()
-		s.logger.Warn("update arena leaderboard failed", zap.Int64("season_id", seasonID), zap.Error(err))
-	}
-}
-
 // stageConfig 从 config 服务读取指定关卡最新配置；失败返回 gRPC 状态错误。
 func (s *Service) stageConfig(ctx context.Context, stageID int32) (*engine.Config, int32, error) {
 	if s.configCli == nil {
 		return nil, 0, status.Error(codes.Unavailable, "config service unavailable")
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	reply, err := s.configCli.GetStage(callCtx, &configv1.GetStageRequest{StageId: stageID})
 	if err != nil {
 		if st, ok := status.FromError(err); ok && st.Code() == codes.NotFound {

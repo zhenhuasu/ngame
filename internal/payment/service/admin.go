@@ -17,6 +17,7 @@ import (
 	"ngame/internal/payment/channel"
 	"ngame/internal/payment/model"
 	"ngame/internal/payment/repo"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 )
 
@@ -198,7 +199,7 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *paymentv1.AdminRefu
 			_ = s.repo.FailRefund(ctx, refund, errMsg, true)
 			return nil, status.Error(codes.Unavailable, errMsg)
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, werr := s.wallet.Refund(callCtx, &walletv1.RefundRequest{
 			PlayerId:        refund.PlayerID,
 			Currency:        "gold",
@@ -207,7 +208,6 @@ func (s *Service) AdminRefundOrder(ctx context.Context, req *paymentv1.AdminRefu
 			RefundBizId:     "payment:" + orderID,
 			Amount:          refund.Gold,
 		})
-		cancel()
 		if werr != nil {
 			_ = s.repo.FailRefund(ctx, refund, werr.Error(), true)
 			if st, ok := status.FromError(werr); ok {

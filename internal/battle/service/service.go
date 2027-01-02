@@ -37,6 +37,7 @@ import (
 	"ngame/pkg/cache"
 	"ngame/pkg/config"
 	"ngame/pkg/event"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/idgen"
 	"ngame/pkg/lock"
@@ -171,11 +172,10 @@ func (s *Service) Start(ctx context.Context, req *battlev1.StartRequest) (*battl
 				zap.Int64("player_id", req.GetPlayerId()),
 				zap.Int64("assist_player_id", req.GetAssistPlayerId()))
 		} else {
-			assistCtx, assistCancel := context.WithTimeout(ctx, 2*time.Second)
+			assistCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			assist, err := s.socialCli.ResolveAssist(assistCtx, &socialv1.ResolveAssistRequest{
 				PlayerId: req.GetPlayerId(), OwnerPlayerId: req.GetAssistPlayerId(), StageId: req.GetStageId(),
 			})
-			assistCancel()
 			if err != nil {
 				if st, ok := status.FromError(err); ok && st.Code() == codes.Unavailable {
 					s.logger.Warn("resolve assist degraded, fallback to no bonus",
@@ -328,8 +328,7 @@ func (s *Service) checkUnlock(ctx context.Context, playerID int64, stageID int32
 	if s.player == nil {
 		return true, nil
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	reply, err := s.player.CheckStageUnlock(callCtx, &playerv1.CheckStageUnlockRequest{
 		PlayerId: playerID,
 		StageId:  stageID,
@@ -346,8 +345,7 @@ func (s *Service) loadTowerLevels(ctx context.Context, playerID int64) map[int32
 	if s.inventory == nil {
 		return nil
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	reply, err := s.inventory.GetTowers(callCtx, &inventoryv1.GetTowersRequest{PlayerId: playerID})
 	if err != nil {
 		s.logger.Warn("load player towers failed, fallback to base config",
@@ -386,8 +384,7 @@ func (s *Service) loadTowerGrowths(ctx context.Context) ([]engine.TowerGrowth, e
 		}
 		s.growthCache.Delete("all")
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	reply, err := s.configCli.GetTowerLevels(callCtx, &configv1.GetTowerLevelsRequest{})
 	if err != nil {
 		return nil, err
@@ -693,8 +690,7 @@ func (s *Service) getStageConfig(ctx context.Context, stageID, version int32) (*
 		}
 		s.cfgCache.Delete(key)
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	reply, err := s.configCli.GetStage(callCtx, &configv1.GetStageRequest{
 		StageId: stageID,
 		Version: version,

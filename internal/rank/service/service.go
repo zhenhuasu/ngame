@@ -62,6 +62,11 @@ type Service struct {
 	mu      sync.RWMutex
 	seasons map[int64]*model.Season
 
+	// settleMu 串行化后台结算轮次，并保护 lastSeasonRefresh；
+	// 防止手动触发与周期任务同时刷新赛季缓存或重复执行同一轮。
+	settleMu          sync.Mutex
+	lastSeasonRefresh time.Time
+
 	// now 允许单测注入固定时钟，验证当前赛季切换与到期结算；线上始终为 time.Now。
 	now func() time.Time
 }

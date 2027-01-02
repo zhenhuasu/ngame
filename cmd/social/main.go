@@ -125,22 +125,11 @@ func main() {
 	if interval <= 0 {
 		interval = 5 * time.Second
 	}
-	go func() {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				svc.RunBossSettlementOnce(ctx)
-			}
-		}
-	}()
+	rt.Workers.Every("social-boss-settlement", interval, false, svc.RunBossSettlementOnce)
 
 	if err := node.ServeGRPC("social", func(s *grpc.Server) {
 		socialv1.RegisterSocialServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

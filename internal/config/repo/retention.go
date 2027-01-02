@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/config/model"
+	"ngame/pkg/mysql"
 )
 
 // seedRetention 写入阶段二留存默认配置；已存在的行不覆盖，避免覆盖运营调整。
@@ -127,7 +128,7 @@ func (r *Repository) seedRetention(ctx context.Context, now time.Time) error {
 // GetSigninConfig 返回签到配置。未配置返回 (nil, nil)。
 func (r *Repository) GetSigninConfig(ctx context.Context) (*model.SigninConfig, error) {
 	var row model.SigninConfig
-	err := r.db.WithContext(ctx).Where("id = ?", 1).First(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("id = ?", 1).First(&row).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
@@ -140,20 +141,20 @@ func (r *Repository) GetSigninConfig(ctx context.Context) (*model.SigninConfig, 
 // ListQuests 返回按排序字段排列的任务配置。
 func (r *Repository) ListQuests(ctx context.Context) ([]model.QuestConfig, error) {
 	var rows []model.QuestConfig
-	err := r.db.WithContext(ctx).Order("sort_order ASC, quest_id ASC").Find(&rows).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Order("sort_order ASC, quest_id ASC").Find(&rows).Error
 	return rows, err
 }
 
 // ListAchievements 返回按排序字段排列的成就配置。
 func (r *Repository) ListAchievements(ctx context.Context) ([]model.AchievementConfig, error) {
 	var rows []model.AchievementConfig
-	err := r.db.WithContext(ctx).Order("sort_order ASC, achievement_id ASC").Find(&rows).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Order("sort_order ASC, achievement_id ASC").Find(&rows).Error
 	return rows, err
 }
 
 // ListGuideConfigs 返回按步骤升序排列的新手引导配置。
 func (r *Repository) ListGuideConfigs(ctx context.Context) ([]model.GuideConfig, error) {
 	var rows []model.GuideConfig
-	err := r.db.WithContext(ctx).Order("step ASC").Find(&rows).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Order("step ASC").Find(&rows).Error
 	return rows, err
 }

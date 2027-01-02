@@ -24,8 +24,8 @@ const (
 	defaultLoginLockDuration = 15 * time.Minute
 	// loginFailKeyPrefix/loginLockKeyPrefix 是登录失败计数与锁定标记的 Redis key 前缀。
 	// key 使用用户名 SHA-256 哈希而非明文，避免 Redis 数据泄露用户名或特殊字符注入 key。
-	loginFailKeyPrefix = "account:login_fail:"
-	loginLockKeyPrefix = "account:login_lock:"
+	loginFailKeyPrefix = "account:login_fail:{"
+	loginLockKeyPrefix = "account:login_lock:{"
 )
 
 // accountSecurity 是归一化后的登录安全策略。
@@ -171,12 +171,12 @@ func (g *redisLoginGuard) Unlock(ctx context.Context, username string) (bool, er
 
 // loginFailKey 构造失败计数 key，用户名经 SHA-256 哈希避免明文与 key 注入。
 func loginFailKey(username string) string {
-	return loginFailKeyPrefix + hashUsername(username)
+	return loginFailKeyPrefix + hashUsername(username) + "}"
 }
 
 // loginLockKey 构造锁定标记 key，与失败计数使用同一哈希保证对应关系。
 func loginLockKey(username string) string {
-	return loginLockKeyPrefix + hashUsername(username)
+	return loginLockKeyPrefix + hashUsername(username) + "}"
 }
 
 // hashUsername 返回用户名 SHA-256 十六进制摘要。

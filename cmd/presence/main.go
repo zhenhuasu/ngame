@@ -28,7 +28,7 @@ func main() {
 		log.Fatalf("bootstrap: %v", err)
 	}
 	defer rt.Close()
-	cfg, logger, ctx := rt.Cfg, rt.Logger, rt.Ctx
+	cfg, logger := rt.Cfg, rt.Logger
 
 	rdb, err := redis.Open(cfg.Redis)
 	if err != nil {
@@ -43,8 +43,17 @@ func main() {
 		time.Duration(cfg.Presence.SnapshotTTLSeconds)*time.Second,
 	)
 	svc := service.New(st, cfg.Presence, logger)
-	// 后台聚合/快照刷新与 gRPC 服务并行运行，进程退出时由 ctx 取消。
-	go svc.Run(ctx)
+	// 后台聚合/快照刷新与 gRPC 服务并行运行，交由 WorkerGroup 统一取消与等待。
+	aggInterval := time.Duration(cfg.Presence.AggregateIntervalSeconds) * time.Second
+	if aggInterval <= 0 {
+		aggInterval = 5 * time.Second
+	}
+	refreshInterval := time.Duration(cfg.Presence.SnapshotRefreshSeconds) * time.Second
+	if refreshInterval <= 0 {
+		refreshInterval = 2 * time.Second
+	}
+	rt.Workers.Every("presence-aggregate", aggInterval, true, svc.AggregateOnce)
+	rt.Workers.Every("presence-snapshot-refresh", refreshInterval, true, svc.RefreshOnce)
 
 	node, err := app.OpenNode(cfg, logger)
 	if err != nil {
@@ -54,7 +63,7 @@ func main() {
 
 	if err := node.ServeGRPC("presence", func(s *grpc.Server) {
 		presencev1.RegisterPresenceServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

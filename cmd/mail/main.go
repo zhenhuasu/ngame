@@ -86,7 +86,14 @@ func main() {
 
 	// 过期全服邮件领取状态清理：默认关闭（retention.global_mail_claim_days=0），
 	// 启用后按保留天数删除已过期邮件的 claim 行，释放 player_sharded 空间。
-	go svc.RunExpiredClaimCleanup(ctx, cfg.Retention.GlobalMailClaimDays, 0, logger)
+	if cfg.Retention.GlobalMailClaimDays > 0 {
+		retentionDays := cfg.Retention.GlobalMailClaimDays
+		rt.Workers.Every("mail-expired-claim-cleanup", 10*time.Minute, true,
+			func(c context.Context) error {
+				_, err := svc.CleanupExpiredClaimsOnce(c, retentionDays)
+				return err
+			})
+	}
 
 	// 消费支付成功事件并发送到账邮件，按 order_id 去重保证幂等
 	if err := broker.SubscribeJSON(ctx, mq, event.SubjectPaymentSuccess, "mail-payment", logger,
@@ -124,7 +131,7 @@ func main() {
 
 	if err := node.ServeGRPC("mail", func(s *grpc.Server) {
 		mailv1.RegisterMailServer(s, svc)
-	}, rt.Cancel); err != nil {
+	}, rt.ShutdownWorkers); err != nil {
 		logger.Fatal("serve grpc", zap.Error(err))
 	}
 }

@@ -125,12 +125,15 @@ func doSocialJSON(r *gin.Engine, method, path, body string) *httptest.ResponseRe
 	return w
 }
 
-// TestSocialProtoToMapInt64Numbers 验证 protoToMap 递归还原 64 位整数字符串为 JSON 数字并保持精度。
+// TestSocialProtoToMapInt64Numbers 验证统一 proto 序列化把 64 位整数编码为 JSON 数字并保持精度。
 func TestSocialProtoToMapInt64Numbers(t *testing.T) {
 	reply := &socialv1.StartBossChallengeReply{
 		BattleId: "b-1", Seed: 18446744073709551615, BossId: "boss-1", ChallengeId: "c-1",
 	}
-	m := protoToMap(reply)
+	m, err := httpx.ProtoToMap(reply)
+	if err != nil {
+		t.Fatalf("proto to map: %v", err)
+	}
 	if _, ok := m["seed"].(json.Number); !ok {
 		t.Fatalf("seed should be json.Number, got %T %v", m["seed"], m["seed"])
 	}
@@ -142,7 +145,10 @@ func TestSocialProtoToMapInt64Numbers(t *testing.T) {
 		t.Fatalf("uint64 precision lost: %s", string(raw))
 	}
 
-	list := protoToMap(&socialv1.ListFriendsReply{Friends: []*socialv1.FriendInfo{{PlayerId: 1002, Level: 3}}})
+	list, err := httpx.ProtoToMap(&socialv1.ListFriendsReply{Friends: []*socialv1.FriendInfo{{PlayerId: 1002, Level: 3}}})
+	if err != nil {
+		t.Fatalf("proto to map: %v", err)
+	}
 	friends, _ := list["friends"].([]any)
 	if len(friends) != 1 {
 		t.Fatalf("friends unexpected: %+v", list)
@@ -155,7 +161,10 @@ func TestSocialProtoToMapInt64Numbers(t *testing.T) {
 		t.Fatalf("int32 should remain JSON number: %#v", f0["level"])
 	}
 	// 空列表按 proto 字段名输出为 [] 而非 null
-	empty := protoToMap(&socialv1.ListFriendsReply{})
+	empty, err := httpx.ProtoToMap(&socialv1.ListFriendsReply{})
+	if err != nil {
+		t.Fatalf("proto to map: %v", err)
+	}
 	if items, ok := empty["friends"].([]any); !ok || len(items) != 0 {
 		t.Fatalf("empty list should serialize as []: %+v", empty)
 	}

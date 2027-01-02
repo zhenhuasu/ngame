@@ -9,12 +9,13 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/social/model"
+	"ngame/pkg/mysql"
 )
 
 // GetAssistUsage 查询玩家某日助战使用次数；不存在返回 (nil, nil)。
 func (r *Repository) GetAssistUsage(ctx context.Context, playerID int64, date string) (*model.AssistUsage, error) {
 	var row model.AssistUsage
-	err := r.db.WithContext(ctx).Where("player_id = ? AND assist_date = ?", playerID, date).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("player_id = ? AND assist_date = ?", playerID, date).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

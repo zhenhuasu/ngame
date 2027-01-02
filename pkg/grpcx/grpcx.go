@@ -66,15 +66,23 @@ func NewServer(logger *zap.Logger) *grpc.Server {
 	)
 }
 
-// Dial 构造使用 etcd resolver 的客户端连接。
+// Dial 构造使用 etcd resolver 的客户端连接，使用默认 5s 超时策略。
 // target 形如 etcd:///local/account，由 registry 注册的 resolver 解析。
 // breaker 为 nil 时不做熔断。
 //
 // 显式启用 round_robin：默认 pick_first 会把同一网关 Pod 的请求全部压到单个下游实例，
 // 多副本部署时无法水平扩展。
 func Dial(target string, logger *zap.Logger, breaker *circuitbreaker.Manager) (*grpc.ClientConn, error) {
+	return DialWithPolicy(target, logger, breaker, DefaultTimeoutPolicy())
+}
+
+// DialWithPolicy 构造带分级超时策略的下游 gRPC 连接。
+//
+// 由 app.OpenNode 与网关客户端工厂注入配置生成的 TimeoutPolicy，
+// 业务层通过 grpcx.WithCallTier 声明 fast/normal/heavy，无需散落硬编码超时。
+func DialWithPolicy(target string, logger *zap.Logger, breaker *circuitbreaker.Manager, policy TimeoutPolicy) (*grpc.ClientConn, error) {
 	interceptors := make([]grpc.UnaryClientInterceptor, 0, 4)
-	interceptors = append(interceptors, TimeoutClientInterceptor(DefaultCallTimeout))
+	interceptors = append(interceptors, policy.Interceptor())
 	if breaker != nil {
 		interceptors = append(interceptors, breaker.UnaryClientInterceptor())
 	}

@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/inventory/model"
+	"ngame/pkg/mysql"
 )
 
 // 支持的扣费币种标识；material:<item_id> 形式由服务层解析。
@@ -103,7 +104,7 @@ func addItemTx(db *gorm.DB, playerID int64, itemID int32, count int64) (int64, e
 
 // GetItemCount 查询单个道具数量，不存在返回 0。
 func (r *Repository) GetItemCount(ctx context.Context, playerID int64, itemID int32) (int64, error) {
-	return getItemCount(r.db.WithContext(ctx), playerID, itemID)
+	return getItemCount(mysql.Primary(r.db.WithContext(ctx)), playerID, itemID)
 }
 
 func getItemCount(db *gorm.DB, playerID int64, itemID int32) (int64, error) {
@@ -185,7 +186,7 @@ var (
 // GetTower 查询玩家某座塔的状态，未解锁返回 (nil, nil)。
 func (r *Repository) GetTower(ctx context.Context, playerID int64, towerID int32) (*model.PlayerTower, error) {
 	var row model.PlayerTower
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND tower_id = ?", playerID, towerID).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -200,7 +201,7 @@ func (r *Repository) GetTower(ctx context.Context, playerID int64, towerID int32
 // GetTowerUpgradeLedger 按 (player_id, biz_id) 查询升级流水，不存在返回 (nil, nil)。
 func (r *Repository) GetTowerUpgradeLedger(ctx context.Context, playerID int64, bizID string) (*model.TowerUpgradeLedger, error) {
 	var row model.TowerUpgradeLedger
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND biz_id = ?", playerID, bizID).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

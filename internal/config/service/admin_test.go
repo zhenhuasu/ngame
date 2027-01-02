@@ -3,32 +3,25 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	configv1 "ngame/api/gen/go/config/v1"
 	"ngame/engine"
 	"ngame/internal/config/model"
 	"ngame/internal/config/repo"
+	"ngame/internal/testkit"
 )
 
 // newAdminTestService 构造带默认种子数据的 SQLite config 服务，供管理端发布/回滚测试复用。
 func newAdminTestService(t *testing.T) (*Service, *gorm.DB) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "config_admin.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "config_admin.db")
 	r := repo.New(db)
 	if err := r.AutoMigrate(); err != nil {
 		t.Fatalf("migrate: %v", err)

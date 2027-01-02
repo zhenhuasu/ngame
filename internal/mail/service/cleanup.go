@@ -49,6 +49,28 @@ func (s *Service) CleanupExpiredGlobalClaims(ctx context.Context, cutoff int64) 
 	}
 }
 
+// CleanupExpiredClaimsOnce 按保留天数执行一轮过期全服邮件领取状态清理。
+//
+// retentionDays <= 0 时直接返回（默认禁用）；返回错误供 WorkerGroup 记录连续失败，
+// 单次失败不会影响下一次周期重试。
+func (s *Service) CleanupExpiredClaimsOnce(ctx context.Context, retentionDays int) (int64, error) {
+	if retentionDays <= 0 {
+		return 0, nil
+	}
+	cutoff := time.Now().Add(-time.Duration(retentionDays) * 24 * time.Hour).Unix()
+	n, err := s.CleanupExpiredGlobalClaims(ctx, cutoff)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.logger.Warn("cleanup expired global mail claims failed", zap.Error(err))
+		}
+		return n, err
+	}
+	if n > 0 {
+		s.logger.Info("cleanup expired global mail claims done", zap.Int64("deleted", n))
+	}
+	return n, nil
+}
+
 // RunExpiredClaimCleanup 启动全服邮件领取状态的后台清理循环，直到 ctx 结束。
 //
 // retentionDays <= 0 时不启动任务（默认禁用，避免误删仍需要的幂等记录）。

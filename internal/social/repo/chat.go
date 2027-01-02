@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/social/model"
+	"ngame/pkg/mysql"
 )
 
 // Chat 消息与举报状态常量。
@@ -89,7 +90,7 @@ func (r *Repository) CreateChatReport(ctx context.Context, row *model.ChatReport
 // GetChatReportByMessageReporter 查询举报人对消息的举报记录。
 func (r *Repository) GetChatReportByMessageReporter(ctx context.Context, messageID, reporterID int64) (*model.ChatReport, error) {
 	var row model.ChatReport
-	err := r.db.WithContext(ctx).Where("message_id = ? AND reporter_id = ?", messageID, reporterID).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("message_id = ? AND reporter_id = ?", messageID, reporterID).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

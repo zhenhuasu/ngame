@@ -11,6 +11,7 @@ import (
 
 	"ngame/engine"
 	"ngame/internal/config/model"
+	"ngame/pkg/mysql"
 )
 
 // Repository 封装关卡配置与运营配置表操作。
@@ -288,7 +289,7 @@ func (r *Repository) SeedDefault(ctx context.Context) error {
 // ListAll 返回全部关卡配置的最新版本。
 func (r *Repository) ListAll(ctx context.Context) ([]model.StageConfig, error) {
 	var rows []model.StageConfig
-	if err := r.db.WithContext(ctx).Order("stage_id ASC").Find(&rows).Error; err != nil {
+	if err := mysql.Primary(r.db.WithContext(ctx)).Order("stage_id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil
@@ -297,7 +298,7 @@ func (r *Repository) ListAll(ctx context.Context) ([]model.StageConfig, error) {
 // ListVersions 返回全部关卡配置的历史版本快照。
 func (r *Repository) ListVersions(ctx context.Context) ([]model.StageConfigVersion, error) {
 	var rows []model.StageConfigVersion
-	if err := r.db.WithContext(ctx).Order("stage_id ASC, version ASC").Find(&rows).Error; err != nil {
+	if err := mysql.Primary(r.db.WithContext(ctx)).Order("stage_id ASC, version ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil
@@ -306,7 +307,7 @@ func (r *Repository) ListVersions(ctx context.Context) ([]model.StageConfigVersi
 // ListStageMetas 返回按章节与关卡顺序排列的关卡目录。
 func (r *Repository) ListStageMetas(ctx context.Context) ([]model.StageMeta, error) {
 	var rows []model.StageMeta
-	if err := r.db.WithContext(ctx).
+	if err := mysql.Primary(r.db.WithContext(ctx)).
 		Order("chapter_order ASC, stage_order ASC, stage_id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -316,7 +317,7 @@ func (r *Repository) ListStageMetas(ctx context.Context) ([]model.StageMeta, err
 // ListTowerLevels 返回全部防御塔升级配置。
 func (r *Repository) ListTowerLevels(ctx context.Context) ([]model.TowerLevelConfig, error) {
 	var rows []model.TowerLevelConfig
-	if err := r.db.WithContext(ctx).Order("tower_id ASC").Find(&rows).Error; err != nil {
+	if err := mysql.Primary(r.db.WithContext(ctx)).Order("tower_id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil
@@ -325,7 +326,7 @@ func (r *Repository) ListTowerLevels(ctx context.Context) ([]model.TowerLevelCon
 // ListShopProducts 返回全部虚拟商品配置（按排序字段）。
 func (r *Repository) ListShopProducts(ctx context.Context) ([]model.ShopProduct, error) {
 	var rows []model.ShopProduct
-	if err := r.db.WithContext(ctx).Order("sort_order ASC, product_id ASC").Find(&rows).Error; err != nil {
+	if err := mysql.Primary(r.db.WithContext(ctx)).Order("sort_order ASC, product_id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil
@@ -334,7 +335,7 @@ func (r *Repository) ListShopProducts(ctx context.Context) ([]model.ShopProduct,
 // ListItemConfigs 返回全部道具效果配置。
 func (r *Repository) ListItemConfigs(ctx context.Context) ([]model.ItemConfig, error) {
 	var rows []model.ItemConfig
-	if err := r.db.WithContext(ctx).Order("item_id ASC").Find(&rows).Error; err != nil {
+	if err := mysql.Primary(r.db.WithContext(ctx)).Order("item_id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil

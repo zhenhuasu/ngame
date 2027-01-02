@@ -11,6 +11,8 @@ import (
 	socialv1 "ngame/api/gen/go/social/v1"
 	"ngame/internal/social/model"
 	"ngame/internal/social/repo"
+	socialstore "ngame/internal/social/store"
+	"ngame/internal/testkit"
 	"ngame/pkg/event"
 )
 
@@ -202,7 +204,7 @@ func TestStartBossChallenge(t *testing.T) {
 	d := newTestDeps(t)
 	ctx := context.Background()
 	d.seedPlayer(1001)
-	d.svc.rdb = newFakeRedis()
+	d.svc.store = socialstore.New(testkit.NewFakeRedis())
 
 	if _, err := d.svc.StartBossChallenge(ctx, &socialv1.StartBossChallengeRequest{PlayerId: 0, BossId: "x"}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("missing player want InvalidArgument, got %v", err)
@@ -283,7 +285,8 @@ func TestHandleBattleSettledAndAutoSettle(t *testing.T) {
 	d := newTestDeps(t)
 	ctx := context.Background()
 	d.seedPlayer(1001, 1002)
-	d.svc.rdb = newFakeRedis()
+	fr := testkit.NewFakeRedis()
+	d.svc.store = socialstore.New(fr)
 
 	req := bossReq(d)
 	req.MaxHp = 100
@@ -330,7 +333,7 @@ func TestHandleBattleSettledAndAutoSettle(t *testing.T) {
 		t.Fatalf("redis rank unexpected: %+v err=%v", rank, err)
 	}
 	// Redis 故障时伤害仍落 DB，排行回退 DB 聚合
-	d.svc.rdb.(*fakeRedis).err = status.Error(codes.Unavailable, "redis down")
+	fr.Err = status.Error(codes.Unavailable, "redis down")
 	evt2 := evt
 	evt2.BattleID = "battle-2"
 	if err := d.svc.HandleBattleSettled(ctx, evt2); err != nil {
@@ -344,7 +347,7 @@ func TestHandleBattleSettledAndAutoSettle(t *testing.T) {
 	if err != nil || len(rank.GetEntries()) != 1 || rank.GetEntries()[0].GetDamage() != 60 {
 		t.Fatalf("db fallback rank unexpected: %+v err=%v", rank, err)
 	}
-	d.svc.rdb.(*fakeRedis).err = nil
+	fr.Err = nil
 
 	// 击杀自动结算：继续造成 40+ 伤害后 HP 归零并立即结算发奖
 	evt3 := evt

@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/social/model"
+	"ngame/pkg/mysql"
 )
 
 // Guild 相关状态常量。
@@ -49,7 +50,7 @@ func (r *Repository) CreateGuildWithLeader(ctx context.Context, guild *model.Gui
 // GetGuild 按 ID 查询公会；不存在返回 (nil, nil)。
 func (r *Repository) GetGuild(ctx context.Context, id int64) (*model.Guild, error) {
 	var row model.Guild
-	err := r.db.WithContext(ctx).Where("id = ? AND status = ?", id, GuildStatusActive).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("id = ? AND status = ?", id, GuildStatusActive).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -62,7 +63,7 @@ func (r *Repository) GetGuild(ctx context.Context, id int64) (*model.Guild, erro
 // GetGuildByName 按名称查询有效公会；不存在返回 (nil, nil)。
 func (r *Repository) GetGuildByName(ctx context.Context, name string) (*model.Guild, error) {
 	var row model.Guild
-	err := r.db.WithContext(ctx).Where("name = ? AND status = ?", name, GuildStatusActive).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("name = ? AND status = ?", name, GuildStatusActive).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -75,7 +76,7 @@ func (r *Repository) GetGuildByName(ctx context.Context, name string) (*model.Gu
 // GetGuildMember 查询玩家所在公会成员行；未加入返回 (nil, nil)。
 func (r *Repository) GetGuildMember(ctx context.Context, playerID int64) (*model.GuildMember, error) {
 	var row model.GuildMember
-	err := r.db.WithContext(ctx).Where("player_id = ?", playerID).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("player_id = ?", playerID).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -88,7 +89,7 @@ func (r *Repository) GetGuildMember(ctx context.Context, playerID int64) (*model
 // GetGuildMemberInGuild 查询指定公会内成员；不存在返回 (nil, nil)。
 func (r *Repository) GetGuildMemberInGuild(ctx context.Context, guildID, playerID int64) (*model.GuildMember, error) {
 	var row model.GuildMember
-	err := r.db.WithContext(ctx).Where("guild_id = ? AND player_id = ?", guildID, playerID).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("guild_id = ? AND player_id = ?", guildID, playerID).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -120,7 +121,7 @@ func (r *Repository) ListGuilds(ctx context.Context, keyword string, limit, offs
 // CountGuildMembers 返回公会当前成员数，用于人数上限校验。
 func (r *Repository) CountGuildMembers(ctx context.Context, guildID int64) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&model.GuildMember{}).Where("guild_id = ?", guildID).Count(&count).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.GuildMember{}).Where("guild_id = ?", guildID).Count(&count).Error
 	return count, err
 }
 
@@ -209,7 +210,7 @@ func (r *Repository) TransferGuildLeader(ctx context.Context, guildID, oldLeader
 // GetGuildApplicationByPair 查询玩家对公会的申请记录；不存在返回 (nil, nil)。
 func (r *Repository) GetGuildApplicationByPair(ctx context.Context, guildID, playerID int64) (*model.GuildApplication, error) {
 	var row model.GuildApplication
-	err := r.db.WithContext(ctx).Where("guild_id = ? AND player_id = ?", guildID, playerID).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("guild_id = ? AND player_id = ?", guildID, playerID).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -222,7 +223,7 @@ func (r *Repository) GetGuildApplicationByPair(ctx context.Context, guildID, pla
 // GetGuildApplication 按 ID 查询入会申请。
 func (r *Repository) GetGuildApplication(ctx context.Context, id int64) (*model.GuildApplication, error) {
 	var row model.GuildApplication
-	err := r.db.WithContext(ctx).Where("id = ?", id).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("id = ?", id).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -305,7 +306,7 @@ func (r *Repository) JoinGuildAtomically(ctx context.Context, guildID, playerID 
 // GetGuildDonationByDate 查询玩家当日捐献记录；不存在返回 (nil, nil)。
 func (r *Repository) GetGuildDonationByDate(ctx context.Context, playerID int64, date string) (*model.GuildDonation, error) {
 	var row model.GuildDonation
-	err := r.db.WithContext(ctx).Where("player_id = ? AND donate_date = ?", playerID, date).Take(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("player_id = ? AND donate_date = ?", playerID, date).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

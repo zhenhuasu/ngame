@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/player/model"
+	"ngame/pkg/mysql"
 )
 
 // ProgressDelta 描述一次事件对某任务/成就周期的进度增量。
@@ -23,7 +24,7 @@ type ProgressDelta struct {
 // GetSignin 查询玩家某天的签到记录。未找到返回 (nil, nil)。
 func (r *Repository) GetSignin(ctx context.Context, playerID int64, date string) (*model.PlayerSignin, error) {
 	var row model.PlayerSignin
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND sign_date = ?", playerID, date).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -64,7 +65,7 @@ func (r *Repository) ListQuestProgress(ctx context.Context, playerID int64) ([]m
 // GetProgress 查询某任务在某周期的进度。未找到返回 (nil, nil)。
 func (r *Repository) GetQuestProgress(ctx context.Context, playerID int64, questID int32, periodKey string) (*model.PlayerQuestProgress, error) {
 	var row model.PlayerQuestProgress
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("player_id = ? AND quest_id = ? AND period_key = ?", playerID, questID, periodKey).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -157,7 +158,7 @@ func (r *Repository) MarkClaimed(ctx context.Context, playerID int64, questID in
 // GetGuide 查询玩家新手引导进度。未找到返回 (nil, nil)，等同于 step=0。
 func (r *Repository) GetGuide(ctx context.Context, playerID int64) (*model.PlayerGuide, error) {
 	var row model.PlayerGuide
-	err := r.db.WithContext(ctx).Where("player_id = ?", playerID).First(&row).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("player_id = ?", playerID).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

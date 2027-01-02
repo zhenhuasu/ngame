@@ -41,8 +41,8 @@ func (s *Service) RunSettlement(ctx context.Context) {
 		zap.Duration("config_refresh", refreshEvery))
 
 	lastRefresh := time.Time{}
-	s.refreshSeasonsIfDue(ctx, &lastRefresh, refreshEvery)
-	s.settleDueSeasons(ctx, s.now())
+	_ = s.refreshSeasonsIfDue(ctx, &lastRefresh, refreshEvery)
+	_ = s.settleDueSeasons(ctx, s.now())
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -51,34 +51,54 @@ func (s *Service) RunSettlement(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.refreshSeasonsIfDue(ctx, &lastRefresh, refreshEvery)
-			s.settleDueSeasons(ctx, s.now())
+			_ = s.refreshSeasonsIfDue(ctx, &lastRefresh, refreshEvery)
+			_ = s.settleDueSeasons(ctx, s.now())
 		}
 	}
 }
 
+// SettleOnce 执行一轮后台任务：按周期刷新赛季缓存并扫描到期赛季结算。
+//
+// 由 WorkerGroup 周期调用；返回的错误用于累计连续失败指标，
+// 单个赛季失败不中断其他赛季，下一轮继续重试。
+func (s *Service) SettleOnce(ctx context.Context) error {
+	refreshEvery := time.Duration(s.cfg.ConfigRefreshSeconds) * time.Second
+	s.settleMu.Lock()
+	defer s.settleMu.Unlock()
+	var errsList []error
+	if err := s.refreshSeasonsIfDue(ctx, &s.lastSeasonRefresh, refreshEvery); err != nil {
+		errsList = append(errsList, err)
+	}
+	if err := s.settleDueSeasons(ctx, s.now()); err != nil {
+		errsList = append(errsList, err)
+	}
+	return errors.Join(errsList...)
+}
+
 // refreshSeasonsIfDue 到达刷新周期时从 MySQL 重载赛季配置缓存。
-func (s *Service) refreshSeasonsIfDue(ctx context.Context, last *time.Time, every time.Duration) {
+func (s *Service) refreshSeasonsIfDue(ctx context.Context, last *time.Time, every time.Duration) error {
 	if !last.IsZero() && time.Since(*last) < every {
-		return
+		return nil
 	}
 	if err := s.LoadSeasons(ctx); err != nil {
 		s.logger.Warn("refresh rank seasons failed", zap.Error(err))
-		return
+		return err
 	}
 	*last = time.Now()
+	return nil
 }
 
 // settleDueSeasons 扫描所有已到结束时间的活动赛季并尝试结算。
-func (s *Service) settleDueSeasons(ctx context.Context, now time.Time) {
+func (s *Service) settleDueSeasons(ctx context.Context, now time.Time) error {
 	if s.repo == nil {
-		return
+		return nil
 	}
 	due, err := s.repo.ListDueSeasons(ctx, now.Unix())
 	if err != nil {
 		s.logger.Error("list due rank seasons", zap.Error(err))
-		return
+		return err
 	}
+	var errsList []error
 	for i := range due {
 		seasonID := due[i].SeasonID
 		settleCtx, cancel := context.WithTimeout(ctx, time.Duration(s.cfg.SettlementLockTTLSeconds)*time.Second)
@@ -92,6 +112,7 @@ func (s *Service) settleDueSeasons(ctx context.Context, now time.Time) {
 			metrics.RankSettlementTotal.WithLabelValues("failed").Inc()
 			s.logger.Error("settle rank season failed",
 				zap.Int64("season_id", seasonID), zap.Error(err))
+			errsList = append(errsList, err)
 			continue
 		}
 		if already {
@@ -103,6 +124,7 @@ func (s *Service) settleDueSeasons(ctx context.Context, now time.Time) {
 			zap.Int("rewarded", rewarded),
 			zap.Int("snapshot_rows", rows))
 	}
+	return errors.Join(errsList...)
 }
 
 // SettleSeason 手动触发已结束赛季结算，与后台任务共用同一加锁与幂等流程。

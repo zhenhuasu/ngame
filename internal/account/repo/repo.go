@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"ngame/internal/account/model"
+	"ngame/pkg/mysql"
 )
 
 // 账号绑定相关错误，供服务层映射为 gRPC 状态码。
@@ -43,21 +44,21 @@ func (r *Repository) Create(ctx context.Context, acc *model.Account) error {
 // FindByDeviceID 按设备号查询游客账号。未找到返回 (nil, nil)。
 func (r *Repository) FindByDeviceID(ctx context.Context, deviceID string) (*model.Account, error) {
 	var acc model.Account
-	err := r.db.WithContext(ctx).Where("device_id = ?", deviceID).First(&acc).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("device_id = ?", deviceID).First(&acc).Error
 	return wrapFind(&acc, err)
 }
 
 // FindByUsername 按用户名查询账号。未找到返回 (nil, nil)。
 func (r *Repository) FindByUsername(ctx context.Context, username string) (*model.Account, error) {
 	var acc model.Account
-	err := r.db.WithContext(ctx).Where("username = ?", username).First(&acc).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("username = ?", username).First(&acc).Error
 	return wrapFind(&acc, err)
 }
 
 // GetByID 按账号 ID 查询账号。未找到返回 (nil, nil)。
 func (r *Repository) GetByID(ctx context.Context, id int64) (*model.Account, error) {
 	var acc model.Account
-	err := r.db.WithContext(ctx).Where("id = ?", id).First(&acc).Error
+	err := mysql.Primary(r.db.WithContext(ctx)).Where("id = ?", id).First(&acc).Error
 	return wrapFind(&acc, err)
 }
 

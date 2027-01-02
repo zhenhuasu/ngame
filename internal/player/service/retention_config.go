@@ -12,6 +12,7 @@ import (
 
 	configv1 "ngame/api/gen/go/config/v1"
 	playerv1 "ngame/api/gen/go/player/v1"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/reward"
 )
 
@@ -31,8 +32,7 @@ func (s *Service) loadSigninConfig(ctx context.Context) (*configv1.SigninConfigI
 	var info configv1.SigninConfigInfo
 	found, err := s.retentionCache.GetOrLoadJSON(ctx, "signin", &info,
 		func(ctx context.Context) (any, bool, error) {
-			callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			reply, err := s.configCli.GetSigninConfig(callCtx, &configv1.GetSigninConfigRequest{})
 			if err != nil {
 				return nil, false, err
@@ -56,8 +56,7 @@ func (s *Service) loadQuests(ctx context.Context) ([]*configv1.QuestConfigInfo, 
 	var list []*configv1.QuestConfigInfo
 	_, err := s.retentionCache.GetOrLoadJSON(ctx, "quests", &list,
 		func(ctx context.Context) (any, bool, error) {
-			callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			reply, err := s.configCli.ListQuests(callCtx, &configv1.ListQuestsRequest{})
 			if err != nil {
 				return nil, false, err
@@ -78,8 +77,7 @@ func (s *Service) loadAchievements(ctx context.Context) ([]*configv1.Achievement
 	var list []*configv1.AchievementConfigInfo
 	_, err := s.retentionCache.GetOrLoadJSON(ctx, "achievements", &list,
 		func(ctx context.Context) (any, bool, error) {
-			callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			reply, err := s.configCli.ListAchievements(callCtx, &configv1.ListAchievementsRequest{})
 			if err != nil {
 				return nil, false, err
@@ -100,8 +98,7 @@ func (s *Service) loadGuideSteps(ctx context.Context) ([]*configv1.GuideStepInfo
 	var list []*configv1.GuideStepInfo
 	_, err := s.retentionCache.GetOrLoadJSON(ctx, "guide", &list,
 		func(ctx context.Context) (any, bool, error) {
-			callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
+			callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 			reply, err := s.configCli.GetGuideConfig(callCtx, &configv1.GetGuideConfigRequest{})
 			if err != nil {
 				return nil, false, err

@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 需要完整历史供 buf breaking 与 origin/main 对比。
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install pinned proto tools
+        run: make tools
+
+      - name: Check gofmt
+        run: |
+          unformatted=$(gofmt -l cmd internal pkg engine)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt required for:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: make vet
+
+      - name: Schema drift
+        run: go test ./pkg/schemadrift -count=1
+
+      - name: Validate YAML and JSON configs
+        run: make validate-configs
+
+      - name: Unit tests
+        run: go test ./... -count=1
+
+      - name: Race tests (critical packages)
+        run: |
+          go test -race -count=1 \
+            ./pkg/app/... ./pkg/outbox/... ./pkg/grpcx/... ./pkg/redis/... ./pkg/mysql/... \
+            ./internal/gateway/... ./internal/arena/... ./internal/social/... ./internal/battle/...
+
+      - name: Engine independent module tests
+        run: |
+          cd engine
+          go test ./... -count=1
+
+      - name: Proto breaking check (additive only)
+        run: make proto-breaking
+
+      - name: Proto generated code drift check
+        run: make proto-check

@@ -1,0 +1,8 @@
+# buf 模块配置：proto 源位于 api/proto，生成代码输出到 api/gen/go。
+# breaking 规则用于 CI 强制“字段只增不改”（删除/改类型/改字段名/改编号均会失败）。
+version: v2
+modules:
+  - path: api/proto
+breaking:
+  use:
+    - FILE

@@ -15,13 +15,12 @@ import (
 
 	configv1 "ngame/api/gen/go/config/v1"
 	"ngame/pkg/config"
+	"ngame/pkg/grpcx"
 )
 
 const (
 	// defaultCacheTTL 是未配置缓存秒数时的默认缓存周期。
 	defaultCacheTTL = 5 * time.Second
-	// configRPCTimeout 限制单次回源 config 的耗时，避免下游抖动拖慢网关。
-	configRPCTimeout = 2 * time.Second
 )
 
 // Governor 聚合版本校验与功能开关所需的配置客户端、缓存与策略。
@@ -80,7 +79,7 @@ func (g *Governor) featureFlagCacheTTL() time.Duration {
 	return defaultCacheTTL
 }
 
-// rpcContext 创建带短超时的下游配置查询上下文。
-func rpcContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, configRPCTimeout)
+// rpcContext 为下游配置查询标记 fast 超时等级，由 grpcx 客户端拦截器统一设置 deadline。
+func rpcContext(ctx context.Context) context.Context {
+	return grpcx.WithCallTier(ctx, grpcx.TierFast)
 }

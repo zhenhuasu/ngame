@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,9 +10,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	inventoryv1 "ngame/api/gen/go/inventory/v1"
 	mailv1 "ngame/api/gen/go/mail/v1"
@@ -21,6 +18,7 @@ import (
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/mail/model"
 	"ngame/internal/mail/repo"
+	"ngame/internal/testkit"
 	"ngame/pkg/config"
 	"ngame/pkg/idgen"
 )
@@ -77,13 +75,7 @@ func (i *fakeInventory) AddItem(_ context.Context, req *inventoryv1.AddItemReque
 
 func openTestDB(t *testing.T, name string) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), name)), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	return db
+	return testkit.OpenSQLite(t, name)
 }
 
 func newTestService(t *testing.T) (*Service, *repo.Repository, *fakeWallet, *fakePlayer, *fakeInventory) {

@@ -4,19 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
 	adminv1 "ngame/api/gen/go/admin/v1"
 	"ngame/pkg/errcode"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/httpx"
 )
 
 const (
-	// adminAuditWriteTimeout 限制网关补写审计的等待时间，避免 admin 服务慢响应拖住 GM 请求返回。
-	adminAuditWriteTimeout = 2 * time.Second
 	// adminOperatorStatic 是静态 X-Admin-Token 鉴权下的统一操作人标识，与 admin 服务默认值一致。
 	adminOperatorStatic = "admin_token"
 )
@@ -403,8 +401,7 @@ func (h *Handlers) recordAudit(c *gin.Context, action, targetType string, target
 			paramsJSON = string(raw)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), adminAuditWriteTimeout)
-	defer cancel()
+	ctx := grpcx.WithCallTier(context.WithoutCancel(c.Request.Context()), grpcx.TierNormal)
 	operator := httpx.AdminUsername(c)
 	if operator == "" {
 		operator = adminOperatorStatic

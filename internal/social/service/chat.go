@@ -14,6 +14,7 @@ import (
 	socialv1 "ngame/api/gen/go/social/v1"
 	"ngame/internal/social/model"
 	"ngame/internal/social/repo"
+	socialstore "ngame/internal/social/store"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 	"ngame/pkg/opsauth"
@@ -25,14 +26,6 @@ const (
 	chatChannelGuild  = "guild"
 	chatChannelSystem = "system"
 )
-
-// chatRecentKey 返回频道最近消息在 Redis 中的缓存键；缓存失效时回查 MySQL。
-func chatRecentKey(channel string, guildID int64) string {
-	if channel == chatChannelGuild {
-		return "social:chat:recent:guild:" + itoa(guildID)
-	}
-	return "social:chat:recent:" + channel
-}
 
 // normalizeChatChannel 归一化并校验频道；缺省视为 world。
 func normalizeChatChannel(raw string) (string, error) {
@@ -111,16 +104,12 @@ func (s *Service) SendChatMessage(ctx context.Context, req *socialv1.SendChatMes
 		return nil, err
 	}
 	// 频率限流：Redis 原子计数（1 分钟窗口）；Redis 不可用时降级放行，由账号禁言与内容校验兜底。
-	if s.rdb != nil {
-		key := "quota:chat:" + itoa(playerID)
-		res, err := incrWithTTL.Run(ctx, s.rdb, []string{key}, 60).Int()
-		if err != nil {
-			metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
-		} else if res > s.cfg.ChatRateLimitPerMinute {
-			metrics.SocialChatRejectedTotal.WithLabelValues("rate_limit").Inc()
-			metrics.SocialChatMessagesTotal.WithLabelValues(channel, "rejected").Inc()
-			return nil, status.Error(codes.ResourceExhausted, "chat rate limit exceeded")
-		}
+	if allowed, err := s.store.AllowQuota(ctx, socialstore.ChatRateLimitKey(playerID), s.cfg.ChatRateLimitPerMinute, 60); err != nil {
+		metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
+	} else if !allowed {
+		metrics.SocialChatRejectedTotal.WithLabelValues("rate_limit").Inc()
+		metrics.SocialChatMessagesTotal.WithLabelValues(channel, "rejected").Inc()
+		return nil, status.Error(codes.ResourceExhausted, "chat rate limit exceeded")
 	}
 	name := strings.TrimSpace(req.GetPlayerName())
 	if name == "" {
@@ -146,29 +135,21 @@ func (s *Service) SendChatMessage(ctx context.Context, req *socialv1.SendChatMes
 
 // pushChatCache 将新消息追加到 Redis 最近消息列表并裁剪到配置上限；失败仅降级打点。
 func (s *Service) pushChatCache(ctx context.Context, msg *model.ChatMessage) {
-	if s.rdb == nil {
+	if !s.store.Enabled() {
 		return
 	}
-	key := chatRecentKey(msg.Channel, msg.GuildID)
 	raw, err := json.Marshal(chatMessagePB(msg))
 	if err != nil {
 		return
 	}
-	pipe := s.rdb.Pipeline()
-	pipe.RPush(ctx, key, raw)
-	pipe.LTrim(ctx, key, int64(-s.cfg.ChatRecentCacheSize), -1)
-	pipe.Expire(ctx, key, 24*time.Hour)
-	if _, err := pipe.Exec(ctx); err != nil {
+	if err := s.store.PushChatRecent(ctx, msg.Channel, msg.GuildID, raw, s.cfg.ChatRecentCacheSize, 24*time.Hour); err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
 	}
 }
 
 // invalidateChatCache 删除频道缓存，下次拉取时从 MySQL 重建。
 func (s *Service) invalidateChatCache(ctx context.Context, channel string, guildID int64) {
-	if s.rdb == nil {
-		return
-	}
-	if err := s.rdb.Del(ctx, chatRecentKey(channel, guildID)).Err(); err != nil {
+	if err := s.store.InvalidateChatRecent(ctx, channel, guildID); err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
 	}
 }
@@ -213,15 +194,9 @@ func (s *Service) ListChatMessages(ctx context.Context, req *socialv1.ListChatMe
 
 // readChatCache 从 Redis 读取最近消息并过滤 since_id；返回空表示需要回查数据库。
 func (s *Service) readChatCache(ctx context.Context, channel string, guildID, sinceID int64, limit int) []*socialv1.ChatMessageInfo {
-	if s.rdb == nil {
-		return nil
-	}
-	key := chatRecentKey(channel, guildID)
-	items, err := s.rdb.LRange(ctx, key, 0, -1).Result()
+	items, err := s.store.ReadChatRecent(ctx, channel, guildID)
 	if err != nil {
-		if err.Error() != "redis: nil" {
-			metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
-		}
+		metrics.SocialDependencyDegradedTotal.WithLabelValues("redis").Inc()
 		return nil
 	}
 	if len(items) == 0 {

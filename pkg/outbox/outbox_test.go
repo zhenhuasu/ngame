@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
+	"ngame/internal/testkit"
 )
 
 // TestNewStoreWithTable 验证默认表名与 Vitess 跨 keyspace 限定表名的回退/保留行为。
@@ -32,27 +30,22 @@ func TestNewStoreWithTable(t *testing.T) {
 	}
 }
 
-// newOutboxTestDB 创建独立文件 SQLite 测试库，避免内存库多连接共享问题。
-func newOutboxTestDB(t *testing.T) *gorm.DB {
+// newOutboxTestDB 创建独立文件 SQLite 测试库，复用 testkit 的打开/清理逻辑。
+//
+// SQLite 写事务与并发 relay 轮询共用单连接，避免文件锁竞争导致 SQLITE_BUSY。
+func newOutboxTestDB(t testing.TB) *gorm.DB {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "outbox.db")
-	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	db := testkit.OpenSQLite(t, "outbox.db")
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatalf("get sql db: %v", err)
 	}
 	sqlDB.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = sqlDB.Close() })
 	return db
 }
 
 // newOutboxTestStore 创建带选项的测试 Store 并自动迁移表结构。
-func newOutboxTestStore(t *testing.T, opts RelayOptions) (*Store, *gorm.DB) {
+func newOutboxTestStore(t testing.TB, opts RelayOptions) (*Store, *gorm.DB) {
 	t.Helper()
 	db := newOutboxTestDB(t)
 	store := NewStoreWithTable(db, "")
@@ -67,7 +60,7 @@ func newOutboxTestStore(t *testing.T, opts RelayOptions) (*Store, *gorm.DB) {
 }
 
 // addTestEvent 写入一条立即到期的 pending 测试事件。
-func addTestEvent(t *testing.T, store *Store, id int64, partition string) {
+func addTestEvent(t testing.TB, store *Store, id int64, partition string) {
 	t.Helper()
 	now := time.Now().Add(-time.Second)
 	evt := &Event{

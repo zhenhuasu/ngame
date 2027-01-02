@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/config/model"
+	"ngame/pkg/mysql"
 )
 
 // ErrVersionConflict 表示发布/回滚时 expected_version 与当前版本不一致，或并发写入抢占同一版本号。
@@ -17,7 +18,7 @@ var ErrVersionConflict = errors.New("config version conflict")
 // CurrentConfigVersion 返回某个非关卡配置当前的最新版本号；从未发布过返回 0。
 func (r *Repository) CurrentConfigVersion(ctx context.Context, configType, configKey string) (int32, error) {
 	var maxVersion *int32
-	err := r.db.WithContext(ctx).Model(&model.ConfigVersion{}).
+	err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.ConfigVersion{}).
 		Where("config_type = ? AND config_key = ?", configType, configKey).
 		Select("MAX(version)").Scan(&maxVersion).Error
 	if err != nil {
@@ -32,7 +33,7 @@ func (r *Repository) CurrentConfigVersion(ctx context.Context, configType, confi
 // GetConfigVersion 读取指定版本快照；不存在返回 (nil, nil)。
 func (r *Repository) GetConfigVersion(ctx context.Context, configType, configKey string, version int32) (*model.ConfigVersion, error) {
 	var row model.ConfigVersion
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("config_type = ? AND config_key = ? AND version = ?", configType, configKey, version).
 		Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -47,7 +48,7 @@ func (r *Repository) GetConfigVersion(ctx context.Context, configType, configKey
 // GetStageVersion 读取关卡指定历史版本快照；不存在返回 (nil, nil)。
 func (r *Repository) GetStageVersion(ctx context.Context, stageID, version int32) (*model.StageConfigVersion, error) {
 	var row model.StageConfigVersion
-	err := r.db.WithContext(ctx).
+	err := mysql.Primary(r.db.WithContext(ctx)).
 		Where("stage_id = ? AND version = ?", stageID, version).
 		Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -61,7 +62,7 @@ func (r *Repository) GetStageVersion(ctx context.Context, stageID, version int32
 
 // ListGenericVersions 按版本倒序分页读取配置历史快照。
 func (r *Repository) ListGenericVersions(ctx context.Context, configType, configKey string, beforeVersion int32, limit int) ([]model.ConfigVersion, error) {
-	q := r.db.WithContext(ctx).Where("config_type = ? AND config_key = ?", configType, configKey)
+	q := mysql.Primary(r.db.WithContext(ctx)).Where("config_type = ? AND config_key = ?", configType, configKey)
 	if beforeVersion > 0 {
 		q = q.Where("version < ?", beforeVersion)
 	}
@@ -72,7 +73,7 @@ func (r *Repository) ListGenericVersions(ctx context.Context, configType, config
 
 // ListStageVersions 按版本倒序分页读取关卡历史快照。
 func (r *Repository) ListStageVersions(ctx context.Context, stageID, beforeVersion int32, limit int) ([]model.StageConfigVersion, error) {
-	q := r.db.WithContext(ctx).Where("stage_id = ?", stageID)
+	q := mysql.Primary(r.db.WithContext(ctx)).Where("stage_id = ?", stageID)
 	if beforeVersion > 0 {
 		q = q.Where("version < ?", beforeVersion)
 	}
@@ -89,7 +90,7 @@ func (r *Repository) UpsertConfigVersion(ctx context.Context, row *model.ConfigV
 // MaxReleaseID 返回发布流水当前最大自增 ID，供多副本热刷新判断是否有新发布。
 func (r *Repository) MaxReleaseID(ctx context.Context) (int64, error) {
 	var id *int64
-	if err := r.db.WithContext(ctx).Model(&model.ConfigRelease{}).
+	if err := mysql.Primary(r.db.WithContext(ctx)).Model(&model.ConfigRelease{}).
 		Select("MAX(id)").Scan(&id).Error; err != nil {
 		return 0, err
 	}

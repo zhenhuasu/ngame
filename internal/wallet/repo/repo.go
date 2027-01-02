@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ngame/internal/wallet/model"
+	"ngame/pkg/mysql"
 )
 
 // 支持的币种标识。空字符串由 NormalizeCurrency 归一化为金币，保持旧调用兼容。
@@ -93,7 +94,7 @@ func (r *Repository) GetBalance(ctx context.Context, playerID int64, currency st
 	var acc struct {
 		Balance int64 `gorm:"column:balance"`
 	}
-	err = r.db.WithContext(ctx).Table(accountTable).
+	err = mysql.Primary(r.db.WithContext(ctx)).Table(accountTable).
 		Select("balance").Where("player_id = ?", playerID).Take(&acc).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return 0, nil

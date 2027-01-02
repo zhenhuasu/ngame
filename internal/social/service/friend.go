@@ -14,6 +14,8 @@ import (
 	socialv1 "ngame/api/gen/go/social/v1"
 	walletv1 "ngame/api/gen/go/wallet/v1"
 	"ngame/internal/social/model"
+	socialstore "ngame/internal/social/store"
+	"ngame/pkg/grpcx"
 	"ngame/pkg/grpcx/errs"
 	"ngame/pkg/metrics"
 )
@@ -110,7 +112,7 @@ func (s *Service) SendFriendRequest(ctx context.Context, req *socialv1.SendFrien
 	}
 	// 每日申请次数：DB 统计近 24 小时窗口，避免跨天时区边界误差；Redis 先做快速拒绝。
 	date := s.today()
-	if ok, _ := s.allowRedisQuota(ctx, "quota:friend_req:"+itoa(from)+":"+date, s.cfg.FriendRequestDailyLimit, 86400); !ok {
+	if ok, _ := s.allowRedisQuota(ctx, socialstore.FriendRequestQuotaKey(from, date), s.cfg.FriendRequestDailyLimit, 86400); !ok {
 		metrics.SocialFriendRequestsTotal.WithLabelValues("send", "rejected").Inc()
 		return nil, status.Error(codes.ResourceExhausted, "friend request daily limit reached")
 	}
@@ -404,11 +406,11 @@ func (s *Service) SendStaminaGift(ctx context.Context, req *socialv1.SendStamina
 		return nil, status.Error(codes.ResourceExhausted, "daily gift receive limit reached")
 	}
 	// Redis 快速配额：发送/接收分别计数，失效时仍由上面的 DB 统计与唯一键兜底。
-	if ok, _ := s.allowRedisQuota(ctx, "quota:gift:send:"+itoa(from)+":"+date, s.cfg.FriendGiftDailySendLimit, 86400); !ok {
+	if ok, _ := s.allowRedisQuota(ctx, socialstore.FriendGiftSendQuotaKey(from, date), s.cfg.FriendGiftDailySendLimit, 86400); !ok {
 		metrics.SocialFriendGiftsTotal.WithLabelValues("rejected").Inc()
 		return nil, status.Error(codes.ResourceExhausted, "daily gift send limit reached")
 	}
-	if ok, _ := s.allowRedisQuota(ctx, "quota:gift:recv:"+itoa(to)+":"+date, s.cfg.FriendGiftDailyReceiveLimit, 86400); !ok {
+	if ok, _ := s.allowRedisQuota(ctx, socialstore.FriendGiftReceiveQuotaKey(to, date), s.cfg.FriendGiftDailyReceiveLimit, 86400); !ok {
 		metrics.SocialFriendGiftsTotal.WithLabelValues("rejected").Inc()
 		return nil, status.Error(codes.ResourceExhausted, "daily gift receive limit reached")
 	}
@@ -476,11 +478,10 @@ func (s *Service) ClaimStaminaGifts(ctx context.Context, req *socialv1.ClaimStam
 			failed++
 			continue
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 		_, err := s.wallet.Credit(callCtx, &walletv1.CreditRequest{
 			PlayerId: playerID, Amount: row.Amount, BizType: "friend_gift", BizId: row.BizID, Currency: "stamina",
 		})
-		cancel()
 		if err != nil {
 			failed++
 			metrics.SocialDependencyDegradedTotal.WithLabelValues("wallet").Inc()
@@ -514,8 +515,7 @@ func (s *Service) walletBalance(ctx context.Context, playerID int64) int64 {
 	if s.wallet == nil {
 		return 0
 	}
-	callCtx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
+	callCtx := grpcx.WithCallTier(ctx, grpcx.TierNormal)
 	reply, err := s.wallet.GetBalance(callCtx, &walletv1.GetBalanceRequest{PlayerId: playerID, Currency: "stamina"})
 	if err != nil {
 		metrics.SocialDependencyDegradedTotal.WithLabelValues("wallet").Inc()

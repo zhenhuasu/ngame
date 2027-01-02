@@ -43,6 +43,9 @@ func Open(cfg config.MySQLConfig) (*gorm.DB, error) {
 		if cfg.MaxLifetime > 0 {
 			resolver.SetConnMaxLifetime(time.Duration(cfg.MaxLifetime) * time.Second)
 		}
+		if cfg.ConnMaxIdleTimeSeconds > 0 {
+			resolver.SetConnMaxIdleTime(time.Duration(cfg.ConnMaxIdleTimeSeconds) * time.Second)
+		}
 		if err := db.Use(resolver); err != nil {
 			return nil, err
 		}
@@ -55,6 +58,7 @@ func applyPool(sqlDB interface {
 	SetMaxOpenConns(int)
 	SetMaxIdleConns(int)
 	SetConnMaxLifetime(time.Duration)
+	SetConnMaxIdleTime(time.Duration)
 }, cfg config.MySQLConfig) {
 	if cfg.MaxOpen > 0 {
 		sqlDB.SetMaxOpenConns(cfg.MaxOpen)
@@ -64,5 +68,8 @@ func applyPool(sqlDB interface {
 	}
 	if cfg.MaxLifetime > 0 {
 		sqlDB.SetConnMaxLifetime(time.Duration(cfg.MaxLifetime) * time.Second)
+	}
+	if cfg.ConnMaxIdleTimeSeconds > 0 {
+		sqlDB.SetConnMaxIdleTime(time.Duration(cfg.ConnMaxIdleTimeSeconds) * time.Second)
 	}
 }

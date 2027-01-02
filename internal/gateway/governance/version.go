@@ -163,8 +163,7 @@ func (g *Governor) clientVersion(ctx context.Context, platform string) (*configv
 	stale := entry.info
 	g.verMu.Unlock()
 
-	callCtx, cancel := rpcContext(ctx)
-	defer cancel()
+	callCtx := rpcContext(ctx)
 	info, err := g.config.GetClientVersion(callCtx, &configv1.GetClientVersionRequest{Platform: platform})
 	if err != nil || info == nil {
 		if err == nil {

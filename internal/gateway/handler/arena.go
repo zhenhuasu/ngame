@@ -30,7 +30,7 @@ func (h *Handlers) GetArenaStatus(c *gin.Context) {
 	resp, err := h.Arena.GetStatus(c.Request.Context(), &arenav1.GetStatusRequest{
 		PlayerId: httpx.PlayerID(c), SeasonId: seasonID,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // GetArenaDefense 查询玩家当前赛季生效的防守阵容快照。
@@ -46,7 +46,7 @@ func (h *Handlers) GetArenaDefense(c *gin.Context) {
 	resp, err := h.Arena.GetDefense(c.Request.Context(), &arenav1.GetDefenseRequest{
 		PlayerId: httpx.PlayerID(c), SeasonId: seasonID,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // saveArenaDefenseReq 是保存防守阵容的请求体；塔等级由服务端按库存真实数据填充，
@@ -84,7 +84,7 @@ func (h *Handlers) SaveArenaDefense(c *gin.Context) {
 		PlayerId: httpx.PlayerID(c), SeasonId: req.SeasonID, StageId: req.StageID,
 		Towers: towers, SkillIds: req.SkillIDs,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // ListArenaOpponents 返回可挑战的对手列表及防守阵容摘要。
@@ -105,7 +105,7 @@ func (h *Handlers) ListArenaOpponents(c *gin.Context) {
 	resp, err := h.Arena.ListOpponents(c.Request.Context(), &arenav1.ListOpponentsRequest{
 		PlayerId: httpx.PlayerID(c), SeasonId: seasonID, Limit: limit,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // startArenaChallengeReq 是开始竞技场挑战的请求体。
@@ -127,7 +127,7 @@ func (h *Handlers) StartArenaChallenge(c *gin.Context) {
 	resp, err := h.Arena.StartChallenge(c.Request.Context(), &arenav1.StartChallengeRequest{
 		PlayerId: httpx.PlayerID(c), OpponentId: req.OpponentID, SeasonId: req.SeasonID,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // GetArenaChallenge 查询单场挑战结果；仅进攻方或防守方可查看。
@@ -142,7 +142,7 @@ func (h *Handlers) GetArenaChallenge(c *gin.Context) {
 	resp, err := h.Arena.GetChallenge(c.Request.Context(), &arenav1.GetChallengeRequest{
 		PlayerId: httpx.PlayerID(c), ChallengeId: challengeID,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // ListArenaReports 查询玩家作为进攻方/防守方的历史战报。
@@ -164,7 +164,7 @@ func (h *Handlers) ListArenaReports(c *gin.Context) {
 		PlayerId: httpx.PlayerID(c), SeasonId: seasonID,
 		Role: c.Query("role"), Limit: limit,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // GetArenaRank 返回赛季积分排行榜及玩家自身排名。
@@ -185,7 +185,7 @@ func (h *Handlers) GetArenaRank(c *gin.Context) {
 	resp, err := h.Arena.GetRank(c.Request.Context(), &arenav1.GetRankRequest{
 		SeasonId: seasonID, Limit: limit, PlayerId: httpx.PlayerID(c),
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // ===== 管理端竞技场赛季运营 =====
@@ -232,7 +232,7 @@ func (h *Handlers) AdminCreateArenaSeason(c *gin.Context) {
 		RewardRulesJson: req.RewardRulesJSON, TopN: req.TopN,
 		Operator: operator, OperatorId: operatorID, RequestId: requestID,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // adminArenaStatusReq 是管理端启停赛季的请求体。
@@ -259,7 +259,7 @@ func (h *Handlers) AdminUpdateArenaSeasonStatus(c *gin.Context) {
 		SeasonId: seasonID, Status: req.Status,
 		Operator: operator, OperatorId: operatorID, RequestId: requestID,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // AdminSettleArenaSeason 管理端手动结算已结束的赛季。
@@ -275,7 +275,7 @@ func (h *Handlers) AdminSettleArenaSeason(c *gin.Context) {
 	resp, err := h.Arena.AdminSettleSeason(c.Request.Context(), &arenav1.AdminSettleSeasonRequest{
 		SeasonId: seasonID, Operator: operator, OperatorId: operatorID, RequestId: requestID,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
 
 // AdminListArenaSeasons 管理端查询竞技场赛季列表。
@@ -288,5 +288,5 @@ func (h *Handlers) AdminListArenaSeasons(c *gin.Context) {
 	resp, err := h.Arena.AdminListSeasons(c.Request.Context(), &arenav1.AdminListSeasonsRequest{
 		ActiveOnly: activeOnly, Operator: operator, OperatorId: operatorID,
 	})
-	okSocial(c, resp, err)
+	okProto(c, resp, err)
 }
